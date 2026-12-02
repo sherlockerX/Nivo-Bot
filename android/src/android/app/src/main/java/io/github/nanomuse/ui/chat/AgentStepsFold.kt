@@ -10,7 +10,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.Remove
-import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.Construction
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -73,7 +73,7 @@ internal fun AgentStepsFold(
                 when {
                     row.isThinking -> NivoThinkingStars(colors.accent, isVisible, Modifier.size(16.dp))
                     toolRunning -> CircularProgressIndicator(Modifier.size(14.dp), color = colors.accent, strokeWidth = 1.5.dp)
-                    else -> Icon(if (tools > 0) Icons.Outlined.Checklist else Icons.Outlined.Lightbulb, contentDescription = null,
+                    else -> Icon(if (tools > 0) Icons.Outlined.Construction else Icons.Outlined.Lightbulb, contentDescription = null,
                         tint = colors.foreground, modifier = Modifier.size(16.dp))
                 }
                 Spacer(Modifier.width(8.dp))
@@ -167,7 +167,13 @@ internal fun AgentStepPart(
             if (isTool) ToolCallPill(
                 block = part.block, allToolBlocks = part.tools,
                 onStop = if (part.isStreaming) onStop else null, onOpenDetail = onDetail,
-            ) else StepText(part, fold, onToggleFold, colors)
+            ) else if (part.block.kind == io.github.nanomuse.chat.ImageProcessingNotes.BLOCK_KIND) {
+                val notes = remember(part.block.content) { io.github.nanomuse.chat.ImageProcessingNotes.fromBlock(part.block) }
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(R.string.nm_images_details_title), style = MaterialTheme.typography.titleSmall)
+                    notes.forEach { ImageProcessingNoteText(it, userId = null) }
+                }
+            } else StepText(part, fold, onToggleFold, colors)
         }
     }
 }

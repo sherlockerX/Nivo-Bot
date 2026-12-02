@@ -60,7 +60,7 @@ The web console's tokens (`web/src/index.css`):
 
 The chat's header is a scrim rather than a bar: `bg` at 80 percent at its top edge, 35 percent past the middle, clear at the bottom, with the conversation scrolling under it; while older messages are being read the top 80 px fade fully into `bg`. The bottom edge works the same way: the conversation scrolls under the composer and under the pill bar, the pill bar blurs what passes behind it, and while older messages are being read a 90 fade of `bg` rises above the composer so the rows dissolve into it instead of running into the field; at the latest message nothing lies behind the composer but the list's own padding. Android has this as `NmChatBottomLayout` and `nmBottomFade` in `ChatScreen.kt`, iOS as `NanoMuseComposerHost` (since 1.0.4; up to 1.0.3 the iOS list ended above the composer and the pill bar sat over a plain canvas, so its glass read as a white pill). A link inside your pill keeps the pill's text colour, underlined. In the dark theme the agent's pill is the same step off `#181819` that the phone's `#1c1c1e` is off black.
 
-On a wide screen the conversation is one centred column of 760, the width the web console gives its chat below the sidebar breakpoint (`max-w-[760px]`): the messages, the composer and the pill bar share it, and the composer and the pill bar are exactly as wide as each other, the column less the 16 margins on each side. The agent's reply pill grows from 340 to 600 inside it, the web's `wide:max-w-[600px]`. On the iPad this is the regular width size class (`NanoMuseColumn` in `NanoMuseShell.swift`); a phone, or a narrow pane, keeps the window's width and the pill bar's 420 cap, which no phone reaches.
+On a wide screen the conversation is one centred column of 760, the width the web console gives its chat below the sidebar breakpoint (`max-w-[760px]`): the messages, the composer and the pill bar share it, and the composer and the pill bar are exactly as wide as each other, the column less the 16 margins on each side. The agent's reply pill grows from 340 to 600 inside it, the web's `wide:max-w-[600px]`. On the iPad this is the regular width size class (`NanoMuseColumn` in `NanoMuseShell.swift`), where a rail on the leading edge takes the pill bar's place (below); a phone, or a narrow pane, keeps the window's width and the pill bar's 420 cap, which no phone reaches.
 
 The Android app's chat palette is `ChatColors.kt`, written by `scripts/rebrand.py`:
 
@@ -100,6 +100,55 @@ with the in-app size as a step on top; Android's chat page and drawer take their
 theme's type scale, so the in-app size reaches them. A screen reader hears when a turn starts and
 when it ends: a polite live region on Android, an announcement on iOS. The composer's labels are
 string resources in English and Simplified Chinese.
+
+The bar on both phones holds Chat, Tasks, Focus, Mosaic and Coach. Tapping the tab that already
+shows takes it back to its start: the main chat from a side chat, the top of a list, the Tasks
+list from one of its views, the Focus timer, the Coach map. A long press shows the tab's name over
+its glyph for a moment. While a focus session runs behind another tab, a thin ring round the Focus
+glyph shows how far it has come. Goals, Library and Ideas open from the drawer, each with a line
+of what is in it (goals in progress, new files), as secondary pages: a back arrow and the page's
+title at the top, no bar at the bottom, and back returns to the tab that was showing.
+
+A page has one of three headers: the chat's face, which shrinks to one row while older messages
+are read and in landscape; a compact row with the page's title and its actions on the other tabs;
+and the back arrow of a secondary page. Before its first message the main chat greets by the time
+of day and offers up to three places to start (today's tasks, the goals in progress, today's
+lesson, a fragment for the Mosaic page), with All ideas under them. Tasks open on one list grouped
+into Overdue, Today, Later, No date and Completed, with filters, a pinned search, swipes to
+complete, delete or move a task to tomorrow, and the field to add one at the bottom. Focus opens
+on the timer with the task it will count for, a few durations and Custom, today's total and the
+last sessions; the records, history and statistics, are one tap away.
+
+Mosaic keeps one Add a piece action for camera, photos and reflections, with a shape capsule on
+the canvas. A new focus reflection gets a brief View action after saving. Coach cards prioritise
+the skill, current unit and status; detailed progress stays in the profile, whose training action
+remains at the bottom. A chat suggestion opens that profile and does not start training for the
+person. The chat's idle status can name the current model; running status names the action, while
+full tool arguments remain in the details. Android notices sit above the measured input area.
+
+Mobile settings use grouped rows. Only the model summary needs a separate card. On iPhone the
+system list supplies row spacing, separators and navigation; appearance choices share one page,
+and layout diagnostics live under Developer options. Conversation swipes require confirmation
+before deletion. These local interface changes still need compilation and device checks before
+release; the archive action from the design proposal has no backing API and is not exposed.
+
+Every page shares one set of states. An empty page has a muted icon, a title, a line about what
+fills it and at most one action; a page on its way shows grey rows in the shape of its list rather
+than a spinner; an error is one sentence and Try again, read out by the screen reader. A screen
+has at most one primary button, ink on the canvas; the blue stays with links, progress and
+switches.
+
+From 840 dp wide on Android, and at the regular width on the iPad, the bar's glyphs stand in a rail
+down the left edge beside every page, so each page has a way in on a wide window as well; the full
+chat list stays behind All chats in the drawer. Android's Material parts move with the Material 3
+Expressive motion scheme.
+
+A running focus session shows outside the app: on Android 16 as a Live Update with the system's
+own clock in the status bar and on the lock screen, where the system allows promotion, and on the
+iPhone as a Live Activity on the Lock Screen and in the Dynamic Island. Both show the mode and the
+time, never the task's text, and go away as soon as the session ends. A countdown stops at zero
+by itself: Android removes the Live Update at the planned end, and the Live Activity reads
+Finished until the app next runs and ends it.
 
 The panda: fur `#d8632e` lit to `#ee8a4c` and shaded to `#9e3f18`, deep fur `#bf4f23` (ears, tail rings, paws), cream `#fff4e6` from `#fffaf2` to `#f3dfc6` at the cheeks, markings `#2a1a14` with an eye highlight `#4a302a`, blush `#f4a0a0`; the plate behind it in the app `#dcebdc`, the logo plate `#2f7a5a`. The `mark` level uses only the base colours.
 

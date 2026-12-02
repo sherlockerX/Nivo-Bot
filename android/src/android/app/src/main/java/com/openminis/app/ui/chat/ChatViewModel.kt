@@ -44,6 +44,12 @@ import com.openminis.app.data.repository.ChatRepository
 import com.openminis.app.data.repository.MemoryRepository
 import com.openminis.app.data.repository.ProviderRepository
 import com.openminis.app.provider.ImageBudget
+// nanoMuse: 无图片字节的处理说明，区分来源、原因和任务提醒。
+import io.github.nanomuse.chat.ImageProcessingAccumulator
+import io.github.nanomuse.chat.ImageProcessingNote
+import io.github.nanomuse.chat.ImageProcessingNotes
+import io.github.nanomuse.chat.ImageProcessingNotice
+import io.github.nanomuse.chat.ImageProcessingReason
 import com.openminis.app.provider.LLMProvider
 import com.openminis.app.provider.ProviderFactory
 import com.openminis.app.provider.catalogMaxThinkingLevel
@@ -81,6 +87,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update // nanoMuse: 提示消费与详情更新原子合并，避免旧提醒复活。
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -1071,27 +1078,14 @@ class ChatViewModel(
         _pastedTexts.value = _pastedTexts.value.filterNot { it.id == id }
     }
 
-    /**
-     * One-shot composer-side image-budget events (T-imgsize). Emitted by
-     * [prepareUserAttachments] when [ImageBudget.applyMessageBudget] either
-     * re-encodes oversize local attachments or drops images that would push
-     * the message over the cumulative cap. ChatScreen collects this flow
-     * and surfaces a localized Snackbar — provider-boundary compression
-     * (history images) does not emit here to keep history-replay silent.
-     */
-    private val _imageBudgetEvent = MutableSharedFlow<ImageBudget.BudgetResult>(extraBufferCapacity = 4)
-    val imageBudgetEvent: SharedFlow<ImageBudget.BudgetResult> = _imageBudgetEvent.asSharedFlow()
+    // nanoMuse: 前台未收取的提醒保留到页面恢复；普通历史整理只进入执行详情。
+    private val _nmImageProcessingNotice = MutableStateFlow<ImageProcessingNotice?>(null)
+    val nmImageProcessingNotice = _nmImageProcessingNotice.asStateFlow()
 
-    /**
-     * Request-level image-budget events (T-request-imgsize). Emitted by
-     * [applyRequestImageBudget] when the cumulative history image payload
-     * exceeds [ImageBudget.MAX_REQUEST_BYTES] and older images had to be
-     * elided to text placeholders. Distinct from [imageBudgetEvent] so the
-     * UI Snackbar can show a different message ("older images compacted")
-     * and the two events don't race.
-     */
-    private val _requestBudgetEvent = MutableSharedFlow<ImageBudget.RequestBudgetPlan>(extraBufferCapacity = 4)
-    val requestBudgetEvent: SharedFlow<ImageBudget.RequestBudgetPlan> = _requestBudgetEvent.asSharedFlow()
+    /** nanoMuse: 只清理已展示的任务提醒，不吞掉随后到达的新任务。 */
+    fun clearImageProcessingNotice(id: String) {
+        _nmImageProcessingNotice.update { current -> current?.takeUnless { it.id == id } }
+    }
 
     /**
      * [T-android-tool-autoscroll] Fire-and-forget edge events that ask the
@@ -2946,10 +2940,20 @@ class ChatViewModel(
      * Returns the budgeted message list. When nothing was elided this
      * is the same instance as [messages].
      *
-     * Emits a one-shot [requestBudgetEvent] for the UI Snackbar so the
-     * user knows older images were compacted into placeholders.
+     * nanoMuse: 处理原因通过独立元数据返回，不在每次请求时弹出历史整理提示。
      */
-    private fun applyRequestImageBudget(messages: List<LLMMessage>): List<LLMMessage> {
+    private fun applyRequestImageBudget(
+        messages: List<LLMMessage>,
+        currentUserId: String?, // nanoMuse: 说明只记本次任务，较早消息的省略只体现在模型占位里。
+        onNotes: (List<ImageProcessingNote>) -> Unit,
+    ): List<LLMMessage> {
+        // nanoMuse: 本次任务从当前用户消息开始；找不到时从最后一条用户消息开始，旧任务的图片不再进入新任务的详情。
+        val taskStart = messages.indexOfLast { currentUserId != null && it.role == LLMMessage.Role.USER && it.dbMessageId == currentUserId }
+            .takeIf { it >= 0 } ?: messages.indexOfLast { it.role == LLMMessage.Role.USER }.coerceAtLeast(0)
+        // nanoMuse: 准备附件与恢复历史时已省略的图片也必须进入同一份说明。
+        val notes = messages.drop(taskStart).flatMap { message ->
+            message.nmImageNotes.map { it.copy(userMessageId = message.dbMessageId) }
+        }.toMutableList()
         // Collect every image in chronological order so the planner can
         // walk in reverse and protect the most recent images.
         // nanoMuse: `screenshot` marks a tool-result image (a screen the agent took), which the
@@ -2987,15 +2991,26 @@ class ChatViewModel(
                 }
             }
         }
-        if (images.isEmpty()) return messages
+        if (images.isEmpty()) {
+            onNotes(notes)
+            return messages
+        }
 
-        // nanoMuse: the four newest screenshots only, whatever the bytes — the relay caps a request at 6 MiB (C9)
-        val plan = io.github.nanomuse.chat.ScreenshotBudget.apply(
-            ImageBudget.planRequestBudget(images.map { it.image }),
-            images.map { it.image },
-            images.map { it.screenshot },
-        )
-        if (!plan.mutated) return messages
+        // nanoMuse: 先移除数量超限的工具图，避免不会发送的图片挤掉用户附件的字节预算。
+        val oldToolIndices = io.github.nanomuse.chat.ScreenshotBudget.beyondNewest(images.map { it.screenshot }).toSet()
+        val bytePlan = ImageBudget.planRequestBudget(images.filterIndexed { index, _ -> index !in oldToolIndices }.map { it.image })
+        val reasons = images.mapIndexedNotNull { index, ref ->
+            val reason = when {
+                index in oldToolIndices -> ImageProcessingReason.TOOL_HISTORY_LIMIT
+                ImageBudget.ImagePartId.of(ref.image.data) in bytePlan.droppedIds -> ImageProcessingReason.REQUEST_BYTES
+                else -> null
+            }
+            reason?.let { (ref.msgIdx to ref.partIdx) to it }
+        }.toMap()
+        if (reasons.isEmpty()) {
+            onNotes(notes)
+            return messages
+        }
 
         // For dropped images without a linuxPath, lazily spill to disk so
         // the placeholder still gives the model an addressable reference.
@@ -3005,7 +3020,7 @@ class ChatViewModel(
         val resolvedPaths = HashMap<ImageBudget.ImagePartId, String?>()
         for (ref in images) {
             val id = ImageBudget.ImagePartId.of(ref.image.data)
-            if (id !in plan.droppedIds) continue
+            if ((ref.msgIdx to ref.partIdx) !in reasons) continue // nanoMuse: 按实际部分定位，数量规则不连带相同字节的用户图。
             val existing = ref.image.linuxPath
             if (existing != null) {
                 resolvedPaths[id] = existing
@@ -3028,10 +3043,17 @@ class ChatViewModel(
             val newParts = msg.contentParts.toMutableList()
             for (ref in refs) {
                 val id = ImageBudget.ImagePartId.of(ref.image.data)
-                if (id !in plan.droppedIds) continue
+                val reason = reasons[ref.msgIdx to ref.partIdx] ?: continue // nanoMuse
                 val path = resolvedPaths[id]
-                val placeholder = AgentContentPart.Text(ImageBudget.elidedImagePlaceholder(path))
+                // nanoMuse: 模型占位与用户详情使用同一实际原因。
+                val placeholderText = ImageProcessingNotes.placeholder(reason, path)
+                val placeholder = AgentContentPart.Text(placeholderText)
                 val originalPart = newParts[ref.partIdx]
+                if (mi >= taskStart) notes.add(ImageProcessingNote( // nanoMuse: 旧任务的省略不再记入本次详情。
+                    key = if (originalPart is AgentContentPart.ToolResult) "tool:${originalPart.id}" else path ?: "${msg.dbMessageId}:${ref.partIdx}",
+                    reason = reason, path = path, fileName = path?.substringAfterLast('/'),
+                    isToolImage = ref.screenshot, userMessageId = if (ref.screenshot) null else msg.dbMessageId,
+                ))
                 newParts[ref.partIdx] = when (originalPart) {
                     is AgentContentPart.ImageData -> placeholder
                     is AgentContentPart.ToolResult -> originalPart.copy(
@@ -3044,18 +3066,21 @@ class ChatViewModel(
                         imageMimeType = null,
                         content = originalPart.content +
                             (if (originalPart.content.isEmpty()) "" else "\n") +
-                            ImageBudget.elidedImagePlaceholder(path),
+                            placeholderText, // nanoMuse
                     )
                     else -> originalPart
                 }
             }
-            mutated[mi] = msg.copy(contentParts = newParts)
+            // nanoMuse: 同步请求副本的两种图片表示，原历史与磁盘附件不变。
+            val keptImages = newParts.filterIsInstance<AgentContentPart.ImageData>().map { ImageBudget.ImagePartId.of(it.data) }.toSet()
+            mutated[mi] = msg.copy(contentParts = newParts,
+                imageParts = msg.imageParts.filter { ImageBudget.ImagePartId.of(it.data) in keptImages })
         }
 
-        _requestBudgetEvent.tryEmit(plan)
+        onNotes(notes) // nanoMuse
         AppLogger.info(
             TAG,
-            "applyRequestImageBudget: dropped=${plan.droppedCount}/${plan.totalCount} keptBytes=${plan.keptBytes}B elidedBytes=${plan.elidedBytes}B",
+            "applyRequestImageBudget: omitted=${reasons.size}/${images.size} toolLimit=${oldToolIndices.size} keptBytes=${bytePlan.keptBytes}B",
         )
         return mutated
     }
@@ -6727,8 +6752,8 @@ class ChatViewModel(
                 combinedParts.add(AgentContentPart.Text(prompt.text))
             }
         }
-        prepared.imageParts.forEachIndexed { idx, part ->
-            val path = prepared.imageUploadPaths.getOrNull(idx)
+        prepared.imageParts.forEach { part -> // nanoMuse: 图片路径直接取自身元数据。
+            val path = part.linuxPath // nanoMuse: 镜像失败时路径列表可能稀疏，必须取图片自身路径。
             if (path != null) combinedParts.add(AgentContentPart.Text("[attached image: $path]"))
             combinedParts.add(AgentContentPart.ImageData(part.data, part.mimeType, linuxPath = path, noVisionPlaceholder = visionPlaceholderFor(path)))
         }
@@ -6801,7 +6826,7 @@ class ChatViewModel(
                 // Expanded for the model; the persisted row above stays small.
                 content = queuedPaste?.modelText ?: userText,
                 imageParts = prepared.imageParts,
-                contentParts = queuedPaste?.let { p ->
+                contentParts = (queuedPaste?.let { p -> // nanoMuse: 省略原因不混入用户正文。
                     // Replace the whole LEADING RUN of text parts with the one
                     // expanded body, then keep everything after it.
                     //
@@ -6812,8 +6837,9 @@ class ChatViewModel(
                     // that follow must survive untouched.
                     val bodyCount = combinedParts.takeWhile { it is AgentContentPart.Text }.size
                     listOf(AgentContentPart.Text(p.modelText)) + combinedParts.drop(bodyCount)
-                } ?: combinedParts,
+                } ?: combinedParts) + ImageProcessingNotes.placeholders(prepared.imageNotes),
                 dbMessageId = userEntity.id,
+                nmImageNotes = prepared.imageNotes, // nanoMuse: 用真实用户ID绑定附件处理结果。
             ),
         )
 
@@ -6906,8 +6932,8 @@ class ChatViewModel(
                     combinedParts.add(AgentContentPart.Text(prompt.text))
                 }
             }
-            prepared.imageParts.forEachIndexed { idx, part ->
-                val path = prepared.imageUploadPaths.getOrNull(idx)
+            prepared.imageParts.forEach { part -> // nanoMuse
+                val path = part.linuxPath // nanoMuse: 图片与文件引用一一对应。
                 if (path != null) combinedParts.add(AgentContentPart.Text("[attached image: $path]"))
                 combinedParts.add(AgentContentPart.ImageData(part.data, part.mimeType, linuxPath = path, noVisionPlaceholder = visionPlaceholderFor(path)))
             }
@@ -6947,11 +6973,12 @@ class ChatViewModel(
                 role = LLMMessage.Role.USER,
                 content = drainPaste?.modelText ?: userText,
                 imageParts = prepared.imageParts,
-                contentParts = drainPaste?.let { p ->
+                contentParts = (drainPaste?.let { p -> // nanoMuse
                     val bodyCount = combinedParts.takeWhile { it is AgentContentPart.Text }.size
                     listOf(AgentContentPart.Text(p.modelText)) + combinedParts.drop(bodyCount)
-                } ?: combinedParts,
+                } ?: combinedParts) + ImageProcessingNotes.placeholders(prepared.imageNotes),
                 dbMessageId = queuedUser.id, // nanoMuse: 排队转正后也不能用界面占位ID保存证据。
+                nmImageNotes = prepared.imageNotes, // nanoMuse
             ))
             true
             }
@@ -7635,8 +7662,8 @@ class ChatViewModel(
 
             val userContentParts = mutableListOf<AgentContentPart>()
             if (modelBody.isNotEmpty()) userContentParts.add(AgentContentPart.Text(modelBody))
-            imageParts.forEachIndexed { idx, part ->
-                val path = prepared.imageUploadPaths.getOrNull(idx)
+            imageParts.forEach { part -> // nanoMuse
+                val path = part.linuxPath // nanoMuse: 不从稀疏列表按下标猜文件路径。
                 if (path != null) userContentParts.add(AgentContentPart.Text("[attached image: $path]"))
                 userContentParts.add(AgentContentPart.ImageData(part.data, part.mimeType, linuxPath = path, noVisionPlaceholder = visionPlaceholderFor(path)))
             }
@@ -7646,8 +7673,9 @@ class ChatViewModel(
                 role = LLMMessage.Role.USER,
                 content = modelBody,
                 imageParts = imageParts,
-                contentParts = userContentParts,
+                contentParts = userContentParts + ImageProcessingNotes.placeholders(prepared.imageNotes), // nanoMuse
                 dbMessageId = persistedUser.id,
+                nmImageNotes = prepared.imageNotes, // nanoMuse
             ))
 
             // Refresh OAuth token if needed before sending (mirrors iOS validAccessToken)
@@ -8595,6 +8623,10 @@ class ChatViewModel(
             initialOwner = nmCoachRequests.ownerForUser(nmInitialUserId),
             initialAuthorization = initialAuthorization?.takeIf { it.messageId == nmInitialUserId },
         )
+        // nanoMuse: 任务内去重和待落盘增量独立于流式块，重试回滚不会丢失说明。
+        val nmImageNotes = ImageProcessingAccumulator()
+        val nmImageRunId = java.util.UUID.randomUUID().toString()
+        var nmPendingImageBlock: AssistantBlock? = null
         nmLoop.userId?.let { initialUserId ->
             nmBindUserAuthorization(userOrigin, initialUserId)?.let(nmLoop::bindAuthorization) // nanoMuse: 仅绑定入口保存的来源。
         }
@@ -9122,8 +9154,29 @@ class ChatViewModel(
                     // [_compactSummary] is prepended as a `<context-summary>`
                     // user message. Falls through to the raw agentHistory when
                     // no compact has happened, so the common path stays zero-copy.
+                    // nanoMuse: 先合并本次请求的说明，普通整理不占用提示条。
+                    val nmRequestMessages = applyRequestImageBudget(effectiveAgentHistory(), nmLoop.userId) { incoming ->
+                        val added = nmImageNotes.record(nmLoop.userId, incoming)
+                        if (added.isNotEmpty()) {
+                            val pending = nmPendingImageBlock?.let(ImageProcessingNotes::fromBlock).orEmpty()
+                            nmPendingImageBlock = ImageProcessingNotes.block("nm_images_${nmImageRunId}_${turn}", pending + added)
+                        }
+                        nmPendingImageBlock?.let { block ->
+                            val index = allToolBlocks.indexOfFirst { it.id == block.id }
+                            if (index >= 0) allToolBlocks[index] = block else allToolBlocks.add(block)
+                        }
+                        val noticeId = "$nmImageRunId:${nmLoop.userId}"
+                        val shouldWarn = nmImageNotes.takeWarning()
+                        val snapshot = nmImageNotes.snapshot(noticeId)
+                        _nmImageProcessingNotice.update { current ->
+                            if (shouldWarn || current?.id == noticeId) snapshot else current
+                        }
+                    }
+                    if (nmPendingImageBlock != null) withContext(Dispatchers.Main) {
+                        updateAssistantMessage(assistantId, accumulatedText, true, allToolBlocks, isAwaitingModelResponse = true)
+                    }
                     currentProvider.streamMessage(
-                        applyRequestImageBudget(effectiveAgentHistory()),
+                        nmRequestMessages,
                         systemPrompt, dynamicMaxTokens(currentProvider, lastContextTokens),
                         tools = agentTools(nmLoop.authorization),
                         thinkingLevel = if (currentModelSupportsReasoning) _thinkingLevel.value else ThinkingLevel.OFF,
@@ -9808,7 +9861,9 @@ class ChatViewModel(
                 val nmIsFinalTeaching = io.github.nanomuse.chat.isFinalReplyReady(turnFinishReason, turnText,
                     allToolBlocks.any { it.kind == "tool_use" && it.toolStatus in setOf(ToolBlockStatus.PENDING, ToolBlockStatus.RUNNING, ToolBlockStatus.STREAMING) })
                 val nmFinalDbId = persistAssistantTurn(turnParts, lastUsage, turnReasoningContent, blockMeta,
-                    coachArchiveText = turnText.takeIf { nmIsFinalTeaching && nmIsCoachPractice() && nmScheduledRun == null && nmTaskDispatchId == null })
+                    coachArchiveText = turnText.takeIf { nmIsFinalTeaching && nmIsCoachPractice() && nmScheduledRun == null && nmTaskDispatchId == null },
+                    imageNotes = nmPendingImageBlock) // nanoMuse: 说明与该子轮一起保存。
+                if (nmFinalDbId != null) nmPendingImageBlock = null // nanoMuse
                 // [T-error-persist-android] Empty-response hint: the model ended a
                 // turn (finish=stop/end_turn) with no visible text anywhere in the
                 // reply and no tool blocks — the user just sees a blank bubble.
@@ -10272,7 +10327,9 @@ class ChatViewModel(
             // assistant entry — compact-marker boundary resolution depends on it.
             val turnParts = buildTurnParts(allToolBlocks, turnStartBlockIndex, toolInputMap)
             val blockMeta = allToolBlocks.filter { it.kind == "tool_use" }.associateBy { it.id }
-            val assistantDbId = persistAssistantTurn(turnParts, lastUsage, turnReasoningContent, blockMeta)
+            val assistantDbId = persistAssistantTurn(turnParts, lastUsage, turnReasoningContent, blockMeta,
+                imageNotes = nmPendingImageBlock) // nanoMuse
+            if (assistantDbId != null) nmPendingImageBlock = null // nanoMuse
             if (assistantDbId != null) {
                 val lastIdx = agentHistory.indexOfLast { it.role == LLMMessage.Role.ASSISTANT && it.dbMessageId == null }
                 if (lastIdx >= 0) {
@@ -10386,6 +10443,7 @@ class ChatViewModel(
             if (failure !is kotlinx.coroutines.CancellationException) nmLoopFailure = failure.message ?: "教练请求处理失败，请重试。"
             throw failure
         } finally {
+            // nanoMuse: 尚无真实回复时不追加纯说明助手行，避免改变尾消息和中断恢复判断。
             // nanoMuse: 旧finally仅结束保存的请求身份，不能取消新请求或撤销新授权。
             nmLoopCancelled = !kotlinx.coroutines.currentCoroutineContext().isActive
             nmLoop.close()
@@ -11452,10 +11510,11 @@ class ChatViewModel(
         reasoningContent: String? = null,
         toolBlockMeta: Map<String, AssistantBlock> = emptyMap(),
         coachArchiveText: String? = null, // nanoMuse: 只有已确认结束的教学正文进入恢复队列。
+        imageNotes: AssistantBlock? = null, // nanoMuse: UI说明不混入模型内容。
     ): String? {
         nmAccountOperation.requireCurrent() // nanoMuse: 包括NonCancellable中的迟到收尾。
         if (parts.isEmpty()) return null
-        val partsJson = buildAssistantPartsJson(parts, toolBlockMeta)
+        val partsJson = ImageProcessingNotes.append(buildAssistantPartsJson(parts, toolBlockMeta), imageNotes) // nanoMuse
         val tokenJson = usage?.let {
             """{"inputTokens":${it.inputTokens},"outputTokens":${it.outputTokens},"cacheCreationTokens":${it.cacheCreationInputTokens ?: 0},"cacheReadTokens":${it.cacheReadInputTokens ?: 0},"latestContextTokens":${it.latestContextTokens}}"""
         }
@@ -11897,6 +11956,7 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
         val nonImageUris: List<Uri>,
         // nanoMuse: 这批附件写出的文件；消息没有落盘时由它删除。
         val intake: io.github.nanomuse.chat.AttachmentIntake,
+        val imageNotes: List<ImageProcessingNote>, // nanoMuse: 不保留图片字节的发送准备说明。
     )
 
     /**
@@ -11934,6 +11994,7 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
         sessionId: String,
         intake: io.github.nanomuse.chat.AttachmentIntake,
         rejectOversized: Boolean,
+        onSkipped: (ImageProcessingReason) -> Unit, // nanoMuse: 保留超限与读取失败的区别。
     ): Pair<com.openminis.app.data.model.MediaRef, java.io.File>? {
         var failure: Exception? = null
         val ref = try {
@@ -11951,7 +12012,14 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
         }
         if (ref == null) {
             Log.w(TAG, "attachment not stored: ${failure?.javaClass?.simpleName}")
-            val tooLarge = failure as? io.github.nanomuse.chat.AttachmentTooLargeException ?: return null
+            val tooLarge = failure as? io.github.nanomuse.chat.AttachmentTooLargeException
+            // nanoMuse: 队列可以跳过附件，但不能把大小限制描述成文件丢失。
+            onSkipped(when {
+                tooLarge == null -> ImageProcessingReason.SOURCE_UNAVAILABLE
+                tooLarge.isBatch -> ImageProcessingReason.BATCH_BYTES
+                else -> ImageProcessingReason.SOURCE_BYTES
+            })
+            if (tooLarge == null) return null
             val notice = context.getString(
                 if (tooLarge.isBatch) R.string.nm_attachments_too_large else R.string.nm_attachment_too_large,
                 attachment.fileName,
@@ -11976,6 +12044,7 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
         attachments.forEach { it.pendingPaste?.awaitReady() }
         val imageParts = mutableListOf<LLMMessage.ImagePart>()
         val imageUris = mutableListOf<Uri>()
+        val imageNotes = mutableListOf<ImageProcessingNote>() // nanoMuse
         val imageNames = mutableListOf<String>()
         val nonImageNames = mutableListOf<String>()
         val nonImageUris = mutableListOf<Uri>()
@@ -12012,10 +12081,19 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
         var recompressed = 0
         var dropped = 0
 
-        for (attachment in attachments) {
+        for ((attachmentIndex, attachment) in attachments.withIndex()) { // nanoMuse: 同名附件也有独立身份。
             kotlinx.coroutines.currentCoroutineContext().ensureActive() // nanoMuse
             // nanoMuse: 图片和文件走同一条流式路径，原图不再整张读进内存。
-            val (ref, savedFile) = nmStoreAttachment(attachment, sessionId, intake, rejectOversized) ?: continue
+            var skippedReason = ImageProcessingReason.SOURCE_UNAVAILABLE // nanoMuse
+            val stored = nmStoreAttachment(attachment, sessionId, intake, rejectOversized) { skippedReason = it }
+            kotlinx.coroutines.currentCoroutineContext().ensureActive() // nanoMuse: 流式取消不能被记录为普通读取失败。
+            if (stored == null) {
+                // nanoMuse: 文件未附上不能静默略过；具体超限错误仍走原错误入口。
+                if (attachment.isImage) imageNotes.add(ImageProcessingNote(
+                    "upload:$attachmentIndex", skippedReason, attachment.fileName))
+                continue
+            }
+            val (ref, savedFile) = stored
             kotlinx.coroutines.currentCoroutineContext().ensureActive() // nanoMuse
 
             // Mirror the ORIGINAL file into the iSH uploads dir under a unique
@@ -12042,12 +12120,22 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
                 val inference = if (isFull) null else nmInferenceImages.load(savedFile, attachment.mimeType)
                 if (isFull || (inference != null && inlineBytes + inference.bytes.size > ImageBudget.MAX_TOTAL_BYTES)) {
                     dropped += 1
-                    runCatching { savedFile.delete() }
+                    // nanoMuse: 只省略本次像素，保留本地原图、文件引用与聊天附件。
+                    imageNotes.add(ImageProcessingNote(ref.relativePath, ImageProcessingReason.ATTACHMENT_BYTES,
+                        attachment.fileName, linuxPath))
+                    imageUris.add(Uri.fromFile(savedFile))
+                    imageNames.add(attachment.fileName)
+                    imageMediaRefPartsJson.add(buildMediaRefPartJson(ref, linuxPath = linuxPath))
                     continue
                 }
                 if (inference != null) {
                     inlineBytes += inference.bytes.size
-                    if (inference.isRecompressed) recompressed += 1
+                    if (inference.isRecompressed) {
+                        recompressed += 1
+                        // nanoMuse: 正常压缩只留详情，不占用提示条。
+                        imageNotes.add(ImageProcessingNote(ref.relativePath, ImageProcessingReason.COMPRESSED,
+                            attachment.fileName, linuxPath))
+                    }
                     if (linuxPath != null) imageUploadPaths.add(linuxPath)
                     imageParts.add(LLMMessage.ImagePart(inference.bytes, inference.mimeType, linuxPath = linuxPath))
                     imageUris.add(Uri.fromFile(savedFile))
@@ -12055,6 +12143,9 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
                     imageMediaRefPartsJson.add(buildMediaRefPartJson(ref, linuxPath = linuxPath))
                     continue
                 }
+                // nanoMuse: 解码失败与预算超限分开记录；原图照旧按普通文件附上，模型仍可按路径读取。
+                imageNotes.add(ImageProcessingNote(ref.relativePath, ImageProcessingReason.READ_FAILED,
+                    attachment.fileName, linuxPath))
             }
 
             // T150: non-image attachment — persist a mediaRef so the chip
@@ -12080,7 +12171,7 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
                 TAG,
                 "[ImageBudget] compose: kept=${imageParts.size} compressed=$recompressed dropped=$dropped totalBytes=$inlineBytes",
             )
-            _imageBudgetEvent.tryEmit(ImageBudget.BudgetResult(imageParts.map { it.data }, recompressed, dropped, inlineBytes))
+            // nanoMuse: 提示等用户消息取得真实ID后统一产生，不再把图片数组发送到UI。
         }
 
         // Build the <user-attached-files> XML block (iOS parity). One <file>
@@ -12109,11 +12200,13 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
             imageParts = imageParts,
             imageUris = imageUris,
             attachmentNames = imageNames + nonImageNames,
-            mediaRefPartsJson = imageMediaRefPartsJson + nonImageMediaRefPartsJson,
+            mediaRefPartsJson = imageMediaRefPartsJson + nonImageMediaRefPartsJson +
+                if (imageNotes.isEmpty()) emptyList() else listOf(ImageProcessingNotes.preparation(imageNotes)), // nanoMuse
             imageUploadPaths = imageUploadPaths,
             attachedFilesXml = xml,
             nonImageUris = nonImageUris,
             intake = intake,
+            imageNotes = imageNotes, // nanoMuse
         )
     }
 
@@ -13517,6 +13610,14 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
                                 thoughtSignature = value.optString("thoughtSignature", "").ifEmpty { null },
                             ))
                         }
+                        // nanoMuse: UI专用图片说明，不累加到回答正文，也不朗读。
+                        ImageProcessingNotes.PART_TYPE -> {
+                            if (entity.role != "assistant") continue
+                            val value = obj.optJSONObject("value") ?: continue
+                            val notes = ImageProcessingNotes.decode(value.optJSONArray("notes"))
+                            if (notes.isNotEmpty()) blocks.add(ImageProcessingNotes.block(
+                                value.optString("id").ifBlank { "nm_images_${entity.id}" }, notes))
+                        }
                         "mediaRef" -> {
                             if (entity.role != "user") continue
                             val value = obj.optJSONObject("value") ?: continue
@@ -13655,18 +13756,19 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
         rows.asReversed().filterNot { it.id.startsWith("nm_error_") }.map { it.toLLMMessage(allowance) }.asReversed()
     }
 
-    /** nanoMuse: 读取一张历史图片；超出额度或解不开时返回空。 */
+    /** nanoMuse: 返回图片或具体省略原因，解码失败不能伪装成预算不足。 */
     private fun nmHistoryImage(
         file: java.io.File, mime: String, allowance: NmHistoryImageAllowance,
-    ): io.github.nanomuse.chat.InferenceImage? {
-        if (allowance.remaining <= 0) return null
-        val image = nmInferenceImages.load(file, mime) ?: return null
+    ): Pair<io.github.nanomuse.chat.InferenceImage?, ImageProcessingReason?> {
+        if (!file.exists()) return null to ImageProcessingReason.SOURCE_UNAVAILABLE
+        if (allowance.remaining <= 0) return null to ImageProcessingReason.REQUEST_BYTES
+        val image = nmInferenceImages.load(file, mime) ?: return null to ImageProcessingReason.READ_FAILED
         if (image.bytes.size > allowance.remaining) {
-            allowance.remaining = 0
-            return null
+            allowance.remaining = 0 // nanoMuse: 保留已有历史解码内存上限，后续旧图不再尝试解码。
+            return null to ImageProcessingReason.REQUEST_BYTES
         }
         allowance.remaining -= image.bytes.size
-        return image
+        return image to null
     }
 
     private fun MessageEntity.toLLMMessage(imageAllowance: NmHistoryImageAllowance): LLMMessage { // nanoMuse: 图片额度由整段历史共用
@@ -13674,12 +13776,22 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
         val contentParts = mutableListOf<AgentContentPart>()
         val imageParts = mutableListOf<LLMMessage.ImagePart>()
         var textContent = ""
+        val imageNotes = mutableListOf<ImageProcessingNote>() // nanoMuse: 当前恢复实际发生的处理，不能照搬上次发送结果。
 
         try {
             val array = org.json.JSONArray(partsJson)
             for (i in 0 until array.length()) {
                 val obj = array.getJSONObject(i)
                 when (obj.optString("type")) {
+                    // nanoMuse: 助手的执行说明只属于界面；没有落盘文件的上传失败需要继续说明。
+                    ImageProcessingNotes.PART_TYPE -> Unit
+                    ImageProcessingNotes.PREPARATION_TYPE -> {
+                        val unavailable = ImageProcessingNotes.decode(obj.optJSONObject("value")?.optJSONArray("notes"))
+                            .filter { it.reason == ImageProcessingReason.SOURCE_UNAVAILABLE ||
+                                it.reason == ImageProcessingReason.SOURCE_BYTES || it.reason == ImageProcessingReason.BATCH_BYTES }
+                        imageNotes.addAll(unavailable)
+                        contentParts.addAll(ImageProcessingNotes.placeholders(unavailable))
+                    }
                     "text" -> {
                         val value = obj.optString("value", "")
                         // [T-android-retry-attachment-loss] The persisted
@@ -13787,12 +13899,15 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
                         }
                         if (!mime.startsWith("image/")) continue
                         val file = java.io.File(mediaStore.mediaBaseDir, rel)
-                        if (!file.exists()) continue
                         val restoredPath = v.optString("linuxPath", "").ifEmpty { null }
                         // nanoMuse: 与发送时相同的尺寸和字节上限；带不下的旧图留一个路径占位。
-                        val image = nmHistoryImage(file, mime, imageAllowance)
+                        val (image, omissionReason) = nmHistoryImage(file, mime, imageAllowance)
                         if (image == null) {
-                            contentParts.add(AgentContentPart.Text(ImageBudget.elidedImagePlaceholder(restoredPath)))
+                            // nanoMuse: 恢复路径的失败也带用户消息ID进入本轮提醒与步骤详情。
+                            val reason = requireNotNull(omissionReason)
+                            imageNotes.add(ImageProcessingNote(rel, reason,
+                                v.optString("originalFileName").ifBlank { file.name }, restoredPath))
+                            contentParts.add(AgentContentPart.Text(ImageProcessingNotes.placeholder(reason, restoredPath)))
                             continue
                         }
                         // [T-android-vision-group / GH#182] Seed the read_image
@@ -13818,6 +13933,7 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
             contentParts = contentParts,
             dbMessageId = id,
             reasoningContent = reasoningContent,
+            nmImageNotes = imageNotes, // nanoMuse
         )
     }
 

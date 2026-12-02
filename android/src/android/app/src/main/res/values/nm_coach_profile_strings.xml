@@ -80,7 +80,11 @@
     <string name="nm_coach_home_library">Course library</string>
     <string name="nm_coach_home_intro">Pick a skill to see its units and start today\'s training.</string>
     <string name="nm_coach_home_skills">My skills (%1$d)</string>
-    <string name="nm_coach_home_continue_label">Pick up where you left off</string>
+    <string name="nm_coach_home_continue_label">Today\'s lesson</string>
+    <string name="nm_coach_home_status_not_started">Not started today</string>
+    <string name="nm_coach_how_it_works">How this works</string>
+    <string name="nm_coach_explanation_expanded">Expanded</string>
+    <string name="nm_coach_explanation_collapsed">Collapsed</string>
     <string name="nm_coach_home_progress">%1$d of %2$d units demonstrated</string>
     <string name="nm_coach_home_status_paused">Paused</string>
     <string name="nm_coach_home_status_review">Needs review</string>

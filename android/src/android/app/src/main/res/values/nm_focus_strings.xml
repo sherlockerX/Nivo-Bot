@@ -17,6 +17,12 @@
     <string name="nm_focus_finish">Finish and save</string>
     <string name="nm_focus_paused">Paused, time is not counted</string>
     <string name="nm_focus_finished">Timer finished</string>
+    <string name="nm_focus_live_channel">Focus timer</string>
+    <string name="nm_focus_live_focusing">Focusing</string>
+    <string name="nm_focus_live_break">On a break</string>
+    <string name="nm_focus_live_ends">Ends at %1$s</string>
+    <string name="nm_focus_live_started">Started at %1$s</string>
+    <string name="nm_focus_live_paused">Paused</string>
     <string name="nm_focus_finished_hint">Your time is saved. Review it in Focus.</string>
     <string name="nm_focus_choose_task">Choose a task</string>
     <string name="nm_focus_without_task">Focus without a task</string>
@@ -79,4 +85,17 @@
     <string name="nm_focus_by_group">By group</string>
     <string name="nm_focus_by_tag">By tag</string>
     <string name="nm_focus_tag_hint">Tags as in Tasks. A session with several tags is split evenly among them, so the shares add up to the whole; focus without tags counts as no tag.</string>
+    <string name="nm_focus_records">Records</string>
+    <string name="nm_focus_today_line">Focused today: %1$s</string>
+    <string name="nm_focus_all_records">All records</string>
+    <string name="nm_focus_change_background">Change background</string>
+    <string name="nm_focus_custom">Custom</string>
+    <string name="nm_focus_custom_title">Custom duration</string>
+    <string name="nm_focus_how_it_works">How the timer works</string>
+    <string name="nm_focus_lock_info">About locking the phone</string>
+    <string name="nm_focus_ok">OK</string>
+    <string name="nm_focus_lock_phone">Lock the phone</string>
+    <string name="nm_focus_hours_minutes">%1$d h %2$d min</string>
+    <string name="nm_focus_seg_history">History</string>
+    <string name="nm_focus_seg_stats">Statistics</string>
 </resources>

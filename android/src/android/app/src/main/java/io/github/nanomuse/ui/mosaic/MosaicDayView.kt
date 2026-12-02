@@ -4,7 +4,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -18,10 +17,12 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.ModeEdit
@@ -64,6 +65,7 @@ import io.github.nanomuse.mosaic.MosaicForm
 import io.github.nanomuse.mosaic.MosaicHabit
 import io.github.nanomuse.mosaic.MosaicPeriod
 import io.github.nanomuse.mosaic.MosaicStore
+import io.github.nanomuse.ui.home.MusePrimaryButton
 import io.github.nanomuse.ui.home.MuseTones
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -101,15 +103,6 @@ fun MosaicDayView(
 
     val recorded = entries.isNotEmpty() || done.isNotEmpty()
     val isToday = day == today
-    val title = stringResource(
-        when {
-            ahead -> R.string.nm_mosaic_day_title_future
-            isToday && !recorded -> R.string.nm_mosaic_day_title_today_empty
-            isToday -> R.string.nm_mosaic_day_title_today
-            recorded -> R.string.nm_mosaic_day_title_past
-            else -> R.string.nm_mosaic_day_title_past_empty
-        },
-    )
     val caption = when {
         period == null -> null
         ahead -> stringResource(R.string.nm_mosaic_day_future_body)
@@ -121,14 +114,11 @@ fun MosaicDayView(
     }
 
     Column(Modifier.fillMaxWidth()) {
-        MosaicHeading(title = title, caption = caption)
-
         if (period != null) {
             FormRow(
                 form = period.formOf(epoch),
                 auto = MosaicForm.auto(epoch),
                 picked = MosaicForm.of(period.info(epoch)?.form) != null,
-                isToday = isToday,
                 onPick = { form -> coroutines.launch { runStoreCall(context) { store.setForm(epoch, form) } } },
             )
             DayPuzzle(
@@ -142,7 +132,14 @@ fun MosaicDayView(
                 onCover = { row -> coroutines.launch { runStoreCall(context) { store.setCover(epoch, row.entry.id) } } },
                 onDelete = { row -> onDelete(row.entry.id) },
             )
-            Spacer(Modifier.height(16.dp))
+            if (caption != null) {
+                Text(
+                    caption,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MuseTones.muted,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                )
+            }
         }
 
         if (deleted != null) {
@@ -201,18 +198,28 @@ fun MosaicDayView(
         }
 
         if (!ahead) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            ) {
-                WayIn(Icons.Outlined.PhotoCamera, stringResource(R.string.nm_mosaic_action_camera), Modifier.weight(1f)) {
-                    onOpenEditor(mosaicEditRoute(epoch, source = MosaicEditSource.CAMERA))
-                }
-                WayIn(Icons.Outlined.Image, stringResource(R.string.nm_mosaic_action_album), Modifier.weight(1f)) {
-                    onOpenEditor(mosaicEditRoute(epoch, source = MosaicEditSource.ALBUM))
-                }
-                WayIn(Icons.Outlined.ModeEdit, stringResource(R.string.nm_mosaic_action_text), Modifier.weight(1f)) {
-                    onOpenEditor(mosaicEditRoute(epoch, source = MosaicEditSource.TEXT))
+            // 日页面只保留一个主入口，菜单仍沿用三个来源各自的编辑流程。
+            var addMenu by remember(epoch) { mutableStateOf(false) }
+            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                MusePrimaryButton(
+                    text = stringResource(R.string.nm_mosaic_action_add),
+                    onClick = { addMenu = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    icon = Icons.Filled.Add,
+                )
+                DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
+                    WayIn(Icons.Outlined.PhotoCamera, stringResource(R.string.nm_mosaic_action_camera)) {
+                        addMenu = false
+                        onOpenEditor(mosaicEditRoute(epoch, source = MosaicEditSource.CAMERA))
+                    }
+                    WayIn(Icons.Outlined.Image, stringResource(R.string.nm_mosaic_action_album)) {
+                        addMenu = false
+                        onOpenEditor(mosaicEditRoute(epoch, source = MosaicEditSource.ALBUM))
+                    }
+                    WayIn(Icons.Outlined.ModeEdit, stringResource(R.string.nm_mosaic_action_text)) {
+                        addMenu = false
+                        onOpenEditor(mosaicEditRoute(epoch, source = MosaicEditSource.TEXT))
+                    }
                 }
             }
         }
@@ -267,21 +274,31 @@ fun MosaicDayView(
     }
 }
 
-/** "Today's shape: Heart" and the way to pick another one, or to go back to the automatic one. */
+/** 画布角上的形状入口，保留自动选择和手动选择，并保证触控高度。 */
 @Composable
-private fun FormRow(form: MosaicForm, auto: MosaicForm, picked: Boolean, isToday: Boolean, onPick: (MosaicForm?) -> Unit) {
+private fun FormRow(form: MosaicForm, auto: MosaicForm, picked: Boolean, onPick: (MosaicForm?) -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val check: @Composable () -> Unit = { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp)) {
-        Text(
-            stringResource(if (isToday) R.string.nm_mosaic_form_today else R.string.nm_mosaic_form_day, stringResource(formLabel(form))),
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
+    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = Alignment.CenterEnd) {
         Box {
-            TextButton(onClick = { menu = true }) {
-                Text(stringResource(R.string.nm_mosaic_form_change), color = MuseTones.action, fontWeight = FontWeight.Medium)
+            Surface(onClick = { menu = true }, shape = CircleShape, color = MuseTones.fill) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.heightIn(min = 48.dp).padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.nm_mosaic_form_button, stringResource(formLabel(form))),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Icon(
+                        Icons.Filled.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(
@@ -480,8 +497,12 @@ private fun RecordList(records: List<DayPiece.Record>, store: MosaicStore, onOpe
                     .heightIn(min = 56.dp)
                     .padding(horizontal = 20.dp, vertical = 6.dp),
             ) {
-                Box(Modifier.size(40.dp).clip(CloudShape).background(if (row.mediaPath != null) MuseTones.fill else noteTint)) {
+                Box(
+                    Modifier.size(40.dp).clip(CloudShape).background(if (row.mediaPath != null) MuseTones.fill else noteTint),
+                    contentAlignment = Alignment.Center,
+                ) {
                     if (row.mediaPath != null) MosaicPhoto(row, store, 40.dp, Modifier.fillMaxSize())
+                    else Icon(Icons.Outlined.EditNote, contentDescription = null, tint = MuseTones.muted, modifier = Modifier.size(22.dp))
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
@@ -513,16 +534,14 @@ private fun RecordList(records: List<DayPiece.Record>, store: MosaicStore, onOpe
     }
 }
 
-/** One of the three ways in, in the page's grey pill. */
+/** One of the three ways in, a row of the add menu. */
 @Composable
-private fun WayIn(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(14.dp), color = MuseTones.fill, modifier = modifier.height(48.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
-        }
-    }
+private fun WayIn(icon: ImageVector, label: String, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(label) },
+        onClick = onClick,
+        leadingIcon = { Icon(icon, contentDescription = null) },
+    )
 }
 
 /** The day's shape never grows past this, so a sparse shape on a tablet stays a picture, not a wall. */

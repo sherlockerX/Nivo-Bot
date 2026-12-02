@@ -30,6 +30,19 @@ struct NivoCoachSkillProfileView: View {
                     materialSection(today)
                     historySection
                 }
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if !isBlocked {
+                        VStack(spacing: 4) {
+                            NanoMusePrimaryButton(title: primaryTitle(today.status)) { onStart(false, minutes, need) }
+                            if today.status == .earlierUnfinished {
+                                Button(AppLocalized("Start today's training")) { onStart(true, minutes, need) }
+                                    .frame(minHeight: 44)
+                            }
+                        }
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(NanoMuseTones.surface)
+                    }
+                }
                 .onAppear {
                     guard !didLoadOptions else { return }
                     didLoadOptions = true
@@ -69,14 +82,6 @@ struct NivoCoachSkillProfileView: View {
                         .nmOnChange(of: need) { entered in
                             if entered.utf16.count > 600 { need = NivoCoachLessonPlanRules.trimmedNeed(entered) }
                         }
-                }
-            }
-            if !isBlocked {
-                Button(primaryTitle(today.status)) { onStart(false, minutes, need) }
-                    .buttonStyle(.borderedProminent)
-                if today.status == .earlierUnfinished {
-                    Button(AppLocalized("Start today's training")) { onStart(true, minutes, need) }
-                        .buttonStyle(.bordered)
                 }
             }
         }

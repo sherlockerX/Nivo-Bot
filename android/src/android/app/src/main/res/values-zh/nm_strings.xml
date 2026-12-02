@@ -120,7 +120,7 @@
     <string name="nm_goal_update_attention">需要留意</string>
 
     <!-- 目标页里的例程（定时任务） -->
-    <string name="nm_routine_all">全部例程</string>
+    <string name="nm_routine_all">全部定时任务</string>
     <string name="nm_routine_edit">编辑</string>
     <string name="nm_routine_runs">运行记录</string>
     <string name="nm_routine_run_now">立即运行</string>
@@ -373,7 +373,7 @@
     <string name="nm_version_failed">没查到，点一下再试</string>
     <string name="nm_appearance_section_home">首页</string>
     <string name="nm_appearance_header_model_title">在名字下方显示模型</string>
-    <string name="nm_appearance_header_model_footer">首页默认只显示名字。打开后名字下方会显示模型组和服务商 · 模型，点它可以切换。关闭时模型在 ••• → 模型和设置里。</string>
+    <string name="nm_appearance_header_model_footer">空闲时在名字下方显示当前模型，点按即可切换。关闭后仍可从右上角菜单的“模型”或设置中切换。</string>
     <string name="nm_appearance_section_chat">对话</string>
     <string name="nm_appearance_steps_title">显示执行步骤</string>
     <string name="nm_appearance_steps_footer">关闭时，聊天里只保留回复，头像下面那一行说明它正在做什么。打开后每一步都会出现在聊天里：用到的每个工具、它的推理，以及输入框上方一条可以打开步骤详情的状态条。</string>
@@ -1365,4 +1365,47 @@
     <string name="nm_reply_speech_controls">展开朗读控制</string>
     <string name="nm_reply_speech_mute">静音朗读</string>
     <string name="nm_reply_speech_unmute">取消朗读静音</string>
+    <string name="nm_drawer_goals_active">%1$d 个进行中</string>
+    <string name="nm_drawer_library_new">新 %1$d</string>
+    <string name="nm_drawer_close_search">关闭搜索</string>
+    <string name="nm_empty_morning">早上好</string>
+    <string name="nm_empty_afternoon">下午好</string>
+    <string name="nm_empty_evening">晚上好</string>
+    <string name="nm_empty_sub">今天可以从这几件事开始。</string>
+    <plurals name="nm_empty_todos">
+        <item quantity="other">今天有 %d 件待办</item>
+    </plurals>
+    <plurals name="nm_empty_goals">
+        <item quantity="other">%d 个目标进行中</item>
+    </plurals>
+    <string name="nm_empty_coach">今天这一课</string>
+    <string name="nm_empty_coach_course">今天这一课：%1$s</string>
+    <string name="nm_empty_mosaic">记一笔今天的碎片</string>
+    <string name="nm_empty_all_ideas">全部点子</string>
+    <string name="nm_retry">重试</string>
+    <string name="nm_step_reading">正在读取%1$s</string>
+    <string name="nm_step_writing">正在写入%1$s</string>
+    <string name="nm_step_editing">正在编辑%1$s</string>
+    <string name="nm_step_viewing_image">正在查看%1$s</string>
+    <string name="nm_step_running_command">正在执行命令</string>
+    <string name="nm_step_using_browser">正在操作浏览器</string>
+    <string name="nm_step_using_memory">正在使用记忆</string>
+    <string name="nm_library_scan_failed">未能读取资源库，请重试。</string>
+    <string name="nm_images_input_affected">这次有%1$d张图片未完整发送</string>
+    <string name="nm_images_view_details">查看详情</string>
+    <string name="nm_images_details_title">图片处理记录</string>
+    <string name="nm_images_details_body">已保存的原图仍保留在对话中。下面列出图片被压缩或未完整发送的原因，以及可用的文件引用。</string>
+    <string name="nm_images_close_details">关闭</string>
+    <string name="nm_images_reason_tool_limit">本次只保留最近%1$d张工具图片，较早图片改为文字引用。</string>
+    <string name="nm_images_reason_request_bytes">本次请求的图片总大小达到上限。</string>
+    <string name="nm_images_reason_attachment_bytes">这条消息的图片总大小达到发送上限。</string>
+    <string name="nm_images_reason_source_bytes">原始图片超过单文件接收上限，未能附上。</string>
+    <string name="nm_images_reason_batch_bytes">本条消息的附件总大小超过接收上限，这张图片未能附上。</string>
+    <string name="nm_images_reason_read_failed">这张图片暂时无法转换成模型可查看的格式。</string>
+    <string name="nm_images_reason_unavailable">无法读取或保存图片源文件。</string>
+    <string name="nm_images_reason_compressed">发送前已压缩这张图片。</string>
+    <string name="nm_images_source_tool">工具图片</string>
+    <string name="nm_images_source_current">本条消息</string>
+    <string name="nm_images_source_attachment">附件</string>
+    <string name="nm_images_file_reference">文件引用：%1$s</string>
 </resources>

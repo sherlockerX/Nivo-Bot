@@ -375,6 +375,12 @@ internal fun AssistantMessageView(message: ChatMessage, onRetry: (() -> Unit)? =
                 "info" -> {
                     FallbackInfoBlock(block)
                 }
+                io.github.nanomuse.chat.ImageProcessingNotes.BLOCK_KIND -> {
+                    // nanoMuse: 旧渲染路径也只显示为执行说明，不显示原始JSON。
+                    io.github.nanomuse.chat.ImageProcessingNotes.fromBlock(block).forEach {
+                        io.github.nanomuse.ui.chat.ImageProcessingNoteText(note = it, userId = null)
+                    }
+                }
                 "text" -> {
                     if (block.content.isNotEmpty()) {
                         val isLastTextBlock = index == lastTextBlockIndex

@@ -41,9 +41,9 @@ internal fun todoStatusLabel(status: String): String = stringResource(when (stat
 /** 状态色在暗色模式提升亮度，避免只通过颜色传递信息。 */
 @Composable
 internal fun todoStatusColor(status: String): Color = when (status) {
-    "done" -> if (MuseTones.isDark) Color(0xFF76D6B2) else Color(0xFF287A60)
-    "in_progress" -> MaterialTheme.colorScheme.primary
-    else -> MaterialTheme.colorScheme.onSurfaceVariant
+    "done" -> MuseTones.success
+    "in_progress" -> MuseTones.action
+    else -> MuseTones.muted
 }
 
 /** 日期按用户区域显示，不把日序号误作时刻。 */
@@ -75,14 +75,7 @@ internal fun TodoSectionTitle(title: String, count: Int? = null) {
 /** 空状态保留上下文，不使用虚构数据或装饰图占据首屏。 */
 @Composable
 internal fun TodoEmptyState(text: String) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 26.dp, horizontal = 20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary.copy(alpha = .08f)) {
-            Icon(Icons.Outlined.Inbox, null, Modifier.padding(16.dp).size(26.dp), tint = MaterialTheme.colorScheme.primary)
-        }
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-    }
+    io.github.nanomuse.ui.home.MuseEmptyState(Icons.Outlined.Inbox, text)
 }
 
 /** 状态徽标与小标签复用相同的圆角与间距。 */

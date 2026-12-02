@@ -131,7 +131,7 @@ struct NanoMuseAgentPage: View {
             .padding(.top, 8)
             Text(name).font(.system(size: NanoMuseHeaderMetrics.capped(nameSize, base: 24), weight: .bold))
             HStack(spacing: 6) {
-                Circle().fill(Color.green).frame(width: 8, height: 8)
+                Circle().fill(NanoMuseTones.success).frame(width: 8, height: 8)
                 Text(flow.statusLine ?? NanoMuseAvatarStudioModel.shared.headerStatus ?? NanoMuseAvatarMotion.shared.statusLine ?? AppLocalized("online"))
                     .font(.subheadline).foregroundStyle(.secondary)
             }
@@ -530,8 +530,8 @@ struct NanoMuseSoulPane: View {
             .buttonStyle(.plain)
             .padding(.horizontal, 16)
             HStack(spacing: 12) {
-                fileCard(title: AppLocalized("SOUL"), file: .soul, colors: [Color(red: 0.49, green: 0.42, blue: 0.78), Color(red: 0.34, green: 0.27, blue: 0.58)])
-                fileCard(title: AppLocalized("Memory"), file: .memory, colors: [Color(red: 0.69, green: 0.25, blue: 0.24), Color(red: 0.48, green: 0.12, blue: 0.12)])
+                fileCard(title: AppLocalized("SOUL"), file: .soul)
+                fileCard(title: AppLocalized("Memory"), file: .memory)
             }
             .padding(.horizontal, 16)
             .padding(.top, 16)
@@ -551,18 +551,19 @@ struct NanoMuseSoulPane: View {
         }
     }
 
-    private func fileCard(title: String, file: NanoMuseSystemFile, colors: [Color]) -> some View {
+    /// A filled card (surface-2) with the page's text colours: no gradient, one accent (docs/design.md).
+    private func fileCard(title: String, file: NanoMuseSystemFile) -> some View {
         NavigationLink { NanoMuseSystemFileView(file: file) } label: {
             VStack(alignment: .leading, spacing: 0) {
-                Text(title).font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
-                Text(AppLocalized("Handle with care")).font(.system(size: 11)).foregroundStyle(.white.opacity(0.85))
+                Text(title).font(.system(size: 17, weight: .semibold)).foregroundStyle(Color.primary)
+                Text(AppLocalized("Handle with care")).font(.system(size: 11)).foregroundStyle(NanoMuseTones.muted)
                 Spacer()
                 Text(file.modifiedAt.map { $0.formatted(date: .numeric, time: .omitted) } ?? "")
-                    .font(.system(size: 12)).foregroundStyle(.white.opacity(0.9))
+                    .font(.system(size: 12)).foregroundStyle(NanoMuseTones.muted)
             }
             .padding(14)
             .frame(maxWidth: .infinity, minHeight: 130, alignment: .leading)
-            .background(LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .background(NanoMuseTones.surface2, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(.plain)
     }

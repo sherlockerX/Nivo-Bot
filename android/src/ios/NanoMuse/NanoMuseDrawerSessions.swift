@@ -253,6 +253,11 @@ struct NanoMuseDrawerSessions: View {
                     .frame(width: width - 32, alignment: .leading)
                     .background(NanoMuseTones.surface)
             }
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                Button(role: .destructive) { deleting = [session.id] } label: {
+                    Label(AppLocalized("Delete"), systemImage: "trash")
+                }
+            }
         }
     }
 

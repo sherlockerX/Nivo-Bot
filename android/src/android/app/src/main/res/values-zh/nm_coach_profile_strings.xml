@@ -80,7 +80,11 @@
     <string name="nm_coach_home_library">课程库</string>
     <string name="nm_coach_home_intro">选一项技能，查看要学的单元并开始今天的训练。</string>
     <string name="nm_coach_home_skills">我的技能（%1$d）</string>
-    <string name="nm_coach_home_continue_label">接着上次练</string>
+    <string name="nm_coach_home_continue_label">今天这一课</string>
+    <string name="nm_coach_home_status_not_started">今天尚未开始</string>
+    <string name="nm_coach_how_it_works">这是怎么工作的</string>
+    <string name="nm_coach_explanation_expanded">已展开</string>
+    <string name="nm_coach_explanation_collapsed">已收起</string>
     <string name="nm_coach_home_progress">已达成%1$d/%2$d个单元</string>
     <string name="nm_coach_home_status_paused">已暂停</string>
     <string name="nm_coach_home_status_review">标准待审阅</string>

@@ -120,6 +120,7 @@ internal fun AgentStepsSheet(
 internal fun stepsTitle(row: FlatChatItem.AssistantSteps): String {
     val hasTools = row.blocks.any { it.kind == "tool_use" }
     return stringResource(when {
+        row.blocks.all { it.kind == io.github.nanomuse.chat.ImageProcessingNotes.BLOCK_KIND } -> R.string.nm_images_details_title
         hasTools && row.isStreaming -> R.string.nm_steps_title_running
         hasTools -> R.string.nm_steps_title_done
         row.isStreaming -> R.string.nm_steps_title_thinking
@@ -135,10 +136,26 @@ internal fun stepsSummary(row: FlatChatItem.AssistantSteps): String {
     return if (tools == 0) steps else pluralStringResource(R.plurals.nm_steps_tool_count, tools, tools) + " · " + steps
 }
 
-/** One line on what the process is doing now: the latest tool, or the last line of its thinking. */
+/** 仅展示动作和对象，思考正文与工具输出继续留在详情里。 */
+@Composable
 internal fun currentStep(row: FlatChatItem.AssistantSteps): String? {
-    val last = row.blocks.lastOrNull() ?: return null
-    val line = if (last.kind == "tool_use") last.toolTitle.ifBlank { last.toolName }
-    else last.content.lineSequence().map { it.trim() }.lastOrNull { it.isNotEmpty() }
-    return line?.take(120)?.takeIf { it.isNotBlank() }
+    val last = row.blocks.lastOrNull { it.kind != io.github.nanomuse.chat.ImageProcessingNotes.BLOCK_KIND } ?: return null
+    if (last.kind == "thinking") return stringResource(R.string.nm_steps_title_thinking)
+    val args = remember(last.toolArgs) { runCatching { org.json.JSONObject(last.toolArgs) }.getOrNull() }
+    val path = args?.optString("path")?.ifBlank { args?.optString("file_path").orEmpty() }.orEmpty()
+    val target = path.substringAfterLast('/').substringAfterLast('\\').take(80)
+    val format = when (last.toolName) {
+        "file_read" -> R.string.nm_step_reading
+        "file_write" -> R.string.nm_step_writing
+        "file_edit" -> R.string.nm_step_editing
+        "read_image" -> R.string.nm_step_viewing_image
+        else -> null
+    }
+    if (format != null && target.isNotBlank()) return stringResource(format, target)
+    return when (last.toolName) {
+        "shell_execute" -> stringResource(R.string.nm_step_running_command)
+        "browser_use" -> stringResource(R.string.nm_step_using_browser)
+        "memory_get", "memory_write" -> stringResource(R.string.nm_step_using_memory)
+        else -> last.toolTitle.ifBlank { last.toolName }.lineSequence().firstOrNull()?.take(120)?.takeIf { it.isNotBlank() }
+    }
 }

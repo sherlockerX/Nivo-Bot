@@ -4,6 +4,11 @@ All notable changes to nanoMuse. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+- Moved image handling notices above the measured chat controls, kept dragged speech controls clear of notices, separated tool-image limits from request size, attachment intake limits and read failures, and limited current-image notices to one per user turn. Saved handling details with real assistant replies in the thinking and execution record.
+- Simplified the mobile chat header to the current model and a short action, removed repeated assistant names, and linked the empty chat's lesson suggestion to the matching skill. Moved Android chat notices above the input area and added confirmed swipe deletion to iPhone drawer conversations.
+- Gave Mosaic one Add a piece menu for camera, photos and reflections, moved shape selection onto the canvas, and marked text-only records with a note icon on Android. Added a View action after saving a new focus reflection and discarded stale navigation results after an account change.
+- Reduced Coach skill cards to the skill, current unit and status, placed Start or Continue at the bottom of the skill profile, and folded Android preparation explanations under How it works.
+- Unified mobile settings around grouped rows, kept model selection in its own summary, and moved iPhone Composer check into Developer options. Scoped library summaries and seen markers to the current account and cached drawer counts between short visits.
 - Added pause, resume and explicit restart to Android reply reading. Saved each reply's text position locally across interruptions and reopened chats, and paused replies when recording starts, audio focus is lost or headphones disconnect.
 - Replaced the iOS daily Mosaic's square add-photo slots with cloud outlines, highlighted the next empty slot, and used clouds for newly created fragments and habits while preserving older shape choices. Matched photo editing to the canvas crop and added a readable selection menu for dense layouts and accessibility text sizes.
 - Gave the Android and iPhone apps one colour table: one accent blue (`#015CFB`, `#58A6FF` in dark), one grey for secondary text that is easier to read, and one red, green and amber for errors, done and waiting. Coach cards on iPhone now stand out from the white page.
@@ -12,6 +17,17 @@ All notable changes to nanoMuse. The format follows [Keep a Changelog](https://k
 - Made the iPhone chat text follow the system text size, and the Android chat page and drawer follow the in-app text size.
 - Added screen reader announcements when a reply starts on both apps and when it ends on Android, labelled the Android composer's buttons in English and Simplified Chinese, and stopped showing a blue dot on empty progress bars.
 - Showed focus times in the phone's own time format on Android.
+- Put Chat, Tasks, Focus, Mosaic and Coach in the bar of the Android and iPhone apps. Tapping the current tab again takes it back to its start, a long press shows the tab's name, and a ring round the Focus glyph shows a session running behind another tab.
+- Moved Goals, Library and Ideas into the drawer, each with a line of what is in it, as pages with a back arrow and no bar.
+- Greeted by the time of day in an empty main chat with up to three places to start, and shrank the chat's header to one row while older messages are read and in landscape.
+- Opened Tasks on one list grouped into Overdue, Today, Later, No date and Completed, with filters, a pinned search, swipes to complete, delete or move a task to tomorrow, and the field to add a task at the bottom.
+- Opened Focus on the timer with its task, a few durations, Custom, today's total and the last sessions, with records, history and statistics one tap away.
+- Gave every page the same empty, loading and error states, with Try again on errors, and at most one primary button per screen.
+- Showed the bar as a rail down the left edge from 840 dp wide on Android and at the regular width on iPad, beside every page.
+- Showed a running focus session as a Live Update on Android 16 and as a Live Activity on the iPhone Lock Screen and in the Dynamic Island, with the mode and the time but never the task.
+- Moved Android's Material components to the Material 3 Expressive motion.
+- Renamed All routines to All scheduled tasks on Android and iPhone.
+- Updated Android's build configuration to API 37.1, AGP 9.5.3, Gradle 9.6.0, Kotlin 2.3.21, Compose BOM 2026.11.01, Room 2.8.5 and Haze 2.1.0. Dependency availability and compilation remain unverified.
 
 ## [2.0.13] - 2026-11-22 · Continuity
 

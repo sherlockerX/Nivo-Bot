@@ -2879,7 +2879,7 @@ private fun SessionRow(
         Text(
             text = timeText,
             fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.outline,
+            color = io.github.nanomuse.ui.home.MuseTones.muted, // nanoMuse: the muted tone reads at 4.5:1; outline did not
         )
     }
 }

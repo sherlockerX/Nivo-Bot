@@ -11,8 +11,9 @@ GitHub上的自动触发、APK下载、测试范围和可选签名配置见[Andr
 |Gradle项目|`android/src/android/`|
 |应用模块|`android/src/android/app/`|
 |JDK|21，源码编译目标17|
-|Gradle Wrapper|8.11.1|
-|compileSdk / targetSdk / minSdk|36 / 35 / 26|
+|Gradle Wrapper|9.6.0|
+|AGP / Kotlin|9.5.3 / 2.3.21（AGP内置Kotlin，不再应用`org.jetbrains.kotlin.android`）|
+|compileSdk / targetSdk / minSdk|37.1 / 35 / 26|
 |NDK|27.2.12479018|
 |CMake|3.22.1|
 |正式设备ABI|arm64-v8a|

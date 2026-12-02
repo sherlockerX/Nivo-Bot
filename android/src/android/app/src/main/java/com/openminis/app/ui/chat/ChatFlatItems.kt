@@ -712,9 +712,14 @@ internal fun buildFlatChatItems(
 
         // nanoMuse: 工具调用之前的说明也属于执行过程，后续正文单独显示。
         val lastToolIndex = blocks.indexOfLast { it.kind == "tool_use" }
-        val processBlocks = if (foldSteps && !isSystem) blocks.filterIndexed { index, block ->
-            block.kind == "thinking" || block.kind == "tool_use" || (block.kind == "text" && index < lastToolIndex)
-        } else emptyList()
+        // nanoMuse: 图片说明只进入执行详情，多个子轮的增量在展示时合并。
+        val processBlocks = io.github.nanomuse.chat.ImageProcessingNotes.mergeBlocks(
+            if (foldSteps && !isSystem) blocks.filterIndexed { index, block ->
+                block.kind == "thinking" || block.kind == "tool_use" ||
+                    block.kind == io.github.nanomuse.chat.ImageProcessingNotes.BLOCK_KIND ||
+                    (block.kind == "text" && index < lastToolIndex)
+            } else if (showSteps && !isSystem) blocks.filter { it.kind == io.github.nanomuse.chat.ImageProcessingNotes.BLOCK_KIND }
+            else emptyList())
         if (processBlocks.isNotEmpty()) { // nanoMuse: 只在当前轮次的最后一块仍在推理时点亮折叠标题。
             val isThinking = isReceivingModelResponse &&
                 blocks.lastOrNull()?.let { it.kind == "thinking" && it.toolStatus != ToolBlockStatus.SUCCESS } == true
@@ -753,6 +758,7 @@ internal fun buildFlatChatItems(
                     messageId = message.id,
                     block = block,
                 )))
+                io.github.nanomuse.chat.ImageProcessingNotes.BLOCK_KIND -> Unit // nanoMuse: 不按工具或回答绘制。
                 "nm_naming" -> out.add(dedupe(FlatChatItem.NanoMuseNaming(message.id))) // nanoMuse
                 "nm_avatar_options" -> out.add(dedupe(FlatChatItem.NanoMuseAvatarOptions(message.id))) // nanoMuse
                 "nm_avatar_share" -> out.add(dedupe(FlatChatItem.NanoMuseAvatarShare(message.id, block.content))) // nanoMuse
@@ -784,9 +790,10 @@ internal fun buildFlatChatItems(
         // A null thinkingLevel snapshot falls back to the chat's CURRENT
         // level in the renderer, which this pure builder can't read — treat
         // it as visible (legacy messages; conservative, old behavior).
-        val hasVisibleContent = processBlocks.isNotEmpty() || message.content.isNotEmpty() || blocks.any {
+        // nanoMuse: 处理图片的说明不是模型回复，不应单独取消等待反馈。
+        val hasVisibleContent = processBlocks.any { it.kind != io.github.nanomuse.chat.ImageProcessingNotes.BLOCK_KIND } || message.content.isNotEmpty() || blocks.any {
             when (it.kind) {
-                "info" -> false
+                "info", io.github.nanomuse.chat.ImageProcessingNotes.BLOCK_KIND -> false // nanoMuse
                 "thinking" -> showSteps && (message.thinkingLevel?.isEnabled ?: true) // nanoMuse: hidden steps do not count
                 "text" -> it.content.isNotEmpty()
                 "tool_use" -> showSteps // pills render immediately — when the steps are shown (nanoMuse)
@@ -825,5 +832,6 @@ internal fun buildFlatChatItems(
 private fun stepsOnlyTurn(m: ChatMessage): Boolean =
     m.role == "assistant" && !m.isStreaming && m.error == null && m.content.isEmpty() &&
         m.toolBlocks.isNotEmpty() && m.toolBlocks.all {
-            it.kind == "tool_use" || it.kind == "thinking" || (it.kind == "text" && it.content.isEmpty())
+            it.kind == "tool_use" || it.kind == "thinking" || it.kind == io.github.nanomuse.chat.ImageProcessingNotes.BLOCK_KIND ||
+                (it.kind == "text" && it.content.isEmpty()) // nanoMuse
         }

@@ -42,15 +42,12 @@ struct NanoMuseVoiceModelsSection: View {
     @State private var picker: NanoMuseVoiceModelSlot?
 
     var body: some View {
-        VStack(spacing: 8) {
-            NanoMuseCard {
-                ForEach(NanoMuseVoiceModelSlot.allCases) { slot in
-                    if slot == .output { NanoMuseRowDivider() }
-                    Button { picker = slot } label: { row(slot) }
-                        .buttonStyle(.plain)
-                }
+        Section {
+            ForEach(NanoMuseVoiceModelSlot.allCases) { slot in
+                Button { picker = slot } label: { row(slot) }.buttonStyle(.plain)
             }
-            NanoMuseCaption(text: AppLocalized("Used for voice input, read-aloud and the quick test. A speech model typed in by hand can be picked once its name says what it does (qwen3-asr-flash, fun-asr-realtime, cosyvoice-v3-flash, qwen3-tts-flash). The voice call keeps its own Model Studio models in its settings."))
+        } footer: {
+            Text(AppLocalized("Used for voice input, read-aloud and the quick test. A speech model typed in by hand can be picked once its name says what it does (qwen3-asr-flash, fun-asr-realtime, cosyvoice-v3-flash, qwen3-tts-flash). The voice call keeps its own Model Studio models in its settings."))
         }
         .sheet(item: $picker) { slot in
             NavigationStack { VoiceModelSelectorView(direction: slot.direction) }
@@ -79,8 +76,7 @@ struct NanoMuseVoiceModelsSection: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.tertiary)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 13)
+        .frame(minHeight: 44)
         .contentShape(Rectangle())
     }
 

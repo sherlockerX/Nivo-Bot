@@ -19,45 +19,47 @@ struct NivoFocusRoom: View {
     @State private var didRestore = false
     @State private var isExporting = false
     @State private var pendingReflection: NivoLifeItemTarget?
+    /// The task on the focus card: nil until the person picks one, so the default applies
+    /// (the task focused on last, else one planned or due today); "" is no task.
+    @State private var chosenTaskID: String?
+    @State private var mode = NivoFocusMode.pomodoro
+    @State private var minutes = 25
+    @State private var isChoosingTask = false
+    @State private var isCustomizing = false
+    @State private var customMinutes = ""
+    @State private var isShowingHelp = false
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                // 与Android的FocusHeader一致：紧凑标题栏，入口较多时不压住头像。
-                NivoCompactRoomHeader(title: AppLocalized("Focus"), onMenu: chrome.onMenu,
-                                      onTitle: { section = "timer" }, horizontalPadding: 0) {
-                    Menu {
-                        Button(AppLocalized("Focus")) { section = "timer" }
-                        Button(AppLocalized("Focus records")) { section = "records" }
-                        Button(AppLocalized("Statistics")) { section = "statistics" }
-                        Divider()
-                        Button(AppLocalized("Focus backgrounds")) { isShowingBackgrounds = true }
-                            .disabled(model.accessScope == nil)
-                        Button(AppLocalized("Focus reminder")) {
-                            reminderRequest = model.accessScope.map { NivoFocusSheetRequest(scope: $0) }
+        VStack(spacing: 0) {
+            header
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 20) {
+                        if !model.isReady {
+                            if let error = model.errorMessage {
+                                NanoMuseErrorState(text: error) { Task { await model.activate() } }
+                            } else { NanoMuseLoadingRows(count: 3) }
+                        } else {
+                            switch section {
+                            case "records", "statistics": recordsPage
+                            default: timer
+                            }
                         }
-                            .disabled(model.accessScope == nil)
-                        Button(AppLocalized("Export focus records")) { isExporting = true }
-                            .disabled(!model.isReady || model.isBusy || model.accessScope == nil)
-                    } label: { NanoMuseRoundDisc(symbol: "slider.horizontal.3") }
-                    .accessibilityLabel(AppLocalized("Focus views"))
+                    }.padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24)
+                        .frame(maxWidth: 880).frame(maxWidth: .infinity)
+                        .id("top")
                 }
-                if !model.isReady {
-                    if let error = model.errorMessage {
-                        Text(error).foregroundStyle(.secondary)
-                        Button(AppLocalized("Retry")) { Task { await model.activate() } }
-                    } else { ProgressView().frame(maxWidth: .infinity) }
-                } else {
-                    switch section {
-                    case "records": records
-                    case "statistics": NivoFocusStatisticsView(model: model)
-                    default: timer
-                    }
+                .onReceive(NotificationCenter.default.publisher(for: .nanoMuseReselectTab)) { note in
+                    // The Focus glyph tapped again: back to the timer, at the top.
+                    guard note.object as? String == NanoMuseTab.focus.rawValue else { return }
+                    section = "timer"
+                    withAnimation { proxy.scrollTo("top", anchor: .top) }
                 }
-            }.padding(.horizontal, 20).padding(.bottom, 24)
-                .frame(maxWidth: 880).frame(maxWidth: .infinity)
+            }
         }
         .background(NanoMuseTones.canvas.ignoresSafeArea())
+        // Records and statistics are a page below the timer: no bar there (docs/design.md).
+        .preference(key: NanoMuseHidesBarKey.self, value: section != "timer")
         .task {
             await model.activate()
             backgroundID = NivoFocusPreferences.background(owner: model.ownerKey)
@@ -127,47 +129,233 @@ struct NivoFocusRoom: View {
         )) { Button(AppLocalized("Close")) { model.errorMessage = nil } } message: { Text(model.errorMessage ?? "") }
     }
 
-    private var timer: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Button {
-                if let active = model.activeFocus { present(active) } else { prepareStart(taskID: "") }
-            } label: {
-                ZStack(alignment: .bottomLeading) {
-                    NivoFocusBackdropView(backgroundID: backgroundID, ownerKey: model.ownerKey)
-                    LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .center, endPoint: .bottom)
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(model.activeFocus?.title ?? AppLocalized("Make room for one thing"))
-                            .font(.title2.bold()).multilineTextAlignment(.leading)
-                            // 卡片高度固定，长标题或大字号时限制行数，避免顶部被裁掉。
-                            .lineLimit(3).minimumScaleFactor(0.7)
-                        Label(AppLocalized(model.activeFocus == nil ? "Start focus" : "Return to focus"), systemImage: "arrow.up.right")
-                            .font(.subheadline.weight(.semibold))
-                    }.foregroundStyle(.white).padding(24)
-                }.frame(height: 260).clipShape(RoundedRectangle(cornerRadius: 28))
-            }.buttonStyle(.plain).disabled(model.isBusy)
-            if let active = model.activeFocus {
-                TimelineView(.periodic(from: .now, by: 1)) { _ in
-                    HStack {
-                        Label(active.status.title, systemImage: active.status == .paused ? "pause.circle" : "timer")
-                        Spacer()
-                        Text(NivoFocusFormat.clock(NivoFocusPresentationRules.displayedDuration(active, clock: NivoLifeClock.sample())))
-                            .monospacedDigit()
-                    }.font(.subheadline)
+    /// The page header on the timer (records, then a ••• with the rest); a back arrow on the records.
+    private var header: some View {
+        Group {
+            if section == "timer" {
+                NivoCompactRoomHeader(title: AppLocalized("Focus"), onMenu: chrome.onMenu) {
+                    HStack(spacing: 10) {
+                        NanoMuseRoundButton(symbol: "clock.arrow.circlepath", label: AppLocalized("Focus records")) { section = "records" }
+                        Menu {
+                            Button { isShowingBackgrounds = true } label: { Label(AppLocalized("Focus backgrounds"), systemImage: "photo") }
+                                .disabled(model.accessScope == nil)
+                            Button {
+                                reminderRequest = model.accessScope.map { NivoFocusSheetRequest(scope: $0) }
+                            } label: { Label(AppLocalized("Focus reminder"), systemImage: "bell") }
+                                .disabled(model.accessScope == nil)
+                            Divider()
+                            Button { isExporting = true } label: { Label(AppLocalized("Export focus records"), systemImage: "square.and.arrow.up") }
+                                .disabled(!model.isReady || model.isBusy || model.accessScope == nil)
+                            Button { isShowingHelp = true } label: { Label(AppLocalized("How the timer works"), systemImage: "questionmark.circle") }
+                        } label: { NanoMuseRoundDisc(symbol: "ellipsis") }
+                        .accessibilityLabel(AppLocalized("More"))
+                    }
                 }
+            } else {
+                NanoMuseSecondaryBar(title: AppLocalized("Focus records"), onBack: { section = "timer" }) { EmptyView() }
             }
+        }
+        .alert(AppLocalized("How the timer works"), isPresented: $isShowingHelp) {
+            Button(AppLocalized("OK")) {}
+        } message: {
             Text(AppLocalized("Link a task, choose a background, then focus. Finishing a timer does not complete the task."))
-                .font(.subheadline).foregroundStyle(.secondary)
-            NivoFocusStatisticsView(model: model, isCompact: true)
-            HStack {
-                Text(AppLocalized("Recent focus records")).font(.headline)
-                Spacer()
-                Button(AppLocalized("Focus records")) { section = "records" }.font(.subheadline)
+        }
+    }
+
+    /// The first screen (docs/design.md): one card with the clock, the task and the background,
+    /// the controls under it, then today's total and the last three records.
+    private var timer: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            focusCard
+            if let active = model.activeFocus {
+                NanoMusePrimaryButton(title: AppLocalized("Full screen"), symbol: "arrow.up.left.and.arrow.down.right") { present(active) }
+                HStack(spacing: 10) {
+                    NanoMuseSecondaryButton(title: AppLocalized(active.status == .paused ? "Resume" : "Pause"),
+                                            symbol: active.status == .paused ? "play.fill" : "pause.fill") {
+                        control(active, active.status == .paused ? "resume" : "pause")
+                    }
+                    NanoMuseSecondaryButton(title: AppLocalized("Finish focus"), symbol: "stop.fill") { control(active, "finish") }
+                }
+                .disabled(model.isBusy)
+            } else {
+                Picker(AppLocalized("Mode"), selection: $mode) {
+                    ForEach(NivoFocusMode.allCases, id: \.rawValue) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .nmOnChange(of: mode) { value in if value == .rest { minutes = 5 } else if minutes == 5 { minutes = 25 } }
+                if mode != .stopwatch { minuteChips }
+                NanoMusePrimaryButton(title: AppLocalized("Start focus"), symbol: "play.fill") { Task { await startNow() } }
+                    .disabled(model.isBusy || model.accessScope == nil)
             }
-            if recentSessions.isEmpty {
-                Text(AppLocalized("No focus records yet")).foregroundStyle(.secondary)
+            HStack {
+                Text(String(format: AppLocalized("Focused today: %@"), NivoFocusFormat.spoken(todayMs)))
+                    .font(.subheadline)
+                    .foregroundStyle(NanoMuseTones.muted)
+                Spacer(minLength: 8)
+                Button(AppLocalized("All records") + " \u{203A}") { section = "records" }
+                    .font(.subheadline)
+                    .foregroundStyle(NanoMuseTones.action)
+                    .frame(minHeight: 44)
             }
             ForEach(recentSessions) { session in recordCard(session) }
         }
+    }
+
+    private var focusCard: some View {
+        ZStack(alignment: .bottomLeading) {
+            NivoFocusBackdropView(backgroundID: backgroundID, ownerKey: model.ownerKey)
+            LinearGradient(colors: [.black.opacity(0.1), .black.opacity(0.65)], startPoint: .top, endPoint: .bottom)
+            VStack(alignment: .leading, spacing: 4) {
+                if let active = model.activeFocus {
+                    TimelineView(.periodic(from: .now, by: 1)) { _ in
+                        Text(NivoFocusFormat.clock(NivoFocusPresentationRules.displayedDuration(active, clock: NivoLifeClock.sample())))
+                            .font(.system(size: 56, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                    }
+                    Text(active.title).font(.headline).lineLimit(2)
+                } else {
+                    Text(mode == .stopwatch ? NivoFocusFormat.clock(0) : NivoFocusFormat.clock(Int64(minutes) * 60_000))
+                        .font(.system(size: 56, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                    Button { isChoosingTask = true } label: {
+                        HStack(spacing: 4) {
+                            Text(chosenTask?.title ?? AppLocalized("No linked task")).font(.headline).lineLimit(1)
+                            Image(systemName: "chevron.down").font(.subheadline.weight(.semibold))
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(AppLocalized("Link task")))
+                    .accessibilityValue(Text(chosenTask?.title ?? AppLocalized("No linked task")))
+                    .disabled(model.accessScope == nil)
+                }
+            }
+            .foregroundStyle(.white)
+            .padding(20)
+        }
+        .frame(height: 220)
+        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .overlay(alignment: .topTrailing) {
+            Button { isShowingBackgrounds = true } label: {
+                Image(systemName: "photo")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .background(.black.opacity(0.3), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .padding(12)
+            .accessibilityLabel(Text(AppLocalized("Choose background")))
+            .disabled(model.accessScope == nil)
+        }
+        .sheet(isPresented: $isChoosingTask) {
+            if let scope = model.accessScope {
+                NivoFocusTaskPicker(model: model, access: scope, selectedID: Binding(
+                    get: { chosenTask?.id ?? "" }, set: { chosenTaskID = $0 }))
+            }
+        }
+    }
+
+    /// The durations to pick from, then Custom (1 to 180 minutes).
+    private var minuteChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach([15, 25, 45, 60], id: \.self) { value in
+                    chip(NivoFocusFormat.spoken(Int64(value) * 60_000), selected: minutes == value) { minutes = value }
+                }
+                let isCustom = ![15, 25, 45, 60].contains(minutes)
+                chip(isCustom ? NivoFocusFormat.spoken(Int64(minutes) * 60_000) : AppLocalized("Custom"), selected: isCustom) {
+                    customMinutes = String(minutes)
+                    isCustomizing = true
+                }
+            }
+        }
+        .alert(AppLocalized("Custom duration"), isPresented: $isCustomizing) {
+            TextField(AppLocalized("Minutes"), text: $customMinutes).keyboardType(.numberPad)
+            Button(AppLocalized("Cancel"), role: .cancel) {}
+            Button(AppLocalized("OK")) {
+                if let value = Int(customMinutes.trimmingCharacters(in: .whitespaces)), (1...180).contains(value) { minutes = value }
+            }
+        } message: { Text(AppLocalized("Between 1 and 180 minutes.")) }
+    }
+
+    private func chip(_ label: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(label)
+                .font(.subheadline.weight(.medium))
+                .monospacedDigit()
+                .foregroundStyle(selected ? NanoMuseTones.onInk : Color.primary)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 44)
+                .background(selected ? NanoMuseTones.ink : NanoMuseTones.surface2, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    /// History and statistics behind one segmented control, as Android's records page.
+    private var recordsPage: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Picker(AppLocalized("Focus records"), selection: $section) {
+                Text(AppLocalized("History")).tag("records")
+                Text(AppLocalized("Statistics")).tag("statistics")
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            if section == "statistics" { NivoFocusStatisticsView(model: model) } else { records }
+        }
+    }
+
+    /// An open task of this account by id.
+    private func openTask(_ id: String) -> NivoTodoTask? {
+        model.tasks.first { $0.id == id && $0.ownerKey == model.ownerKey && $0.deletedAt == nil && $0.status != .done }
+    }
+
+    /// The card's task: the one picked, else the task focused on last, else the first open
+    /// task planned or due today; none when there is no such task.
+    private var chosenTask: NivoTodoTask? {
+        if let chosenTaskID { return chosenTaskID.isEmpty ? nil : openTask(chosenTaskID) }
+        for session in model.focusSessions {
+            if let id = session.taskId, let task = openTask(id) { return task }
+        }
+        let today = NivoLifeDay.value()
+        return model.tasks.first { task in
+            task.ownerKey == model.ownerKey && task.deletedAt == nil && task.status != .done
+                && (task.scheduledDay == today || task.dueDay == today)
+        }
+    }
+
+    /// Minutes focused today, from the measured spans (rest and deleted records left out).
+    private var todayMs: Int64 {
+        let start = Calendar.current.startOfDay(for: Date())
+        let end = Calendar.current.date(byAdding: .day, value: 1, to: start) ?? start
+        return NivoFocusStatistics.distribution(
+            sessions: model.focusSessions, spans: model.focusSpans,
+            startMs: Int64(start.timeIntervalSince1970 * 1_000), endMs: Int64(end.timeIntervalSince1970 * 1_000),
+            tasks: model.tasks
+        ).totalMs
+    }
+
+    /// Start from the card: the task (or a plain "Focus"), the mode and minutes shown, the background
+    /// on the card; then the full-screen timer, as the start sheet did.
+    private func startNow() async {
+        guard let scope = model.accessScope else { return }
+        let task = chosenTask
+        let selectedBackground = backgroundID
+        let session = await model.startFocusResult(
+            title: task?.title ?? AppLocalized("Focus"), taskID: task?.id, mode: mode, minutes: minutes,
+            operationID: UUID().uuidString, scope: scope)
+        guard let session, model.accessScope == scope else { return }
+        NivoFocusPreferences.bindBackground(selectedBackground, sessionID: session.id, owner: scope.ownerKey)
+        present(session)
+        await NivoFocusNotifications.shared.requestPermission()
+    }
+
+    private func control(_ session: NivoFocusSession, _ action: String) {
+        guard let scope = model.accessScope else { return }
+        Task { _ = await model.controlFocus(session, action: action, scope: scope) }
     }
 
     private var recentSessions: [NivoFocusSession] {
@@ -178,7 +366,9 @@ struct NivoFocusRoom: View {
     private var records: some View {
         LazyVStack(spacing: 12) {
             if model.focusSessions.isEmpty {
-                Text(AppLocalized("No focus records yet")).foregroundStyle(.secondary).padding(.vertical, 32)
+                NanoMuseEmptyState(symbol: "timer", title: AppLocalized("No focus records yet"),
+                                   message: AppLocalized("Link a task, choose a background, then focus. Finishing a timer does not complete the task."))
+                    .padding(.vertical, 24)
             }
             ForEach(model.focusSessions) { session in recordCard(session) }
         }
@@ -246,7 +436,10 @@ struct NivoFocusRoom: View {
         switch destination {
         case .session(let identifier):
             if let session = model.focusSessions.first(where: { $0.id == identifier }) { present(session) }
-        case .task(let identifier): prepareStart(taskID: identifier)
+        case .task(let identifier):
+            // A task's "Focus" action: the card takes the task, Start stays the person's.
+            chosenTaskID = identifier
+            section = "timer"
         case .busy: model.errorMessage = NivoLifeModel.message(NivoLifeError.activeSessionExists)
         case .unavailable: model.errorMessage = AppLocalized("This item no longer exists. Reload the list.")
         case .none: break
@@ -426,6 +619,15 @@ extension NivoFocusStatus {
 
 /// 时间只做显示格式化，不反向解析成可写入的专注证据。
 enum NivoFocusFormat {
+    /// "1 hr 5 min", "25 min": a duration as words, in the person's language.
+    static func spoken(_ milliseconds: Int64) -> String {
+        let formatter = DateComponentsFormatter()
+        formatter.allowedUnits = milliseconds >= 3_600_000 ? [.hour, .minute] : [.minute]
+        formatter.unitsStyle = .short
+        formatter.zeroFormattingBehavior = .dropLeading
+        return formatter.string(from: TimeInterval(max(0, milliseconds / 60_000) * 60)) ?? ""
+    }
+
     static func clock(_ milliseconds: Int64) -> String {
         let seconds = max(0, milliseconds / 1_000)
         if seconds >= 3_600 { return String(format: "%02lld:%02lld:%02lld", seconds / 3_600, seconds / 60 % 60, seconds % 60) }

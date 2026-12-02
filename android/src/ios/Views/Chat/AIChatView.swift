@@ -2043,7 +2043,8 @@ struct AIChatView: View {
         if NanoMuseShellPrefs.museHeader { // nanoMuse: face · name · status line instead of the title stack
             NanoMuseHeaderTitle( // nanoMuse:
                 vm: vm, soulName: soulName, // nanoMuse:
-                modelName: SessionModelDisplay(store: configStore, draftGroupId: vm.initialGroupId).displayName(for: vm.sessionId) // nanoMuse:
+                modelName: vm.resolveCurrentEntry()?.model.displayName // nanoMuse: 空闲状态显示实际模型短名。
+                    ?? SessionModelDisplay(store: configStore, draftGroupId: vm.initialGroupId).displayName(for: vm.sessionId) // nanoMuse: 没有可用模型时仍显示分组或默认名称。
             ) { showModelPicker = true } // nanoMuse: the text column keeps the model picker reachable
             .frame(maxWidth: cap) // nanoMuse:
         } else if #available(iOS 19, *) { // nanoMuse: upstream title unchanged below

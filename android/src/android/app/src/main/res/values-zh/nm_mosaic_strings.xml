@@ -7,7 +7,7 @@
     <string name="nm_mosaic_future_marker">未来日期</string>
     <string name="nm_mosaic_loading_marker">正在加载记录</string>
     <string name="nm_mosaic_future_no_ring">未来日期不画圈</string>
-    <string name="nm_tab_mosaic">拼图</string>
+    <string name="nm_tab_mosaic">碎片</string>
     <string name="nm_mosaic_debug_skip_setup">先跳过（调试版）</string>
 
     <string name="nm_mosaic_scope_day">天</string>
@@ -55,6 +55,7 @@
     <string name="nm_mosaic_action_camera">拍照</string>
     <string name="nm_mosaic_action_album">相册</string>
     <string name="nm_mosaic_action_text">心得</string>
+    <string name="nm_mosaic_action_add">记录一下</string>
     <string name="nm_mosaic_habits_today">今日习惯</string>
     <string name="nm_mosaic_habits_of_day">这一天的习惯</string>
     <string name="nm_mosaic_habits_none">还没有习惯。添加之后，它会在你选的日子里留出位置。</string>
@@ -70,9 +71,7 @@
     <string name="nm_mosaic_menu_edit">编辑</string>
     <string name="nm_mosaic_menu_cover">设为当天封面</string>
     <string name="nm_mosaic_menu_delete">删除</string>
-    <string name="nm_mosaic_form_today">今天的形状：%1$s</string>
-    <string name="nm_mosaic_form_day">这一天的形状：%1$s</string>
-    <string name="nm_mosaic_form_change">换一个</string>
+    <string name="nm_mosaic_form_button">形状：%1$s</string>
     <string name="nm_mosaic_form_auto">自动（%1$s）</string>
     <string name="nm_mosaic_form_heart">心形</string>
     <string name="nm_mosaic_form_diamond">菱形</string>
@@ -100,7 +99,7 @@
     <string name="nm_mosaic_habit_times">%1$s %2$d 次</string>
     <string name="nm_mosaic_week_no_habits">这一周还没有完成标记。</string>
 
-    <string name="nm_mosaic_month_title">这个月的拼图</string>
+    <string name="nm_mosaic_month_title">这个月的碎片</string>
     <plurals name="nm_mosaic_days_recorded">
         <item quantity="other">天留下记录</item>
     </plurals>
@@ -173,6 +172,7 @@
     <string name="nm_mosaic_save_entry">保存这条记录</string>
     <string name="nm_mosaic_saved_locally">照片保存在本机。</string>
     <string name="nm_mosaic_saved">已保存</string>
+    <string name="nm_mosaic_saved_reflection">已记入碎片</string>
     <string name="nm_mosaic_marked_done">已标记完成</string>
     <string name="nm_mosaic_err_empty">先加一张照片或记录心得。</string>
     <string name="nm_mosaic_err_future">还没到来的日期不能记录。</string>

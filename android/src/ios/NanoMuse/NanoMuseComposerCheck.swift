@@ -2,7 +2,7 @@
 //  NanoMuseComposerCheck.swift
 //  nanoMuse
 //
-//  Settings → Appearance → Composer check: what the device knows about the
+//  Settings → Developer options → Composer check: what the device knows about the
 //  chat's composer, readable without a Mac. Four rounds of "the input field
 //  does not show" were fixed from Linux against screenshots, with nobody able
 //  to capture the view hierarchy on the phone; this page is that capture,
@@ -24,30 +24,25 @@ struct NanoMuseComposerCheckView: View {
     @State private var copied = false
 
     var body: some View {
-        NanoMusePage(title: AppLocalized("Composer check")) {
-            VStack(alignment: .leading, spacing: 0) {
-                NanoMuseCard {
-                    NanoMuseToggleRow(title: AppLocalized("Outline the composer in red"), isOn: $outline)
-                    NanoMuseRowDivider()
-                    NanoMuseActionRow(title: copied ? AppLocalized("Copied") : AppLocalized("Copy"), chevron: false) {
-                        UIPasteboard.general.string = report
-                        copied = true
-                    }
-                    NanoMuseRowDivider()
-                    NanoMuseActionRow(title: AppLocalized("Refresh"), chevron: false) {
-                        refresh()
-                    }
+        List {
+            Section {
+                Toggle(AppLocalized("Outline the composer in red"), isOn: $outline)
+                Button(copied ? AppLocalized("Copied") : AppLocalized("Copy")) {
+                    UIPasteboard.general.string = report
+                    copied = true
                 }
-                NanoMuseCaption(text: AppLocalized("For a chat whose input field does not show. Turn the outline on, go back to the chat and take a screenshot: the red frame is where the app laid the composer out. The report below says the same in numbers; copy it into the bug report."))
+                Button(AppLocalized("Refresh"), action: refresh)
+            } footer: {
+                Text(AppLocalized("For a chat whose input field does not show. Turn the outline on, go back to the chat and take a screenshot: the red frame is where the app laid the composer out. The report below says the same in numbers; copy it into the bug report."))
             }
-            NanoMuseCard {
-                Text(report)
-                    .font(.system(size: 12, design: .monospaced))
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(16)
+            Section {
+                Text(report).font(.system(.footnote, design: .monospaced))
+                    .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+        .listStyle(.insetGrouped)
+        .navigationTitle(AppLocalized("Composer check"))
+        .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             outline = NanoMuseComposerWatch.outline
             refresh()

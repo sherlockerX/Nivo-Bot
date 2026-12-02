@@ -88,6 +88,7 @@ internal fun LazyListScope.coachProfileItems(
     onOpenConversation: (String, String?) -> Unit,
     onCourseAction: (action: String, courseId: String) -> Unit,
     onReviewCourse: (String) -> Unit,
+    minutes: Int, need: String, onMinutes: (Int) -> Unit, onNeed: (String) -> Unit,
 ) {
     if (selected == null) {
         item(key = "profile_empty") {
@@ -103,7 +104,7 @@ internal fun LazyListScope.coachProfileItems(
     }
     val courseId = selected.course.id
     item(key = "profile_summary:$courseId") { SkillSummary(selected, onCourseAction, onReviewCourse) }
-    item(key = "profile_today:$courseId") { TodayPanel(state, selected, isOpening, onOpenPractice, onOpenConversation) }
+    item(key = "profile_today:$courseId") { TodayPanel(state, selected, onOpenPractice, onOpenConversation, minutes, need, onMinutes, onNeed) }
     item(key = "profile_units:$courseId") { UnitChecklist(state, selected, onOpenConversation, onCourseAction) }
     item(key = "profile_performance:$courseId") { PerformancePanel(state, selected, onOpenConversation) }
     item(key = "profile_history:$courseId") { HistoryPanel(state, selected, onOpenPractice, onOpenConversation) }
@@ -236,8 +237,9 @@ private fun UnitChecklist(state: CoachState, track: CoachTrack, onOpenConversati
 /** 今日训练：任务、推荐原因、时长和一个主按钮；隔天未完时给出两种选择。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TodayPanel(state: CoachState, track: CoachTrack, isOpening: Boolean, onOpenPractice: (String) -> Unit,
-    onOpenConversation: (String, String?) -> Unit) {
+private fun TodayPanel(state: CoachState, track: CoachTrack, onOpenPractice: (String) -> Unit,
+    onOpenConversation: (String, String?) -> Unit, minutes: Int, need: String,
+    onMinutes: (Int) -> Unit, onNeed: (String) -> Unit) {
     val courseId = track.course.id
     val zone = ZoneId.systemDefault()
     val now by rememberCoachNow(state.revision)
@@ -245,19 +247,9 @@ private fun TodayPanel(state: CoachState, track: CoachTrack, isOpening: Boolean,
     val facts = remember(state, courseId, today) { CoachSkillProfile.today(state, courseId, today, zone) }
     val next = remember(state, courseId, now) { CoachSkillProfile.nextStep(state, courseId, now) }
     val preparing by CoachUi.preparing.collectAsState()
-    val context = LocalContext.current
-    // 没有今天的教案时，时长取教练设置里的默认值。
-    var minutes by rememberSaveable(courseId) {
-        mutableIntStateOf(facts.plan?.minutes ?: io.github.nanomuse.coach.CoachPrepSettings.read(context).defaultMinutes)
-    }
-    var need by rememberSaveable(courseId) { mutableStateOf(facts.plan?.need.orEmpty()) }
     var isAdjusting by rememberSaveable(courseId) { mutableStateOf(false) }
     var showResult by rememberSaveable(courseId) { mutableStateOf(false) }
     val isBlocked = track.paused || track.course.needsCriteriaReview || track.course.units.any { it.needsCriteriaReview }
-    fun start(choice: CoachOpenChoice) {
-        CoachUi.requestStart(CoachStartRequest(courseId, choice, minutes, need.trim()))
-        onOpenPractice(courseId)
-    }
     Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = RoundedCornerShape(22.dp), color = MuseTones.fill) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(stringResource(R.string.nm_coach_profile_today), style = MaterialTheme.typography.titleLarge,
@@ -290,29 +282,9 @@ private fun TodayPanel(state: CoachState, track: CoachTrack, isOpening: Boolean,
                     }
                 }
             }
-            val enabled = !isOpening && !isBlocked
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                when (facts.state) {
-                    CoachTodayState.NOT_STARTED -> Button(onClick = { start(CoachOpenChoice.CONTINUE) }, enabled = enabled,
-                        modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.nm_coach_profile_start_today)) }
-                    CoachTodayState.IN_PROGRESS -> Button(onClick = { start(CoachOpenChoice.CONTINUE) }, enabled = enabled,
-                        modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.nm_coach_profile_continue)) }
-                    CoachTodayState.EARLIER_UNFINISHED -> {
-                        Button(onClick = { start(CoachOpenChoice.CONTINUE) }, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text(stringResource(R.string.nm_coach_profile_continue_earlier))
-                        }
-                        OutlinedButton(onClick = { start(CoachOpenChoice.START_TODAY) }, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text(stringResource(R.string.nm_coach_profile_start_new_day))
-                        }
-                    }
-                    CoachTodayState.DONE -> {
-                        Button(onClick = { showResult = !showResult }, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text(stringResource(if (showResult) R.string.nm_coach_profile_hide_result else R.string.nm_coach_profile_view_result))
-                        }
-                        OutlinedButton(onClick = { start(CoachOpenChoice.CONTINUE) }, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text(stringResource(R.string.nm_coach_profile_practice_more))
-                        }
-                    }
+            if (facts.state == CoachTodayState.DONE) {
+                TextButton(onClick = { showResult = !showResult }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(if (showResult) R.string.nm_coach_profile_hide_result else R.string.nm_coach_profile_view_result))
                 }
             }
             if (startsNew && !isBlocked) {
@@ -323,12 +295,12 @@ private fun TodayPanel(state: CoachState, track: CoachTrack, isOpening: Boolean,
                 if (isAdjusting) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(5, 10, 15, 25, 40).forEach { value ->
-                            FilterChip(selected = minutes == value, onClick = { minutes = value },
+                            FilterChip(selected = minutes == value, onClick = { onMinutes(value) },
                                 label = { Text(stringResource(R.string.nm_coach_profile_minutes, value)) },
                                 modifier = Modifier.semantics { this.selected = minutes == value })
                         }
                     }
-                    OutlinedTextField(value = need, onValueChange = { need = it.take(600) },
+                    OutlinedTextField(value = need, onValueChange = { onNeed(it.take(600)) },
                         label = { Text(stringResource(R.string.nm_coach_profile_need)) }, modifier = Modifier.fillMaxWidth())
                 }
             }
@@ -337,6 +309,42 @@ private fun TodayPanel(state: CoachState, track: CoachTrack, isOpening: Boolean,
     if (facts.state == CoachTodayState.DONE && showResult) {
         facts.lessonsToday.asReversed().forEach { lesson ->
             SessionArchive(state, lesson, track, onOpenPractice, onOpenConversation)
+        }
+    }
+}
+
+/** 固定在技能档案底部，和滚动区域里的时长、材料共用同一份页面状态。 */
+@Composable
+internal fun CoachPracticeFooter(state: CoachState, track: CoachTrack, isOpening: Boolean,
+    minutes: Int, need: String, onOpenPractice: (String) -> Unit) {
+    val now by rememberCoachNow(state.revision)
+    val zone = ZoneId.systemDefault()
+    val facts = CoachSkillProfile.today(state, track.course.id, CoachDay.key(now, zone), zone)
+    val preparing by CoachUi.preparing.collectAsState()
+    val isBlocked = track.paused || track.course.needsCriteriaReview || track.course.units.any { it.needsCriteriaReview }
+    if (isBlocked) return
+    fun start(choice: CoachOpenChoice) {
+        CoachUi.requestStart(CoachStartRequest(track.course.id, choice, minutes, need.trim()))
+        onOpenPractice(track.course.id)
+    }
+    Surface(color = MuseTones.surface) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val label = when (facts.state) {
+                CoachTodayState.NOT_STARTED -> R.string.nm_coach_profile_start_today
+                CoachTodayState.IN_PROGRESS -> R.string.nm_coach_profile_continue
+                CoachTodayState.EARLIER_UNFINISHED -> R.string.nm_coach_profile_continue_earlier
+                CoachTodayState.DONE -> R.string.nm_coach_profile_practice_more
+            }
+            io.github.nanomuse.ui.home.MusePrimaryButton(stringResource(label),
+                onClick = { start(CoachOpenChoice.CONTINUE) }, enabled = !isOpening && preparing == null,
+                modifier = Modifier.fillMaxWidth())
+            if (facts.state == CoachTodayState.EARLIER_UNFINISHED) {
+                TextButton(onClick = { start(CoachOpenChoice.START_TODAY) }, enabled = !isOpening && preparing == null,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.nm_coach_profile_start_new_day))
+                }
+            }
         }
     }
 }

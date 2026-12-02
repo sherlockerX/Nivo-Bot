@@ -17,6 +17,12 @@
     <string name="nm_focus_finish">结束并保存</string>
     <string name="nm_focus_paused">已暂停，暂停时间不计入</string>
     <string name="nm_focus_finished">计时已结束</string>
+    <string name="nm_focus_live_channel">专注计时</string>
+    <string name="nm_focus_live_focusing">专注中</string>
+    <string name="nm_focus_live_break">休息中</string>
+    <string name="nm_focus_live_ends">%1$s 结束</string>
+    <string name="nm_focus_live_started">%1$s 开始</string>
+    <string name="nm_focus_live_paused">已暂停</string>
     <string name="nm_focus_finished_hint">本次时长已保存，可在专注页回顾。</string>
     <string name="nm_focus_choose_task">选择待办任务</string>
     <string name="nm_focus_without_task">不关联任务</string>
@@ -79,4 +85,17 @@
     <string name="nm_focus_by_group">按分组</string>
     <string name="nm_focus_by_tag">按标签</string>
     <string name="nm_focus_tag_hint">标签与待办一致。一次专注有多个标签时，时长平均分给这些标签，各项加起来正好是总时长；没有标签的专注算作未标记。</string>
+    <string name="nm_focus_records">记录</string>
+    <string name="nm_focus_today_line">今天已专注 %1$s</string>
+    <string name="nm_focus_all_records">全部记录</string>
+    <string name="nm_focus_change_background">换背景</string>
+    <string name="nm_focus_custom">自定义</string>
+    <string name="nm_focus_custom_title">自定义时长</string>
+    <string name="nm_focus_how_it_works">计时说明</string>
+    <string name="nm_focus_lock_info">关于锁定手机</string>
+    <string name="nm_focus_ok">好</string>
+    <string name="nm_focus_lock_phone">锁定手机</string>
+    <string name="nm_focus_hours_minutes">%1$d小时%2$d分钟</string>
+    <string name="nm_focus_seg_history">历史</string>
+    <string name="nm_focus_seg_stats">统计</string>
 </resources>

@@ -65,5 +65,17 @@ object MuseTones {
     val warning: Color
         @Composable @ReadOnlyComposable get() = if (dark) Color(0xFFFFD60A) else Color(0xFFB25000)
 
+    /** The primary button, the send key, your message pill, the bar's selected tab: black in light, white in dark. */
+    val ink: Color
+        @Composable @ReadOnlyComposable get() = if (dark) Color.White else Color.Black
+
+    /** Text and glyphs on [ink]. */
+    val onInk: Color
+        @Composable @ReadOnlyComposable get() = if (dark) Color.Black else Color.White
+
+    /** A filled card, a chip, a secondary button on the white or black canvas (surface-2 in docs/design.md). */
+    val surface2: Color
+        @Composable @ReadOnlyComposable get() = if (dark) Color(0xFF1C1C1E) else Color(0xFFF2F2F7)
+
     private fun Color.luminance(): Float = 0.2126f * red + 0.7152f * green + 0.0722f * blue
 }

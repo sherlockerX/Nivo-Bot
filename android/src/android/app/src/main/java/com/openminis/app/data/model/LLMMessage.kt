@@ -29,6 +29,8 @@ data class LLMMessage(
      * reasoning_content once `thinking` is enabled.
      */
     val reasoningContent: String? = null,
+    // nanoMuse: 图片处理说明随消息身份传递，仅供界面使用，供应商不序列化这个字段。
+    val nmImageNotes: List<io.github.nanomuse.chat.ImageProcessingNote> = emptyList(),
 ) {
     enum class Role(val value: String) {
         USER("user"),

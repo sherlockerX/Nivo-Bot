@@ -125,6 +125,7 @@ fun MuseNamePill(
     statusLine: String? = null,
     statusColor: Color = ChatColors.secondaryText,
     onClick: (() -> Unit)? = null,
+    onStatusClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(14.dp)
@@ -152,6 +153,7 @@ fun MuseNamePill(
             Spacer(Modifier.height(2.dp))
             Text(
                 text = statusLine,
+                modifier = if (onStatusClick == null) Modifier else Modifier.clickable(onClick = onStatusClick),
                 fontSize = MaterialTheme.typography.labelSmall.fontSize,
                 lineHeight = 14.sp,
                 fontWeight = FontWeight.Normal,

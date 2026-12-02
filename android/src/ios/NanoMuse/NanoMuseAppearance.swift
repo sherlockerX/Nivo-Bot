@@ -39,9 +39,10 @@ enum NanoMuseAvatarSize: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The stored value, or the default (extra large) when nothing or junk is stored.
+    /// The stored value, or the default (medium, 56 pt, as Android's AvatarSize.DEFAULT) when
+    /// nothing or junk is stored: the header leaves more of the first screen to the chat.
     static func stored(_ raw: String?) -> NanoMuseAvatarSize {
-        guard let raw, let size = NanoMuseAvatarSize(rawValue: raw) else { return .extraLarge }
+        guard let raw, let size = NanoMuseAvatarSize(rawValue: raw) else { return .medium }
         return size
     }
 }
@@ -56,12 +57,12 @@ final class NanoMuseAppearance: ObservableObject {
     static let avatarSizeKey = "nanomuse.appearance.avatar_size"
     static let headerModelKey = "nanomuse.appearance.header_model"
 
-    /// The face's size in the big header. Default: extra large (76 pt).
+    /// 顶部头像默认使用中号56pt。
     @Published var avatarSize: NanoMuseAvatarSize {
         didSet { UserDefaults.standard.set(avatarSize.rawValue, forKey: Self.avatarSizeKey) }
     }
 
-    /// Show the model answering under the name when the agent is idle. Default off.
+    /// 空闲时默认显示模型，保留用户已保存的开关选择。
     @Published var headerModel: Bool {
         didSet { UserDefaults.standard.set(headerModel, forKey: Self.headerModelKey) }
     }
@@ -69,97 +70,37 @@ final class NanoMuseAppearance: ObservableObject {
     private init() {
         let defaults = UserDefaults.standard
         avatarSize = NanoMuseAvatarSize.stored(defaults.string(forKey: Self.avatarSizeKey))
-        headerModel = defaults.bool(forKey: Self.headerModelKey)
+        headerModel = defaults.object(forKey: Self.headerModelKey) as? Bool ?? true
     }
 }
 
 // MARK: - Screen
 
-/// Settings → Appearance, as Muse cards.
-struct NanoMuseAppearanceView: View {
+/// 外观页的独有分区，主题、字号、语言和步骤统一沿用原生外观页。
+struct NanoMuseAppearanceSections: View {
     @ObservedObject private var appearance = NanoMuseAppearance.shared
-    @AppStorage(NanoMuseSteps.key) private var showSteps = NanoMuseSteps.defaultValue
-    @AppStorage("appearanceMode") private var appearanceMode = 0
     @AppStorage("nanomuse.shell.enabled") private var shellEnabled = true
     @AppStorage("nanomuse.header.enabled") private var museHeader = true
     @State private var confirmWelcome = false
 
     var body: some View {
-        NanoMusePage(title: AppLocalized("Appearance")) {
-            // The header: how much of the face, and what sits under the name.
-            VStack(alignment: .leading, spacing: 0) {
-                NanoMuseCard {
-                    // A menu, not five segments: "Extra large" / "Очень большой" / "Ausgeblendet" did not fit a 375 pt phone.
-                    HStack(spacing: 14) {
-                        NanoMuseFaceView(mood: .idle, size: appearance.avatarSize.points ?? 44)
-                            .opacity(appearance.avatarSize == .hidden ? 0.25 : 1)
-                            .frame(width: 76, height: 76)
-                        Text(AppLocalized("Avatar size")).font(.body)
-                        Spacer(minLength: 8)
-                        Picker(AppLocalized("Avatar size"), selection: $appearance.avatarSize) {
-                            ForEach(NanoMuseAvatarSize.allCases) { size in
-                                Text(size.label).tag(size)
-                            }
-                        }
-                        .pickerStyle(.menu)
-                        .labelsHidden()
-                        .tint(NanoMuseTones.action)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    NanoMuseRowDivider()
-                    NanoMuseToggleRow(title: AppLocalized("Show the model under the name"), isOn: $appearance.headerModel)
-                }
-                NanoMuseCaption(text: AppLocalized("How big the face is on the home header. Hidden keeps the name only.") + " " + AppLocalized("Muse shows only the name. Turn this on to see the model group and provider · model under it; tap them to switch. Off, the model is under ••• → Model and in Settings."))
+        Section {
+            Picker(AppLocalized("Avatar size"), selection: $appearance.avatarSize) {
+                ForEach(NanoMuseAvatarSize.allCases) { size in Text(size.label).tag(size) }
             }
-
-            // The chat.
-            VStack(alignment: .leading, spacing: 0) {
-                NanoMuseCard {
-                    NanoMuseToggleRow(title: AppLocalized("Show the agent's steps"), isOn: $showSteps)
-                }
-                NanoMuseCaption(text: AppLocalized("Every tool it used stays as a capsule in the chat. Off, a finished message keeps to the conversation; the steps of a message still running show either way. This device only."))
-            }
-
-            // The theme.
-            NanoMuseCard {
-                Text(AppLocalized("Theme"))
-                    .font(.body)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 14)
-                Picker(AppLocalized("Theme"), selection: $appearanceMode) {
-                    Text(AppLocalized("System")).tag(0)
-                    Text(AppLocalized("Light")).tag(1)
-                    Text(AppLocalized("Dark")).tag(2)
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 14)
-            }
-
-            // The shell.
-            VStack(alignment: .leading, spacing: 0) {
-                NanoMuseCard {
-                    NanoMuseToggleRow(title: AppLocalized("Muse home"), isOn: $shellEnabled)
-                    NanoMuseRowDivider()
-                    NanoMuseToggleRow(title: AppLocalized("Face and name in the chat header"), isOn: $museHeader)
-                    NanoMuseRowDivider()
-                    // Where the chat put its composer, for a report from a device without a Mac.
-                    NanoMuseLinkRow(title: AppLocalized("Composer check")) { NanoMuseComposerCheckView() }
-                }
-                NanoMuseCaption(text: AppLocalized("Muse home is the chat with the feed, ideas, goals and library as tabs. Off, the app opens on the classic OpenMinis chat list. The second switch puts the face and the name in the title of side chats; off, they show the model."))
-            }
-
-            // The welcome, once more.
-            VStack(alignment: .leading, spacing: 0) {
-                NanoMuseCard {
-                    NanoMuseActionRow(title: AppLocalized("Show the welcome again"), chevron: false) {
-                        confirmWelcome = true
-                    }
-                }
-                NanoMuseCaption(text: AppLocalized("Brings back the first-run pages and the first conversation on the next new chat. Nothing is deleted; the agent keeps its name."))
-            }
+            Toggle(AppLocalized("Show the model under the name"), isOn: $appearance.headerModel)
+        } header: { Text(AppLocalized("Avatar")) }
+          footer: { Text(AppLocalized("Choose the avatar size. The idle status can show the current model; tap it to switch.")) }
+        Section {
+            Toggle(AppLocalized("Home layout"), isOn: $shellEnabled)
+            Toggle(AppLocalized("Face and name in the chat header"), isOn: $museHeader)
+        } footer: {
+            Text(AppLocalized("Home opens Chat, Tasks, Focus, Mosaic and Coach. Turn it off to open the conversation list."))
+        }
+        Section {
+            Button(AppLocalized("Show the welcome again")) { confirmWelcome = true }
+        } footer: {
+            Text(AppLocalized("Brings back the first-run pages and the first conversation on the next new chat. Nothing is deleted; the agent keeps its name."))
         }
         .confirmationDialog(AppLocalized("Show the welcome again?"), isPresented: $confirmWelcome, titleVisibility: .visible) {
             Button(AppLocalized("Show it")) {

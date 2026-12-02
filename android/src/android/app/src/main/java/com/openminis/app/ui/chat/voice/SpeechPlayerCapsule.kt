@@ -49,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState // nanoMuse: 拖动手势读取最新的提示条避让边界。
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -227,8 +228,9 @@ fun SpeechPlayerCapsule(
         val toolbarLift = if (bottomObstructionPx > 0) liftDp + 8.dp else 0.dp
         val fabLift =
             if (additionalObstructionDp > 0.dp) additionalObstructionDp + 8.dp - 12.dp else 0.dp
+        val requiredLift = maxOf(toolbarLift, fabLift, 0.dp) // nanoMuse: 拖动与自动上移共用同一边界。
         val animatedLift by androidx.compose.animation.core.animateDpAsState(
-            targetValue = maxOf(toolbarLift, fabLift, 0.dp),
+            targetValue = requiredLift, // nanoMuse:
             label = "capsuleLift",
         )
         // ── Drag state ───────────────────────────────────────────────────────
@@ -254,6 +256,7 @@ fun SpeechPlayerCapsule(
 
         val edgeMarginPx = with(density) { 16.dp.toPx() }
         val restBottomPx = with(density) { (12.dp + animatedLift).toPx() }
+        val protectedBottomPx = maxOf(edgeMarginPx, with(density) { (12.dp + requiredLift).toPx() }) // nanoMuse
         val maxHPx = with(density) { maxHeight.toPx() }
 
         // Clamp a proposed VERTICAL offset so the capsule stays fully inside
@@ -270,9 +273,10 @@ fun SpeechPlayerCapsule(
             // Resting top of the capsule inside this box.
             val restTop = maxHPx - restBottomPx - capsuleH
             val minY = edgeMarginPx - restTop
-            val maxY = (maxHPx - edgeMarginPx - capsuleH) - restTop
-            return if (minY <= maxY) py.coerceIn(minY, maxY) else 0f
+            val maxY = (maxHPx - protectedBottomPx - capsuleH) - restTop // nanoMuse: 不能拖回输入区或提示条。
+            return if (minY <= maxY) py.coerceIn(minY, maxY) else maxY // nanoMuse: 空间不足时优先让出底部操作区。
         }
+        val currentClampY by rememberUpdatedState<(Float) -> Float>(::clampY) // nanoMuse: 高度变化无需重启正在进行的手势。
 
         // Restore the persisted position once the capsule has been measured
         // (the clamp is a no-op before that). Re-runs when the box or capsule
@@ -302,7 +306,7 @@ fun SpeechPlayerCapsule(
                 .align(Alignment.BottomEnd)
                 .padding(end = 16.dp, bottom = 12.dp + animatedLift)
                 // x is always 0: the capsule stays pinned to the resting edge.
-                .offset { IntOffset(0, dragY.toInt()) }
+                .offset { IntOffset(0, clampY(dragY).toInt()) } // nanoMuse: 提示出现的同一布局帧就避让。
                 .onGloballyPositioned { capsuleH = it.size.height }
                 // [T-android-tts-capsule-drag] Drag lives on the OUTER box, not
                 // on the inner AnimatedContent children: those are swapped on
@@ -335,7 +339,7 @@ fun SpeechPlayerCapsule(
                             with(density) {
                                 VoiceOutputState.setCapsuleDragOffsetDp(
                                     0f,
-                                    dragY.toDp().value,
+                                    currentClampY(dragY).toDp().value, // nanoMuse: 只保存有效位置。
                                 )
                             }
                         },
@@ -344,7 +348,7 @@ fun SpeechPlayerCapsule(
                         // Consume so the parent list can't also scroll from the
                         // same pointer stream.
                         change.consume()
-                        dragY = clampY(dragY + dragAmountY)
+                        dragY = currentClampY(dragY + dragAmountY) // nanoMuse
                     }
                 },
         ) {

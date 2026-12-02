@@ -87,4 +87,17 @@
     <string name="nm_external_prompt_review_draft">已保留当前草稿或编辑内容，请先在聊天中处理，再开始这项请求。</string>
     <string name="nm_todo_added">已添加“%1$s”</string>
     <string name="nm_todo_start_focus">开始专注</string>
+    <string name="nm_todo_filter_all">全部</string>
+    <string name="nm_todo_section_overdue">逾期</string>
+    <string name="nm_todo_section_today">今天</string>
+    <string name="nm_todo_section_later">之后</string>
+    <string name="nm_todo_section_no_date">无日期</string>
+    <string name="nm_todo_section_done">已完成</string>
+    <string name="nm_todo_postpone">推到明天</string>
+    <string name="nm_todo_search_open">搜索</string>
+    <string name="nm_todo_search_close">关闭搜索</string>
+    <string name="nm_todo_views">视图</string>
+    <string name="nm_todo_menu_look">看任务</string>
+    <string name="nm_todo_menu_organize">整理</string>
+    <string name="nm_todo_menu_data">数据</string>
 </resources>

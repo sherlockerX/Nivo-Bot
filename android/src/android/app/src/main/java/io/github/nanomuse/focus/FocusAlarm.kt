@@ -16,6 +16,8 @@ object FocusAlarm {
         val intent=Intent(context,FocusAlarmReceiver::class.java)
         val existing=PendingIntent.getBroadcast(context,REQUEST,intent,PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)
         existing?.let { manager.cancel(it);it.cancel() }
+        // 锁屏与状态栏的实时计时随同一次调度更新；结束、删除或换账号时立即移除。
+        FocusLiveUpdate.show(context,row)
         if(row?.status!="running") return
         intent.putExtra("owner",row.ownerKey).putExtra("id",row.id)
         val pending=PendingIntent.getBroadcast(context,REQUEST,intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

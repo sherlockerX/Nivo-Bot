@@ -136,6 +136,7 @@ final class NivoMosaicViewModel: ObservableObject {
             try require(scope)
             await life.refresh()
             await load()
+            try require(scope)
             NotificationCenter.default.post(name: .nivoMosaicStateChanged, object: scope.ownerKey)
             return true
         } catch {

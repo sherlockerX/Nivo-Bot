@@ -12,7 +12,7 @@ final class NivoCoachV2ViewModel: ObservableObject {
     @Published private(set) var loadError: String?
     @Published var errorMessage: String?
     private var owner: String?
-    private var loadedScope: NivoLifeScope?
+    private(set) var loadedScope: NivoLifeScope?
     private var reloadID = UUID()
     private var mutationID = UUID()
 

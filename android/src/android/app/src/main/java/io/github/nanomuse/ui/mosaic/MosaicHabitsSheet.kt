@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
 import androidx.compose.material.icons.outlined.IndeterminateCheckBox
+import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -114,12 +115,10 @@ fun MosaicHabitsSheet(store: MosaicStore, day: LocalDate, today: LocalDate, onDi
             val p = period
             val active = p?.habits?.filter { h -> h.archivedDay.let { it == null || it > todayDay } }.orEmpty()
             if (p != null && active.isEmpty()) {
-                Text(
+                // the one empty state (docs/design.md), not a grey line of its own
+                io.github.nanomuse.ui.home.MuseEmptyState(
+                    Icons.Outlined.Repeat,
                     stringResource(R.string.nm_mosaic_habits_none),
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
                 )
             }
             if (p != null) {

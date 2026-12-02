@@ -366,10 +366,18 @@ fun MosaicEditorScreen(
                 // 保存成功即终止草稿生命周期，导航退场动画期间不能重新自动保存。
                 dirty = false
                 restored = false
-                MosaicUi.showDay.value = saved?.day ?: current.day
-                Toast.makeText(context, if (saved == null) R.string.nm_mosaic_marked_done else R.string.nm_mosaic_saved, Toast.LENGTH_SHORT).show()
-                // A save that ends while the app is in the background closes when the person is back.
-                lifecycleOwner.withStarted { onClose() }
+                // 等窗口恢复后再次核验事务凭证，避免旧编辑器关闭新档案的页面。
+                lifecycleOwner.withStarted {
+                    if (editorOperation.isCurrent()) {
+                        MosaicUi.requestDay(saved?.day ?: current.day, editorOperation)
+                        if (saved != null && current.entryId == null && io.github.nanomuse.focus.FocusReflectionDrafts.isReflectionDraft(current.id)) {
+                            MosaicUi.savedReflection.value = MosaicUi.SavedReflection(saved.id, saved.day, editorOperation)
+                        } else {
+                            Toast.makeText(context, if (saved == null) R.string.nm_mosaic_marked_done else R.string.nm_mosaic_saved, Toast.LENGTH_SHORT).show()
+                        }
+                        onClose()
+                    }
+                }
             } catch (e: MosaicSaveException) {
                 if (e.reason == MosaicSaveException.Reason.PHOTO_MISSING) draft = draft?.copy(stagedPath = null)
                 error = e.reason
@@ -794,8 +802,8 @@ fun MosaicEditorScreen(
                                     store.delete(entryId)
                                 } else store.delete(entryId)
                             }
-                            if (deleted) {
-                                MosaicUi.showDay.value = day
+                            if (deleted && editorOperation.isCurrent()) {
+                                MosaicUi.requestDay(day, editorOperation)
                                 MosaicUi.deleted.value = entryId to day
                                 onClose()
                             }

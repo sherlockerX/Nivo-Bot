@@ -77,11 +77,18 @@ import kotlin.math.roundToInt
 
 /** Requests between the home shell, the Mosaic tab and the editor, in the manner of `FeedUi`. */
 object MosaicUi {
-    /** The calendar button in the tab's header: open the date picker. */
-    val datePickerOpen = MutableStateFlow(false)
+    /** 跨页面跳转携带发起时的档案凭证，切换档案后自动失效。 */
+    data class DayTarget(val day: Long, val operation: io.github.nanomuse.account.AccountOperation)
+    val showDay = MutableStateFlow<DayTarget?>(null)
 
-    /** A record was saved for this day (epoch day): the tab shows that day next. */
-    val showDay = MutableStateFlow<Long?>(null)
+    /** 新心得保存回执只在当前进程消费一次。 */
+    data class SavedReflection(val entryId: String, val day: Long, val operation: io.github.nanomuse.account.AccountOperation)
+    val savedReflection = MutableStateFlow<SavedReflection?>(null)
+
+    /** 发起到某一天的导航，调用方可复用已持有的事务凭证。 */
+    fun requestDay(day: Long, operation: io.github.nanomuse.account.AccountOperation = io.github.nanomuse.account.AccountData.captureOperation()) {
+        if (operation.isCurrent()) showDay.value = DayTarget(day, operation)
+    }
 
     /** An entry the editor just moved to the bin, with its day: that day's page offers to undo it. */
     val deleted = MutableStateFlow<Pair<String, Long>?>(null)

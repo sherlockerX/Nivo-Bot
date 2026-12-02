@@ -11,6 +11,8 @@
         D10000000000000000000001 /* NivoStoragePaths.swift in Share Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000010 /* NivoStoragePaths.swift */; };
         D10000000000000000000002 /* NivoStoragePaths.swift in FileProvider Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000010 /* NivoStoragePaths.swift */; };
         D10000000000000000000003 /* NivoStoragePaths.swift in Widget Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000010 /* NivoStoragePaths.swift */; };
+        D10000000000000000000021 /* NivoFocusActivityAttributes.swift in Widget Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000020 /* NivoFocusActivityAttributes.swift */; };
+        D10000000000000000000023 /* NivoFocusLiveActivityWidget.swift in Widget Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000022 /* NivoFocusLiveActivityWidget.swift */; };
 		21FED4B7BB6F6D9476C9992E /* VoiceProvider+System.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88993FC8E3F0199C6638F664 /* VoiceProvider+System.swift */; };
 		241D530017827D7F0EB604DE /* VoiceProviderFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2941B643B8A2F048A2B154E /* VoiceProviderFactory.swift */; };
 		2A4FD49F872431D703328384 /* VoiceOutputPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 424510790AF3FB2452D3CCE3 /* VoiceOutputPlayer.swift */; };
@@ -612,6 +614,8 @@
 /* Begin PBXFileReference section */
         /* nanoMuse: 新实现仍位于NanoMuse目录，扩展显式引用生产文件。 */
         D10000000000000000000010 /* NivoStoragePaths.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NanoMuse/NivoStoragePaths.swift; sourceTree = SOURCE_ROOT; };
+        D10000000000000000000020 /* NivoFocusActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NanoMuse/NivoFocusActivityAttributes.swift; sourceTree = SOURCE_ROOT; };
+        D10000000000000000000022 /* NivoFocusLiveActivityWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NivoFocusLiveActivityWidget.swift; sourceTree = "<group>"; };
 		0ED149397BEA7E0408C92688 /* GroupVoiceModelsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = GroupVoiceModelsView.swift; sourceTree = "<group>"; };
 		0F5379380323FA8C6477708C /* GroupSlotPicker.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = GroupSlotPicker.swift; sourceTree = "<group>"; };
 		16FF3462D09402F14B610CD6 /* VoiceWaveformView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VoiceWaveformView.swift; sourceTree = "<group>"; };
@@ -1888,6 +1892,9 @@
 			children = (
 				E5H000011 /* AgentWidgetBundle.swift */,
 				E5H000012 /* AgentLiveActivityWidget.swift */,
+                /* nanoMuse: the focus Live Activity, drawn here and shared with the app. */
+                D10000000000000000000022 /* NivoFocusLiveActivityWidget.swift */,
+                D10000000000000000000020 /* NivoFocusActivityAttributes.swift */,
 				E5H000013 /* Info.plist */,
 				E5H000014 /* AgentWidget.entitlements */,
 				7C778A5884F67B91112486C3 /* InfoPlist.strings */,
@@ -3191,6 +3198,9 @@
                 D10000000000000000000003 /* NivoStoragePaths.swift in Widget Sources */,
 				E5H000002 /* AgentLiveActivityWidget.swift in Sources */,
 				E5H000003 /* AgentActivityAttributes.swift in Sources */,
+                /* nanoMuse: the focus Live Activity. */
+                D10000000000000000000023 /* NivoFocusLiveActivityWidget.swift in Widget Sources */,
+                D10000000000000000000021 /* NivoFocusActivityAttributes.swift in Widget Sources */,
 				E5AT00003 /* AudioTogglePlaybackIntent.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

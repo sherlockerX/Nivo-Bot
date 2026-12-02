@@ -49,7 +49,7 @@ private fun stepParts(row: FlatChatItem.AssistantSteps): List<FlatChatItem.Assis
         row.blocks.forEach { block ->
             val occurrence = occurrences.getOrDefault(block.id, 0)
             occurrences[block.id] = occurrence + 1
-            val parts = if (block.kind == "tool_use") listOf("") else stepTextChunks(block.content)
+            val parts = if (block.kind == "tool_use" || block.kind == ImageProcessingNotes.BLOCK_KIND) listOf("") else stepTextChunks(block.content)
             parts.forEachIndexed { index, text ->
                 add(FlatChatItem.AssistantStepPart(row.messageId, block, occurrence, index, text, row.isStreaming, tools))
             }

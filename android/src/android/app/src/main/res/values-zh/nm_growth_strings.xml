@@ -51,13 +51,13 @@
     <string name="nm_growth_src_global">长期记忆（GLOBAL.md）</string>
     <string name="nm_growth_src_chars">%1$d 字</string>
     <string name="nm_growth_src_empty">空</string>
-    <string name="nm_growth_src_mosaic">拼图日记（近 7 天）</string>
+    <string name="nm_growth_src_mosaic">碎片日记（近 7 天）</string>
     <string name="nm_growth_src_mosaic_value">%2$d 天共 %1$d 条，出题需要时用 minis-jigsaw-cli 读取</string>
     <string name="nm_growth_src_diary">每日记忆（近 7 天）</string>
     <string name="nm_growth_src_days">7 天里有 %1$d 天</string>
     <string name="nm_growth_src_goals">进行中的目标</string>
     <string name="nm_growth_src_count">%1$d 个</string>
-    <string name="nm_growth_src_habits">拼图日记的习惯</string>
+    <string name="nm_growth_src_habits">碎片日记的习惯</string>
     <string name="nm_growth_src_habits_value">%1$d 个：%2$s</string>
     <string name="nm_growth_src_record">成长档案</string>
     <string name="nm_growth_src_record_value">回答 %1$d 次，已点评 %2$d 次 · 回忆 %3$d 条，今天到期 %4$d 条 · 原则 %5$d 条 · 观察 %6$d 条</string>

@@ -10,26 +10,25 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.Call
-import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
@@ -84,18 +83,13 @@ import io.github.nanomuse.goals.GoalCategory
 import io.github.nanomuse.goals.GoalFlow
 import io.github.nanomuse.home.MainChat
 import io.github.nanomuse.ideas.Idea
-import io.github.nanomuse.ui.avatar.rememberAgentMood
 import io.github.nanomuse.ui.feed.FeedTab
-import io.github.nanomuse.ui.feed.FeedUi
 import io.github.nanomuse.ui.goals.GoalsTab
 import io.github.nanomuse.ui.header.openSoulSettings
-import io.github.nanomuse.ui.header.rememberNanoMuseStatusLine
 import io.github.nanomuse.ui.ideas.IdeasTab
 import io.github.nanomuse.ui.library.LibraryTab
 import io.github.nanomuse.ui.onboarding.FirstRunSetup
 import io.github.nanomuse.ui.onboarding.FirstRunSetupScreen
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -112,6 +106,7 @@ private var restoredImmersiveEpoch: Long? = null
  * The chat tab stays composed while another tab is showing (hidden under it), so switching
  * tabs never rebuilds the conversation, drops the composer text or loses the scroll position.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun NanoMuseHome(
     navController: NavHostController,
@@ -128,6 +123,17 @@ fun NanoMuseHome(
     val focusManager = LocalFocusManager.current
 
     var tab by rememberSaveable(initialTab) { mutableStateOf(initialTab) }
+    // Goals, Library and Ideas open over a tab and go back to it (docs/design.md).
+    var returnTab by rememberSaveable { mutableStateOf(HomeTab.CHAT) }
+    fun openPage(page: HomeTab) {
+        if (page.isSecondary && !tab.isSecondary) returnTab = tab
+        tab = page
+    }
+    /** Back from a secondary page: the tab it was opened from, or out of a standalone window. */
+    fun leavePage() {
+        if (onLeaveStandalone != null && tab == initialTab) onLeaveStandalone() else tab = returnTab
+    }
+    val collapses = rememberPageCollapses()
     val focusOwnerEpoch by io.github.nanomuse.account.AccountData.epoch.collectAsState()
     LaunchedEffect(focusOwnerEpoch) {
         // 用户主动收起不会再弹出，系统回收后才从同一会话恢复沉浸窗口。
@@ -251,7 +257,7 @@ fun NanoMuseHome(
                 is HomeBus.Request.ShowTab -> {
                     // 从聊天里的卡片或通知切到别的页面时先收起键盘，免得盖住新页面。
                     if (req.tab != HomeTab.CHAT) focusManager.clearFocus(force = true)
-                    tab = req.tab
+                    openPage(req.tab)
                 }
                 is HomeBus.Request.ShowSession -> if (req.returnToCoach || req.messageId != null) {
                     showCoachConversation(req.sessionId, req.messageId)
@@ -343,19 +349,7 @@ fun NanoMuseHome(
         vm.nmPrefillComposer(text)
     }
     val streaming by (mainVm?.isStreaming ?: remember { kotlinx.coroutines.flow.MutableStateFlow(false) }).collectAsState()
-    val error by (mainVm?.error ?: remember { kotlinx.coroutines.flow.MutableStateFlow<String?>(null) }).collectAsState()
-    val mood = rememberAgentMood(streaming, error)
-    // The same account of the work the chat header gives: the step, the reply arriving, or the request it is on.
-    val replying by remember(mainVm) {
-        mainVm?.streamingById?.let { flow ->
-            flow.map { stream ->
-                stream.values.any { d -> !d.isAwaitingModelResponse && d.toolBlocks.lastOrNull()?.let { it.kind == "text" && it.content.isNotEmpty() } == true }
-            }.distinctUntilChanged()
-        } ?: kotlinx.coroutines.flow.flowOf(false)
-    }.collectAsState(initial = false)
-    val homeMessages by (mainVm?.uiMessages ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList<com.openminis.app.ui.chat.ChatMessage>()) }).collectAsState()
-    val requestBrief = remember(homeMessages) { io.github.nanomuse.ui.header.requestBrief(homeMessages.lastOrNull { it.role == "user" }?.content) }
-    val statusLine = rememberNanoMuseStatusLine(streaming, mood, replying = replying, request = requestBrief)
+    // The pages no longer carry the pet header, so the home reads no mood or status line of its own.
     val soul by SoulStore.cachedMetadata.collectAsState()
     val agentName = io.github.nanomuse.identity.AssistantIdentity.displayName(soul.name, stringResource(R.string.nm_pet_dragon))
 
@@ -454,7 +448,9 @@ fun NanoMuseHome(
     val homeShown = phase == HomePhase.HOME
     BackHandler(enabled = homeShown && drawerState.isOpen) { closeDrawer() }
     BackHandler(enabled = homeShown && !drawerState.isOpen && tab != HomeTab.CHAT) {
-        if (tab == HomeTab.FEED && io.github.nanomuse.ui.coach.CoachUi.view.value != "city") {
+        if (tab.isSecondary) {
+            leavePage()
+        } else if (tab == HomeTab.FEED && io.github.nanomuse.ui.coach.CoachUi.view.value != "city") {
             io.github.nanomuse.ui.coach.CoachUi.open("city")
         } else if (tab == HomeTab.TODO && io.github.nanomuse.ui.todo.TodoUi.view.value != io.github.nanomuse.ui.todo.TodoView.LIST) {
             io.github.nanomuse.ui.todo.TodoUi.back()
@@ -468,6 +464,35 @@ fun NanoMuseHome(
     // and still be one branch of the phase switch below.
     // nanoMuse: the frosted pill bar blurs this shell's content; the shell is the haze source.
     val hazeState = rememberHazeState()
+    val focusRing = rememberFocusRing()
+    /** A tab tapped again goes back to its start: the sub-view's parent, else the top of its list. */
+    fun reselect(current: HomeTab) {
+        when (current) {
+            HomeTab.CHAT -> if (!isMainChat) showMain()
+            HomeTab.FEED -> if (io.github.nanomuse.ui.coach.CoachUi.view.value != "city") {
+                io.github.nanomuse.ui.coach.CoachUi.open("city")
+            } else collapses.getValue(current).requestTop()
+            HomeTab.TODO -> if (io.github.nanomuse.ui.todo.TodoUi.view.value != io.github.nanomuse.ui.todo.TodoView.LIST) {
+                io.github.nanomuse.ui.todo.TodoUi.back()
+            } else collapses.getValue(current).requestTop()
+            HomeTab.FOCUS -> if (io.github.nanomuse.ui.focus.FocusUi.view.value != "timer") {
+                io.github.nanomuse.ui.focus.FocusUi.view.value = "timer"
+            } else collapses.getValue(current).requestTop()
+            else -> collapses.getValue(current).requestTop()
+        }
+    }
+    /** A glyph of the bar or the rail tapped: the same tab goes back to its start, another opens. */
+    fun pickTab(picked: HomeTab) {
+        if (picked == tab) {
+            reselect(picked)
+        } else {
+            focusManager.clearFocus(force = true)
+            tab = picked
+        }
+    }
+    // A wide window (the split chat's breakpoint: 840 dp wide and not a short letterbox) keeps the
+    // five glyphs in a rail down the left edge instead of the pill (docs/design.md).
+    val isWide = com.openminis.app.ui.navigation.shouldUseTwoPane()
     if (!io.github.nanomuse.ui.focus.lock.LockHomeGuard()) return
     val homeShell: @Composable () -> Unit = {
     ModalNavigationDrawer(
@@ -494,37 +519,45 @@ fun NanoMuseHome(
                     onSystemFiles = { closeDrawer(); navController.safeNavigate(io.github.nanomuse.ui.sysfiles.ROUTE_SYSTEM_FILES) },
                     // Mosaic: no Devices or Coding agents rows; both need the relay's hub.
                     // Mosaic took Ideas' place in the bar; the Ideas page itself is unchanged and opens from here.
-                    onFocus = { closeDrawer(); focusManager.clearFocus(force = true); tab = HomeTab.FOCUS },
-                    onTodo = {
-                        closeDrawer()
-                        focusManager.clearFocus(force = true)
-                        tab = HomeTab.TODO
-                    },
-                    onIdeas = {
-                        closeDrawer()
-                        focusManager.clearFocus(force = true)
-                        tab = HomeTab.IDEAS
-                    },
+                    // Goals, Library and Ideas are not in the bar: the drawer opens them as secondary pages.
+                    onGoals = { closeDrawer(); focusManager.clearFocus(force = true); openPage(HomeTab.GOALS) },
+                    onLibrary = { closeDrawer(); focusManager.clearFocus(force = true); openPage(HomeTab.LIBRARY) },
+                    onIdeas = { closeDrawer(); focusManager.clearFocus(force = true); openPage(HomeTab.IDEAS) },
                     currentTab = tab,
+                    isShowing = drawerShowing,
                 )
             }
         },
     ) {
+        Row(Modifier.fillMaxSize().background(ChatColors.background)) {
+        if (isWide) MuseNavRail(selected = tab, focusRing = focusRing, onSelect = { pickTab(it) })
         Scaffold(
+            modifier = Modifier.weight(1f),
             containerColor = ChatColors.background,
             contentWindowInsets = WindowInsets(0),
             bottomBar = {
-                MuseBottomBar(selected = tab, hazeState = hazeState, onSelect = { picked ->
-                    if (picked == HomeTab.CHAT && tab == HomeTab.CHAT && !isMainChat) {
-                        showMain()
-                    } else {
-                        focusManager.clearFocus(force = true)
-                        tab = picked
-                    }
-                })
+                val coachView by io.github.nanomuse.ui.coach.CoachUi.view.collectAsState()
+                val focusView by io.github.nanomuse.ui.focus.FocusUi.view.collectAsState()
+                val isImeUp = WindowInsets.isImeVisible
+                // The bar steps aside on a wide window (the rail stands in), on secondary pages, on
+                // the coach's and focus's sub-pages, and while a page other than the chat has the
+                // keyboard up (docs/design.md).
+                val isBarHidden = isWide || tab.isSecondary || (tab == HomeTab.FEED && coachView != "city") ||
+                    (tab == HomeTab.FOCUS && focusView != "timer") || (isImeUp && tab != HomeTab.CHAT)
+                AnimatedVisibility(
+                    visible = !isBarHidden,
+                    enter = androidx.compose.animation.slideInVertically { it } + fadeIn(tween(160)),
+                    exit = androidx.compose.animation.slideOutVertically { it } + fadeOut(tween(120)),
+                ) {
+                    MuseBottomBar(selected = tab, hazeState = hazeState, focusRing = focusRing, onSelect = { pickTab(it) })
+                }
             },
         ) { padding ->
             val bottom = padding.calculateBottomPadding()
+            // With the bar hidden a page still ends above the navigation bar (not above the keyboard,
+            // which the page's own ime padding already clears).
+            val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            val pageBottom = if (WindowInsets.isImeVisible) bottom else maxOf(bottom, navBottom)
             // Scaffold measures the entire bar, including its floating gap and
             // navigation inset, before laying out this content. Use that same
             // inset for placement and IME consumption, without a frame-late callback.
@@ -586,7 +619,8 @@ fun NanoMuseHome(
                                 onStartCall = { navController.safeNavigate(io.github.nanomuse.call.callRoute(sid)) },
                                 // 离开聊天先收起键盘，免得输入框的键盘盖住教练页或点子页。
                                 onOpenCoach = { focusManager.clearFocus(force = true); tab = HomeTab.FEED },
-                                onOpenIdeas = { focusManager.clearFocus(force = true); tab = HomeTab.IDEAS },
+                                onOpenIdeas = { focusManager.clearFocus(force = true); openPage(HomeTab.IDEAS) },
+                                onOpenLibrary = { focusManager.clearFocus(force = true); openPage(HomeTab.LIBRARY) },
                                 coachEntry = coachEntry?.takeIf { it.chatSessionId == sid },
                                 onCoachEntryConsumed = { requestId ->
                                     if (coachEntry?.requestId == requestId) coachEntry = null
@@ -628,15 +662,16 @@ fun NanoMuseHome(
                             label = "nmTab",
                         ) { page ->
                         holder.SaveableStateProvider(page.name) {
+                            // Each page's header shrinks as its list scrolls (nested scroll), and a
+                            // second tap on its tab scrolls the list back to the top.
+                            val collapse = collapses.getValue(page)
+                            androidx.compose.runtime.CompositionLocalProvider(LocalPageCollapse provides collapse) {
+                            Box(Modifier.fillMaxSize().nestedScroll(collapse.connection)) {
                             val header: @Composable () -> Unit = {
                                 TabHeader(
                                     tab = page,
-                                    mood = mood,
-                                    name = agentName,
-                                    statusLine = statusLine,
-                                    onAvatarClick = { navController.safeNavigate(io.github.nanomuse.ui.profile.ROUTE_AGENT_PROFILE) },
-                                    onNameClick = { navController.safeNavigate(io.github.nanomuse.ui.profile.ROUTE_AGENT_PROFILE) },
                                     onOpenDrawer = { openDrawer() },
+                                    onBack = { leavePage() },
                                     navController = navController,
                                     mainSessionId = mainSessionId,
                                 )
@@ -652,7 +687,7 @@ fun NanoMuseHome(
                                     header = header,
                                     onDiscuss = { discussPost(it) },
                                     onEditRoutine = { navController.safeNavigate(Routes.scheduledTaskEdit(it)) },
-                                    bottomInset = bottom,
+                                    bottomInset = pageBottom,
                                     onOpenSkill = { navController.safeNavigate(Routes.skillDetail(it)) }, // Mosaic
                                     onOpenSkills = { navController.safeNavigate(Routes.SKILLS) },
                                     onOpenFolders = { navController.safeNavigate(Routes.MOUNTED_FOLDERS) },
@@ -670,13 +705,13 @@ fun NanoMuseHome(
                                     },
                                 )
                                 HomeTab.MOSAIC -> io.github.nanomuse.ui.mosaic.MosaicTab(
-                                    header = header,
+                                    onOpenDrawer = { openDrawer() },
                                     onOpenEditor = { navController.safeNavigate(it) },
-                                    bottomInset = bottom,
+                                    bottomInset = pageBottom,
                                 )
-                                HomeTab.FOCUS -> io.github.nanomuse.ui.focus.FocusTab(header = header, bottomInset = bottom)
+                                HomeTab.FOCUS -> io.github.nanomuse.ui.focus.FocusTab(header = header, bottomInset = pageBottom)
                                 HomeTab.TODO -> io.github.nanomuse.ui.todo.TodoTab(
-                                    header = header, bottomInset = bottom,
+                                    header = header, bottomInset = pageBottom,
                                     onOpenFocus = { id -> io.github.nanomuse.ui.focus.FocusUi.openTask(id); tab = HomeTab.FOCUS },
                                     onOpenEditor = { navController.safeNavigate(it) },
                                 )
@@ -685,7 +720,7 @@ fun NanoMuseHome(
                                     onSendToChat = { sendToMainChat(it) },
                                     onCreateRoutine = { createRoutine(it) },
                                     onStartGoal = { category, seed -> startGoal(category, seed) },
-                                    bottomInset = bottom,
+                                    bottomInset = pageBottom,
                                 )
                                 HomeTab.GOALS -> GoalsTab(
                                     header = header,
@@ -694,7 +729,7 @@ fun NanoMuseHome(
                                     onEditRoutine = { navController.safeNavigate(Routes.scheduledTaskEdit(it)) },
                                     onRoutineRuns = { navController.safeNavigate(Routes.scheduledTaskRuns(it)) },
                                     onAllRoutines = { navController.safeNavigate(Routes.SCHEDULED_TASKS) },
-                                    bottomInset = bottom,
+                                    bottomInset = pageBottom,
                                 )
                                 HomeTab.LIBRARY -> LibraryTab(
                                     header = header,
@@ -704,9 +739,11 @@ fun NanoMuseHome(
                                         navController.safeNavigate(Routes.FILE_PREVIEW)
                                     },
                                     onOpenSession = { showSession(it) },
-                                    bottomInset = bottom,
+                                    bottomInset = pageBottom,
                                 )
                                 HomeTab.CHAT -> Unit
+                            }
+                            }
                             }
                         }
                         }
@@ -714,6 +751,7 @@ fun NanoMuseHome(
                 }
             }
         }
+        } // Row: rail and page
     }
     } // homeShell
 
@@ -769,107 +807,57 @@ private fun TurnAnnouncer(streaming: Boolean, name: String) {
     )
 }
 
-/** The big-face header on the four pages, with Muse's round hamburger and "•••" (sliders on the feed). */
+/**
+ * The header of each page (docs/design.md): the large-title header on the four tabs other than
+ * the chat, and the secondary top bar (back, title, at most two actions) on Goals, Library and Ideas.
+ */
 @Composable
 private fun TabHeader(
     tab: HomeTab,
-    mood: io.github.nanomuse.ui.avatar.AgentMood,
-    name: String,
-    statusLine: String?,
-    onAvatarClick: () -> Unit,
-    onNameClick: () -> Unit,
     onOpenDrawer: () -> Unit,
+    onBack: () -> Unit,
     navController: NavHostController,
     mainSessionId: String?,
 ) {
-    var menu by remember { mutableStateOf(false) }
-    // nanoMuse: 教练保留一个页面，内部入口在日历和设置左侧。
-    if (tab == HomeTab.FEED) {
-        io.github.nanomuse.ui.coach.CoachHeader(onOpenDrawer)
-        return
-    }
-    if (tab == HomeTab.FOCUS) {
-        io.github.nanomuse.ui.focus.FocusHeader(onOpenDrawer)
-        return
-    }
-    if (tab == HomeTab.TODO) {
-        io.github.nanomuse.ui.todo.TodoHeader(onOpenDrawer)
-        return
-    }
-    MuseHeader(
-        mood = mood,
-        name = name,
-        statusLine = statusLine,
-        onAvatarClick = onAvatarClick,
-        onNameClick = onNameClick,
-        leading = {
-            MuseRoundButton(
-                icon = Icons.Filled.Menu,
-                contentDescription = stringResource(R.string.nm_open_drawer),
-                onClick = onOpenDrawer,
-            )
-        },
-        trailing = {
-            if (tab == HomeTab.FEED) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // Mosaic: the training calendar left of the settings; the page itself shows today.
-                MuseRoundButton(
-                    icon = Icons.Outlined.CalendarMonth,
-                    contentDescription = stringResource(R.string.nm_growth_calendar),
-                    onClick = { FeedUi.calendarOpen.value = true },
+    when (tab) {
+        // nanoMuse: 教练保留一个页面，内部入口在日历和设置左侧。
+        HomeTab.FEED -> io.github.nanomuse.ui.coach.CoachHeader(onOpenDrawer)
+        HomeTab.FOCUS -> io.github.nanomuse.ui.focus.FocusHeader(onOpenDrawer)
+        HomeTab.TODO -> io.github.nanomuse.ui.todo.TodoHeader(onOpenDrawer)
+        HomeTab.MOSAIC -> Unit // 碎片头部和局部弹层由MosaicTab共同持有。
+        HomeTab.GOALS -> MuseSecondaryTopBar(stringResource(R.string.nm_tab_goals), onBack) {
+            PageMoreMenu { close ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.nm_routine_all)) },
+                    onClick = { close(); navController.safeNavigate(Routes.SCHEDULED_TASKS) },
                 )
-                MuseRoundButton(
-                    icon = Icons.Outlined.Tune,
-                    contentDescription = stringResource(R.string.nm_growth_settings_title), // Mosaic
-                    onClick = { FeedUi.settingsOpen.value = true },
+            }
+        }
+        HomeTab.LIBRARY -> MuseSecondaryTopBar(stringResource(R.string.nm_tab_library), onBack) {
+            PageMoreMenu { close ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.nm_library_menu_shared_folders)) },
+                    onClick = { close(); navController.safeNavigate(Routes.SHARED_FOLDERS) },
                 )
-            } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (tab == HomeTab.MOSAIC) {
-                    MuseRoundButton(
-                        icon = Icons.Outlined.CalendarMonth,
-                        contentDescription = stringResource(R.string.nm_mosaic_pick_date),
-                        onClick = { io.github.nanomuse.ui.mosaic.MosaicUi.datePickerOpen.value = true },
-                    )
-                }
-                Box {
-                MuseRoundButton(
-                    icon = Icons.Filled.MoreHoriz,
-                    contentDescription = stringResource(R.string.nm_more),
-                    onClick = { menu = true },
-                )
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    // Mosaic: no Coding agents item; it needs the relay's hub.
-                    when (tab) {
-                        HomeTab.GOALS -> {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.nm_routine_all)) },
-                                onClick = { menu = false; navController.safeNavigate(Routes.SCHEDULED_TASKS) },
-                            )
-                        }
-                        HomeTab.LIBRARY -> {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.nm_library_menu_shared_folders)) },
-                                onClick = { menu = false; navController.safeNavigate(Routes.SHARED_FOLDERS) },
-                            )
-                            if (mainSessionId != null && !MainChat.isDraftId(mainSessionId)) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.chat_menu_browse_chat_files)) },
-                                    onClick = { menu = false; navController.safeNavigate(Routes.chatFiles(mainSessionId)) },
-                                )
-                            }
-                        }
-                        else -> Unit
-                    }
+                if (mainSessionId != null && !MainChat.isDraftId(mainSessionId)) {
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.nm_sysfiles_title)) },
-                        onClick = { menu = false; navController.safeNavigate(io.github.nanomuse.ui.sysfiles.ROUTE_SYSTEM_FILES) },
+                        text = { Text(stringResource(R.string.chat_menu_browse_chat_files)) },
+                        onClick = { close(); navController.safeNavigate(Routes.chatFiles(mainSessionId)) },
                     )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.nm_drawer_settings)) },
-                        onClick = { menu = false; navController.safeNavigate(Routes.SETTINGS) },
-                    )
-                }
                 }
             }
-        },
-    )
+        }
+        HomeTab.IDEAS -> MuseSecondaryTopBar(stringResource(R.string.nm_tab_ideas), onBack)
+        HomeTab.CHAT -> Unit
+    }
+}
+
+/** A "…" in a secondary top bar; [items] gets a function that closes the menu. */
+@Composable
+private fun PageMoreMenu(items: @Composable androidx.compose.foundation.layout.ColumnScope.(close: () -> Unit) -> Unit) {
+    var isOpen by remember { mutableStateOf(false) }
+    Box {
+        MuseHeaderAction(Icons.Outlined.MoreHoriz, stringResource(R.string.nm_more)) { isOpen = true }
+        DropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }) { items { isOpen = false } }
+    }
 }

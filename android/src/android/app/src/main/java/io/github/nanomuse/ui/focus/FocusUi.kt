@@ -1,18 +1,18 @@
 package io.github.nanomuse.ui.focus
 
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material3.*
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import com.openminis.app.R
+import io.github.nanomuse.ui.home.MuseHeaderAction
+import io.github.nanomuse.ui.home.MusePageHeader
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** 专注内部页面由右上工具入口切换，待办入口只传任务ID。 */
@@ -20,33 +20,44 @@ object FocusUi {
     val view=MutableStateFlow("timer")
     val exportRequested=MutableStateFlow(false)
     val taskId=MutableStateFlow<String?>(null)
+    /** The records page's segment: 0 history, 1 statistics. */
+    val recordsSegment=MutableStateFlow(0)
+    /** "How the timer works", opened from the header's menu. */
+    val helpOpen=MutableStateFlow(false)
     fun openTask(id:String) { taskId.value=id;view.value="timer" }
 }
 
-/** 与待办、教练共用紧凑页头，不新增底部导航按钮。 */
+/**
+ * The focus tab's header (docs/design.md): ≡, the title, Records and "…". The lock pages and the
+ * records page are sub-views with a back arrow; the bar is hidden while they show.
+ */
 @Composable
 fun FocusHeader(onOpenDrawer:()->Unit) {
     val view by FocusUi.view.collectAsState()
     var more by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().background(com.openminis.app.ui.theme.ChatColors.background).statusBarsPadding()
-        .padding(horizontal=12.dp,vertical=10.dp).heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically) {
-        IconButton(onClick={if(view=="timer") onOpenDrawer() else FocusUi.view.value="timer"}) {
-            Icon(if(view=="timer") Icons.Outlined.Menu else Icons.AutoMirrored.Outlined.ArrowBack,stringResource(if(view=="timer") R.string.nm_focus_menu else R.string.nm_focus_back))
-        }
-        Text(stringResource(when(view){"history"->R.string.nm_focus_history;"stats"->R.string.nm_focus_stats;
-            "lock-permissions"->R.string.nm_lock_permissions;"lock-whitelist"->R.string.nm_lock_whitelist;
+    val isTimer=view=="timer"
+    MusePageHeader(
+        title=stringResource(when(view){"records","history","stats"->R.string.nm_focus_records
+            "lock-permissions"->R.string.nm_lock_permissions;"lock-whitelist"->R.string.nm_lock_whitelist
             "lock-settings"->R.string.nm_lock_settings;"lock-plans"->R.string.nm_lock_plans;else->R.string.nm_focus_title}),
-            Modifier.weight(1f),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold)
-        IconButton(onClick={FocusUi.view.value="history"}) { Icon(Icons.Outlined.History,stringResource(R.string.nm_focus_history)) }
-        IconButton(onClick={FocusUi.view.value="stats"}) { Icon(Icons.Outlined.BarChart,stringResource(R.string.nm_focus_stats)) }
-        Box {
-            IconButton(onClick={more=true}) { Icon(Icons.Outlined.MoreVert,stringResource(R.string.nm_lock_more)) }
-            DropdownMenu(expanded=more,onDismissRequest={more=false}) {
-                DropdownMenuItem(text={Text(stringResource(R.string.nm_lock_plans))},onClick={more=false;FocusUi.view.value="lock-plans"})
-                DropdownMenuItem(text={Text(stringResource(R.string.nm_lock_whitelist))},onClick={more=false;FocusUi.view.value="lock-whitelist"})
-                DropdownMenuItem(text={Text(stringResource(R.string.nm_lock_permissions))},onClick={more=false;FocusUi.view.value="lock-permissions"})
-                DropdownMenuItem(text={Text(stringResource(R.string.nm_lock_settings))},onClick={more=false;FocusUi.view.value="lock-settings"})
-                DropdownMenuItem(text={Text(stringResource(R.string.nm_focus_export))},onClick={more=false;FocusUi.view.value="timer";FocusUi.exportRequested.value=true})
+        onNavigate={if(isTimer) onOpenDrawer() else FocusUi.view.value="timer"},
+        isRoot=isTimer,
+        navigateLabel=stringResource(if(isTimer) R.string.nm_focus_menu else R.string.nm_focus_back),
+        overline=if(isTimer) null else stringResource(R.string.nm_focus_title),
+    ) {
+        if(isTimer) {
+            MuseHeaderAction(Icons.Outlined.History,stringResource(R.string.nm_focus_records)) { FocusUi.view.value="records" }
+            Box {
+                MuseHeaderAction(Icons.Outlined.MoreHoriz,stringResource(R.string.nm_lock_more)) { more=true }
+                DropdownMenu(expanded=more,onDismissRequest={more=false}) {
+                    DropdownMenuItem(text={Text(stringResource(R.string.nm_lock_plans))},onClick={more=false;FocusUi.view.value="lock-plans"})
+                    DropdownMenuItem(text={Text(stringResource(R.string.nm_lock_whitelist))},onClick={more=false;FocusUi.view.value="lock-whitelist"})
+                    DropdownMenuItem(text={Text(stringResource(R.string.nm_lock_permissions))},onClick={more=false;FocusUi.view.value="lock-permissions"})
+                    DropdownMenuItem(text={Text(stringResource(R.string.nm_lock_settings))},onClick={more=false;FocusUi.view.value="lock-settings"})
+                    HorizontalDivider()
+                    DropdownMenuItem(text={Text(stringResource(R.string.nm_focus_export))},onClick={more=false;FocusUi.exportRequested.value=true})
+                    DropdownMenuItem(text={Text(stringResource(R.string.nm_focus_how_it_works))},onClick={more=false;FocusUi.helpOpen.value=true})
+                }
             }
         }
     }

@@ -13,6 +13,7 @@ struct NivoMosaicEditor: View {
     let access: NivoLifeScope
     @ObservedObject var model: NivoMosaicViewModel
     var startAction: NivoMosaicStartAction? = nil
+    var onSavedReflection: ((NivoMosaicDraft) -> Void)? = nil
     @ObservedObject private var life = NivoLifeModel.shared
     @Environment(\.dismiss) private var dismiss
     @State private var photo: PhotosPickerItem?
@@ -345,7 +346,12 @@ struct NivoMosaicEditor: View {
             pendingSave = candidate
         }
         guard let candidate = pendingSave else { return }
-        if await model.save(candidate, operationID: operationID, scope: access) { finishEditing(); dismiss() }
+        if await model.save(candidate, operationID: operationID, scope: access) {
+            guard life.accessScope == access, !hasFinished else { return }
+            // 仅新建心得显示一次结果提示，编辑已存记录不重复提示。
+            if candidate.entryID == nil, candidate.reflectionSessionID != nil { onSavedReflection?(candidate) }
+            finishEditing(); dismiss()
+        }
         else { errorMessage = model.errorMessage }
     }
 

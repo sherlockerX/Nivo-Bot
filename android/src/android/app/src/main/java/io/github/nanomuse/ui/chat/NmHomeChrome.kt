@@ -43,6 +43,8 @@ data class NmHomeChrome(
     val onOpenCoach: (() -> Unit)? = null,
     /** 从主要聊天下方打开完整的每日点子页。 */
     val onOpenIdeas: (() -> Unit)? = null,
+    /** The ⋯ menu's "Library": every chat's files, as a secondary page (report 7.6). */
+    val onOpenLibrary: (() -> Unit)? = null,
     /** 本次明确进入教练聊天的意图，只消费一次，不参与聊天草稿。 */
     val coachEntry: CoachConversationEntry? = null,
     /** 宿主清除已经交给前台聊天的导航意图。 */
@@ -60,7 +62,7 @@ fun rememberHeaderModelShown(): State<Boolean> {
     DisposableEffect(Unit) {
         val prefs = getAppearancePrefs(context)
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { p, key ->
-            if (key == KEY_NM_HEADER_MODEL) state.value = p.getBoolean(KEY_NM_HEADER_MODEL, false)
+            if (key == KEY_NM_HEADER_MODEL) state.value = p.getBoolean(KEY_NM_HEADER_MODEL, true)
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }

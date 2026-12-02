@@ -58,6 +58,7 @@
     <string name="nm_mosaic_action_camera">Camera</string>
     <string name="nm_mosaic_action_album">Album</string>
     <string name="nm_mosaic_action_text">Reflection</string>
+    <string name="nm_mosaic_action_add">Add a piece</string>
     <string name="nm_mosaic_habits_today">Today\'s habits</string>
     <string name="nm_mosaic_habits_of_day">Habits on this day</string>
     <string name="nm_mosaic_habits_none">No habits yet. Add one and it gets a slot on the days you choose.</string>
@@ -73,9 +74,7 @@
     <string name="nm_mosaic_menu_edit">Edit</string>
     <string name="nm_mosaic_menu_cover">Use as the day\'s cover</string>
     <string name="nm_mosaic_menu_delete">Delete</string>
-    <string name="nm_mosaic_form_today">Today\'s shape: %1$s</string>
-    <string name="nm_mosaic_form_day">This day\'s shape: %1$s</string>
-    <string name="nm_mosaic_form_change">Change</string>
+    <string name="nm_mosaic_form_button">Shape: %1$s</string>
     <string name="nm_mosaic_form_auto">Automatic (%1$s)</string>
     <string name="nm_mosaic_form_heart">Heart</string>
     <string name="nm_mosaic_form_diamond">Diamond</string>
@@ -178,6 +177,7 @@
     <string name="nm_mosaic_save_entry">Save this record</string>
     <string name="nm_mosaic_saved_locally">Photos stay on this phone.</string>
     <string name="nm_mosaic_saved">Saved</string>
+    <string name="nm_mosaic_saved_reflection">Added to the Mosaic</string>
     <string name="nm_mosaic_marked_done">Marked done</string>
     <string name="nm_mosaic_err_empty">Add a photo or a reflection first.</string>
     <string name="nm_mosaic_err_future">A day that has not come yet cannot have a record.</string>

@@ -142,8 +142,8 @@ struct NanoMuseIdeasRoom: View {
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0, pinnedViews: []) {
+                        // The top bar holds the page's name; no second title here (report 7.6).
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(AppLocalized("Ideas")).font(.largeTitle.weight(.bold))
                             Text(daily.edition.localDate, style: .date).font(.caption.weight(.medium))
                             Text(AppLocalized("Two ideas per category each day, stable during the day and repeated after seven days."))
                                 .font(.caption).foregroundStyle(.secondary)
@@ -328,6 +328,78 @@ struct NanoMuseLibraryEntry: Identifiable, Hashable {
     }
 }
 
+/// When the person last opened the Library; files written after it count as new on the drawer's
+/// Library row ("2 new"). The first read starts the clock, so a library that was already there
+/// is not all new. Android: LibrarySeen.
+@MainActor
+enum NanoMuseLibrarySeen {
+    private static func key(_ owner: String) -> String { "nanomuse.library.seenAt:" + owner }
+
+    static func date(owner: String) -> Date {
+        if let seen = UserDefaults.standard.object(forKey: key(owner)) as? Date { return seen }
+        let now = Date()
+        UserDefaults.standard.set(now, forKey: key(owner))
+        return now
+    }
+
+    /// 只更新当前档案的已阅时间，并清空抽屉的新文件提示。
+    static func mark(owner: String) {
+        UserDefaults.standard.set(Date(), forKey: key(owner))
+        NanoMuseLibrarySummary.shared.clear()
+    }
+}
+
+/// 共享短期摘要，聊天流式更新不会重复扫描文件；旧档案扫描不能回写。
+@MainActor
+final class NanoMuseLibrarySummary: ObservableObject {
+    static let shared = NanoMuseLibrarySummary()
+    @Published private(set) var count = 0
+    private var cachedOwner = ""
+    private var cachedGeneration: UInt64 = 0
+    private var cachedIDs: Set<String> = []
+    private var cachedSeen = Date.distantPast
+    private var cachedAt: TimeInterval = 0
+    private var requestID = UUID()
+    private var isScanning = false
+
+    /// 清除结果并作废任何仍在执行的读取。
+    func clear() {
+        requestID = UUID()
+        isScanning = false
+        cachedAt = 0
+        cachedOwner = ""
+        cachedIDs = []
+        count = 0
+    }
+
+    /// 有效缓存最多保留30秒，未通知的沙箱文件写入会在下一次打开时被发现。
+    func refresh(titles: [String: String]) async {
+        let account = NanoMuseAccountData.shared
+        guard account.isReady, !account.isChangingAccount else { clear(); return }
+        let owner = account.current
+        let generation = account.generation
+        let ids = Set(titles.keys)
+        let seen = NanoMuseLibrarySeen.date(owner: owner)
+        let same = cachedOwner == owner && cachedGeneration == generation && cachedIDs == ids && cachedSeen == seen
+        if same && (isScanning || ProcessInfo.processInfo.systemUptime - cachedAt < 30) { return }
+        let token = UUID()
+        requestID = token
+        cachedOwner = owner; cachedGeneration = generation; cachedIDs = ids; cachedSeen = seen
+        isScanning = true
+        if !same { count = 0 }
+        let found = await Task.detached(priority: .utility) {
+            NanoMuseLibraryIndex.scan(titles: titles).filter { $0.modified > seen }.count
+        }.value
+        guard requestID == token else { return }
+        isScanning = false
+        guard !Task.isCancelled, account.isReady, !account.isChangingAccount,
+              account.current == owner, account.generation == generation,
+              NanoMuseLibrarySeen.date(owner: owner) == seen else { clear(); return }
+        count = found
+        cachedAt = ProcessInfo.processInfo.systemUptime
+    }
+}
+
 enum NanoMuseLibraryIndex {
     static let maxDepth = 4
     static let maxEntries = 600
@@ -349,7 +421,9 @@ enum NanoMuseLibraryIndex {
                 var isDir: ObjCBool = false
                 guard fm.fileExists(atPath: ws.path, isDirectory: &isDir), isDir.boolValue else { continue }
                 let sid = dir.lastPathComponent
-                walk(ws, root: ws, depth: 0, sessionId: sid, title: titles[sid], into: &out)
+                // 传入标题来自当前可见会话，不能把无归属工作目录也列出来。
+                guard let title = titles[sid] else { continue }
+                walk(ws, root: ws, depth: 0, sessionId: sid, title: title, into: &out)
                 if out.count >= maxEntries { break }
             }
         }
@@ -392,6 +466,8 @@ struct NanoMuseLibraryRoom: View {
     var chrome: NanoMuseRoomChrome
     var sessionId: String?
 
+    @ObservedObject private var account = NanoMuseAccountData.shared
+    @State private var refreshID = UUID()
     @State private var entries: [NanoMuseLibraryEntry] = []
     @State private var segment = 0
     @State private var loading = false
@@ -405,9 +481,9 @@ struct NanoMuseLibraryRoom: View {
     var body: some View {
         VStack(spacing: 0) {
             // Android: the Library's ••• menu — shared folders, the chat's files, then the shared rows.
+            // Refresh is a pull on the list now, not a button in the bar (report 7.6).
             NanoMuseRoomHeader(chrome: chrome) {
                 HStack(spacing: 8) {
-                    NanoMuseRoundButton(symbol: "arrow.clockwise", label: AppLocalized("Refresh")) { refresh() }
                     NanoMuseRoomMenu(chrome: chrome) {
                         Button { chrome.open("sharedFolders") } label: { Label(AppLocalized("Shared folders"), systemImage: "folder.badge.person.crop") }
                         if chrome.hasMainSession {
@@ -427,7 +503,8 @@ struct NanoMuseLibraryRoom: View {
 
             if shown.isEmpty {
                 if loading {
-                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                    NanoMuseLoadingRows()
+                        .frame(maxHeight: .infinity, alignment: .top)
                 } else if segment == 0 {
                     NanoMuseEmptyState(symbol: "doc.text", title: AppLocalized("Nothing created yet"),
                                        message: AppLocalized("Documents, tables and pages I write for you will show up here."))
@@ -458,11 +535,17 @@ struct NanoMuseLibraryRoom: View {
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
+                .refreshable { refresh() }
             }
         }
         // Plain rows on the chat's canvas, as Android's LibraryTab and docs/design.md.
         .background(ChatColors.background.ignoresSafeArea())
         .onAppear { if entries.isEmpty { refresh() } }
+        .nmOnChange(of: account.isChangingAccount) { changing in
+            refreshID = UUID(); entries = []; preview = nil; shareItem = nil
+            if !changing { refresh() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .nanoMuseAccountSwitched)) { _ in refresh() }
         .sheet(item: $preview) { entry in
             NanoMuseQuickLook(url: entry.url)
                 .ignoresSafeArea()
@@ -496,16 +579,24 @@ struct NanoMuseLibraryRoom: View {
     }
 
     private func refresh() {
+        let token = UUID()
+        refreshID = token
+        guard account.isReady, !account.isChangingAccount else { entries = []; loading = false; return }
+        let owner = account.current
+        let generation = account.generation
         loading = true
-        Task {
-            let sessions = NanoMuseSync.shared.visible(await ChatStore.shared.listSessions()) // C12: this account's chats only
+        Task { @MainActor in
+            let sessions = NanoMuseSync.shared.visible(await ChatStore.shared.listSessions())
+            guard refreshID == token, account.current == owner, account.generation == generation,
+                  !account.isChangingAccount else { return }
             var titles: [String: String] = [:]
-            for s in sessions { titles[s.id] = s.title ?? "" }
+            for session in sessions { titles[session.id] = session.title ?? "" }
             let found = await Task.detached(priority: .utility) { NanoMuseLibraryIndex.scan(titles: titles) }.value
-            await MainActor.run {
-                entries = found
-                loading = false
-            }
+            guard refreshID == token, account.current == owner, account.generation == generation,
+                  !account.isChangingAccount else { return }
+            entries = found
+            loading = false
+            NanoMuseLibrarySeen.mark(owner: owner)
         }
     }
 }

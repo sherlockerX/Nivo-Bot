@@ -2647,7 +2647,8 @@ extension CollectionViewMessageListV3 {
                         newItems.append(.assistantFooter(message.id))
                     }
                 case .assistant:
-                    newItems.append(.assistantHeader(message.id))
+                    // nanoMuse: 外壳头部已显示身份，不为每轮回复再插入重复身份行。
+                    if !NanoMuseShellPrefs.shell { newItems.append(.assistantHeader(message.id)) }
                     // nanoMuse: restored UICollectionView cells used to be created for every
                     // persisted tool block, bypassing the saved "Show steps" choice after a
                     // reset/relaunch. Filter the snapshot itself; active turns still show all.
@@ -3059,7 +3060,8 @@ extension CollectionViewMessageListV3 {
                                                                      isProcessing: true))
                 var ranges: [Range<Int>] = []
                 for id in streamingIds {
-                    guard let start = newItems.firstIndex(of: .assistantHeader(id)) else { continue }
+                    // nanoMuse: 外壳省略身份行后，首个正文或步骤仍是同一回复的起点。
+                    guard let start = newItems.firstIndex(where: { Self.messageId(of: $0) == id }) else { continue }
                     var end = start + 1
                     while end < newItems.count, Self.item(newItems[end], belongsTo: id) {
                         end += 1
@@ -4132,10 +4134,7 @@ extension CollectionViewMessageListV3 {
                 ShareFeedbackToast.show(AppLocalized("Original message link unavailable. This saved excerpt is still available."))
             case .scroll(let identifier):
                 guard let source = dataSource, source.snapshot().itemIdentifiers.contains(where: { item in
-                    switch item {
-                    case .wholeMessage(let id), .assistantHeader(let id): return id == identifier
-                    default: return false
-                    }
+                    Self.messageId(of: item) == identifier // nanoMuse: 引用定位不依赖身份行。
                 }) else { return }
                 navigation.consume(request.id)
                 nmScrollToMessage(identifier)
@@ -4176,10 +4175,7 @@ extension CollectionViewMessageListV3 {
         func nmScrollToMessage(_ id: UUID) {
             guard let cv = viewController?.collectionView, let ds = dataSource,
                   let item = ds.snapshot().itemIdentifiers.first(where: { item in
-                      switch item {
-                      case .wholeMessage(let mid), .assistantHeader(let mid): return mid == id
-                      default: return false
-                      }
+                      Self.messageId(of: item) == id // nanoMuse: 隐藏身份行后仍可定位正文。
                   }),
                   let ip = ds.indexPath(for: item) else { return }
             // nanoMuse: 主动定位退出自动跟随，新回复不会立即把阅读位置拉回底部。

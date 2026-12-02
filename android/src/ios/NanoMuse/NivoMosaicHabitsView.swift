@@ -13,7 +13,12 @@ struct NivoMosaicHabitsView: View {
             List {
                 Section(AppLocalized("Habits")) {
                     ForEach(model.habits.filter { $0.archivedDay == nil }) { habit in row(habit) }
-                    if model.habits.allSatisfy({ $0.archivedDay != nil }) { Text(AppLocalized("No habits yet")).foregroundStyle(.secondary) }
+                    if model.habits.allSatisfy({ $0.archivedDay != nil }) {
+                        // The one empty state (docs/design.md), not a grey line of its own.
+                        NanoMuseEmptyState(symbol: "repeat", title: AppLocalized("No habits yet"),
+                                           message: AppLocalized("Add one and it gets a slot on the days you choose."))
+                            .padding(.vertical, 12)
+                    }
                 }
                 let archived = model.habits.filter { $0.archivedDay != nil }
                 if !archived.isEmpty {

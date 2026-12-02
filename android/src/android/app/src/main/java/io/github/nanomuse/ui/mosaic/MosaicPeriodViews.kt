@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
@@ -472,8 +473,9 @@ fun MosaicQuarterView(
                     .heightIn(min = 56.dp)
                     .padding(horizontal = 20.dp, vertical = 6.dp),
             ) {
-                Box(Modifier.size(44.dp).clip(CloudShape).background(noteTint)) {
+                Box(Modifier.size(44.dp).clip(CloudShape).background(noteTint), contentAlignment = Alignment.Center) {
                     if (row.mediaPath != null) MosaicPhoto(row, store, 44.dp, Modifier.fillMaxSize())
+                    else Icon(Icons.Outlined.EditNote, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
