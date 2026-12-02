@@ -328,7 +328,8 @@ struct NivoMosaicRoom: View {
         editorScope = access
         let draft = NivoMosaicDraft(ownerKey: access.ownerKey, id: UUID().uuidString, day: day,
                                     text: "", mood: nil, updatedAt: NivoMosaicViewModel.now,
-                                    habitID: habit?.id, shouldMarkHabitDone: habit != nil, shape: habit?.shape ?? "rounded")
+                                    habitID: habit?.id, shouldMarkHabitDone: habit != nil,
+                                    shape: habit.map { $0.shape ?? "rounded" } ?? NivoMosaicRules.newItemShape)
         editor = EditorRequest(draft: draft, access: access, start: start)
     }
 

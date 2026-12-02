@@ -1,86 +1,12 @@
 import SwiftUI
 
-/// 与安卓MosaicForm相同的八种日布局，日期轮换和历史图案保持稳定。
-enum NivoMosaicForm: String, CaseIterable, Codable, Sendable {
-    case heart, diamond, flower, triangle, ring, star, jigsaw, cross
-
-    /// 使用相同SplitMix64洗牌；负epoch day采用向下整除，不受平台余数规则影响。
-    static func auto(day: Int64) -> NivoMosaicForm {
-        let size: Int64 = 8
-        let block = day >= 0 ? day / size : (day + 1) / size - 1
-        let position = Int((day % size + size) % size)
-        var order = blockOrder(block)
-        if order[0] == blockOrder(block - 1).last { order.swapAt(0, 1) }
-        return allCases[order[position]]
-    }
-
-    /// 少量记录采用紧凑布局，满后切换较大布局；更多记录仍可从下方列表打开。
-    func slots(count: Int) -> [CGPoint] {
-        let small = smallSlots
-        return count <= small.count ? small : largeSlots
-    }
-
-    private var smallSlots: [CGPoint] {
-        switch self {
-        case .heart: return Self.rows([[-1, 1], [-1.5, -0.5, 0.5, 1.5], [-1, 0, 1], [-0.5, 0.5], [0]])
-        case .diamond: return Self.rows([[0], [-0.5, 0.5], [-1, 0, 1], [-0.5, 0.5], [0]])
-        case .flower: return [.zero] + Self.ring(6, radius: 1.25)
-        case .triangle: return Self.rows([[0], [-0.5, 0.5], [-1, 0, 1], [-1.5, -0.5, 0.5, 1.5]])
-        case .ring: return Self.ring(8, radius: 1.41)
-        case .star: return [.zero] + Self.ring(5, radius: 1) + Self.ring(5, radius: 2)
-        case .jigsaw: return Self.points([(0, -2), (-1, -1), (0, -1), (1, -1), (-1, 0), (0, 0), (1, 0), (2, 0), (-1, 1), (0, 1), (1, 1)])
-        case .cross: return Self.points([(0, -2), (0, -1), (-2, 0), (-1, 0), (0, 0), (1, 0), (2, 0), (0, 1), (0, 2)])
-        }
-    }
-
-    private var largeSlots: [CGPoint] {
-        switch self {
-        case .heart: return Self.rows([[-2, -1, 1, 2], [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5], [-2, -1, 0, 1, 2], [-1.5, -0.5, 0.5, 1.5], [-1, 0, 1], [-0.5, 0.5], [0]])
-        case .diamond: return Self.rows([[0], [-0.5, 0.5], [-1, 0, 1], [-1.5, -0.5, 0.5, 1.5], [-1, 0, 1], [-0.5, 0.5], [0]])
-        case .flower: return [.zero] + Self.ring(6, radius: 1.1) + Self.ring(12, radius: 2.2)
-        case .triangle: return Self.rows([[0], [-0.5, 0.5], [-1, 0, 1], [-1.5, -0.5, 0.5, 1.5], [-2, -1, 0, 1, 2], [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5]])
-        case .ring: return Self.ring(16, radius: 2.77)
-        case .star: return [.zero] + Self.ring(5, radius: 1) + Self.ring(5, radius: 1.6, offset: 36) + Self.ring(5, radius: 2) + Self.ring(5, radius: 3)
-        case .jigsaw: return Self.points([(0, -2.5), (-1.5, -1.5), (-0.5, -1.5), (0.5, -1.5), (1.5, -1.5), (-1.5, -0.5), (-0.5, -0.5), (0.5, -0.5), (1.5, -0.5), (2.5, 0), (-1.5, 0.5), (-0.5, 0.5), (0.5, 0.5), (1.5, 0.5), (-1.5, 1.5), (-0.5, 1.5), (0.5, 1.5), (1.5, 1.5)])
-        case .cross: return Self.points([(0, -4), (0, -3), (0, -2), (0, -1), (-4, 0), (-3, 0), (-2, 0), (-1, 0), (0, 0), (1, 0), (2, 0), (3, 0), (4, 0), (0, 1), (0, 2), (0, 3), (0, 4)])
-        }
-    }
-
-    private static func rows(_ rows: [[Double]]) -> [CGPoint] {
-        rows.enumerated().flatMap { row, values in values.map { CGPoint(x: $0, y: Double(row) * 0.866) } }
-    }
-
-    private static func points(_ values: [(Double, Double)]) -> [CGPoint] { values.map { CGPoint(x: $0.0, y: $0.1) } }
-
-    private static func ring(_ count: Int, radius: Double, offset: Double = 0) -> [CGPoint] {
-        (0..<count).map { index in
-            let angle = -Double.pi / 2 + offset * .pi / 180 + 2 * .pi * Double(index) / Double(count)
-            return CGPoint(x: radius * cos(angle), y: radius * sin(angle))
-        }
-    }
-
-    private static func blockOrder(_ block: Int64) -> [Int] {
-        var order = Array(0..<8)
-        var state = UInt64(bitPattern: block)
-        for index in stride(from: 7, through: 1, by: -1) {
-            state &+= 0x9E3779B97F4A7C15
-            var value = state
-            value = (value ^ (value >> 30)) &* 0xBF58476D1CE4E5B9
-            value = (value ^ (value >> 27)) &* 0x94D049BB133111EB
-            value ^= value >> 31
-            let position = Int((value >> 1) % UInt64(index + 1))
-            order.swapAt(index, position)
-        }
-        return order
-    }
-}
-
 /// 原生矢量裁切形状，未知旧值回退为圆角方形，不使用远程图片资源。
 struct NivoMosaicTileShape: Shape {
     var kind: String
 
     func path(in rect: CGRect) -> Path {
         switch kind {
+        case "cloud": return NivoMosaicCloudShape().path(in: rect)
         case "square": return Path(rect)
         case "circle": return Path(ellipseIn: rect)
         case "hexagon": return polygon(sides: 6, in: rect)
@@ -122,6 +48,52 @@ struct NivoMosaicTileShape: Shape {
                 let radius = 0.43 + sin(3 * angle + phase) * 0.045 + cos(2 * angle - phase) * 0.025
                 let point = CGPoint(x: rect.midX + cos(angle) * rect.width * radius, y: rect.midY + sin(angle) * rect.height * radius)
                 if index == 0 { path.move(to: point) } else { path.addLine(to: point) }
+            }
+            path.closeSubpath()
+        }
+    }
+}
+
+/// 与Android相同的十瓣云形；按短边等比缩放，照片、空位和编辑预览共用轮廓。
+struct NivoMosaicCloudShape: Shape {
+    private struct Puff: Sendable {
+        let center: CGPoint
+        let radius: CGFloat
+        let start: Double
+        let sweep: Double
+    }
+
+    private static let puffs: [Puff] = {
+        let halfAngle = Double.pi / 10
+        let chord = sin(halfAngle)
+        let lift = 0.15 * chord
+        let radius = sqrt(chord * chord + lift * lift)
+        let reach = cos(halfAngle) + lift
+        return (0..<10).map { index in
+            let from = -Double.pi / 2 + 2 * halfAngle * Double(index)
+            let to = from + 2 * halfAngle
+            let centerX = reach * cos(from + halfAngle)
+            let centerY = reach * sin(from + halfAngle)
+            let start = atan2(sin(from) - centerY, cos(from) - centerX)
+            let end = atan2(sin(to) - centerY, cos(to) - centerX)
+            let sweep = (end - start + 2 * Double.pi).truncatingRemainder(dividingBy: 2 * Double.pi)
+            return Puff(center: CGPoint(x: CGFloat(centerX), y: CGFloat(centerY)), radius: CGFloat(radius),
+                        start: start, sweep: sweep)
+        }
+    }()
+
+    /// 连续圆弧避免用折线模拟云边，尺寸改变时仍保持圆润。
+    func path(in rect: CGRect) -> Path {
+        let puff = Self.puffs[0]
+        let reach = hypot(puff.center.x, puff.center.y) + puff.radius
+        let core = min(rect.width, rect.height) / (2 * reach)
+        return Path { path in
+            path.move(to: CGPoint(x: rect.midX, y: rect.midY - core))
+            for puff in Self.puffs {
+                path.addArc(center: CGPoint(x: rect.midX + puff.center.x * core,
+                                            y: rect.midY + puff.center.y * core),
+                            radius: puff.radius * core, startAngle: .radians(puff.start),
+                            endAngle: .radians(puff.start + puff.sweep), clockwise: false)
             }
             path.closeSubpath()
         }

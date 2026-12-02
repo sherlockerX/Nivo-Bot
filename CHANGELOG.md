@@ -5,6 +5,7 @@ All notable changes to nanoMuse. The format follows [Keep a Changelog](https://k
 ## [Unreleased]
 
 - Added pause, resume and explicit restart to Android reply reading. Saved each reply's text position locally across interruptions and reopened chats, and paused replies when recording starts, audio focus is lost or headphones disconnect.
+- Replaced the iOS daily Mosaic's square add-photo slots with cloud outlines, highlighted the next empty slot, and used clouds for newly created fragments and habits while preserving older shape choices. Matched photo editing to the canvas crop and added a readable selection menu for dense layouts and accessibility text sizes.
 
 ## [2.0.13] - 2026-11-22 · Continuity
 

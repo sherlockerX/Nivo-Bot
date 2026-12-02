@@ -48,6 +48,7 @@ enum NivoMosaicDisplay {
 
     static func shape(_ id: String) -> String {
         switch id {
+        case "cloud": return AppLocalized("Cloud shape")
         case "square": return AppLocalized("Square")
         case "circle": return AppLocalized("Circle")
         case "hexagon": return AppLocalized("Hexagon")
@@ -60,6 +61,7 @@ enum NivoMosaicDisplay {
 
     static func shapeSymbol(_ id: String) -> String {
         switch id {
+        case "cloud": return "cloud"
         case "square": return "square"
         case "circle": return "circle"
         case "hexagon": return "hexagon"
@@ -68,6 +70,13 @@ enum NivoMosaicDisplay {
         case "blob1", "blob2", "blob3": return "seal"
         default: return "app"
         }
+    }
+
+    /// 旧草稿的合法形状仍出现在选择器中，避免未列出的值显示为空或被改写。
+    static func shapeChoices(current: String?) -> [String] {
+        let choices = ["cloud", "square", "rounded", "circle", "hexagon", "triangle", "heart", "blob1"]
+        guard let current, !choices.contains(current) else { return choices }
+        return choices + [current]
     }
 
     static func form(_ value: NivoMosaicForm) -> String {
@@ -119,80 +128,6 @@ struct NivoMosaicPhoto: View {
                 image = UIImage(data: data)
                 hasFailed = image == nil
             } catch { if !Task.isCancelled { hasFailed = true } }
-        }
-    }
-}
-
-/// 一天的拼图和习惯空位；每条记录在下方列表也有可访问的完整入口。
-struct NivoMosaicDayCanvas: View {
-    let day: Int64
-    let entries: [NivoMosaicEntry]
-    let habits: [NivoMosaicHabit]
-    let marks: [NivoMosaicHabitDay]
-    let form: String?
-    let access: NivoLifeScope
-    let onEntry: (NivoMosaicEntry) -> Void
-    let onHabit: (NivoMosaicHabit) -> Void
-    let onEmpty: () -> Void
-    private var unfilled: [NivoMosaicHabit] { habits.filter { habit in !entries.contains(where: { $0.habitID == habit.id }) } }
-
-    var body: some View {
-        let selected = form.flatMap(NivoMosaicForm.init(rawValue:)) ?? NivoMosaicForm.auto(day: day)
-        let slots = selected.slots(count: entries.count + unfilled.count)
-        let minX = slots.map(\.x).min() ?? 0
-        let maxX = slots.map(\.x).max() ?? 0
-        let minY = slots.map(\.y).min() ?? 0
-        let maxY = slots.map(\.y).max() ?? 0
-        GeometryReader { geometry in
-            let side = min(65, min(geometry.size.width / (maxX - minX + 1.5), geometry.size.height / (maxY - minY + 1.5)))
-            ZStack {
-                ForEach(Array(slots.enumerated()), id: \.offset) { index, slot in
-                    tile(index: index).frame(width: side * 0.9, height: side * 0.9)
-                        .position(x: geometry.size.width / 2 + (slot.x - (minX + maxX) / 2) * side,
-                                  y: geometry.size.height / 2 + (slot.y - (minY + maxY) / 2) * side)
-                }
-            }
-        }.frame(height: 280).padding(.vertical, 6)
-    }
-
-    @ViewBuilder
-    private func tile(index: Int) -> some View {
-        if index < entries.count {
-            let entry = entries[index]
-            Button { onEntry(entry) } label: {
-                ZStack {
-                    NanoMuseTones.action.opacity(0.14)
-                    if let path = entry.mediaPath { NivoMosaicPhoto(path: path, crop: entry.crop ?? NivoMosaicCrop(), access: access) }
-                    else {
-                        VStack(spacing: 2) {
-                            if let mood = entry.mood { Text(NivoMosaicDisplay.mood(mood)) }
-                            Text(entry.text).font(.caption2).lineLimit(2).padding(.horizontal, 5)
-                        }
-                    }
-                }.clipShape(NivoMosaicTileShape(kind: entry.shape ?? "rounded"))
-            }.buttonStyle(.plain).accessibilityLabel(entry.text.isEmpty ? AppLocalized("Fragment") : entry.text)
-        } else if index - entries.count < unfilled.count {
-            let habit = unfilled[index - entries.count]
-            let isDone = marks.contains { $0.habitID == habit.id && $0.day == day && $0.status == .done }
-            Button { onHabit(habit) } label: {
-                ZStack {
-                    NanoMuseTones.action.opacity(isDone ? 0.20 : 0.06)
-                    VStack(spacing: 3) {
-                        Image(systemName: isDone ? "checkmark" : "repeat")
-                        Text(habit.title).font(.caption2).lineLimit(1)
-                    }.padding(5)
-                }.clipShape(NivoMosaicTileShape(kind: habit.shape ?? "rounded"))
-            }.buttonStyle(.plain).accessibilityLabel(habit.title)
-        } else {
-            Button(action: onEmpty) {
-                // 空位要看得出当天图案的轮廓：浅色填充加虚线边。
-                ZStack {
-                    NivoMosaicTileShape(kind: "rounded").fill(NanoMuseTones.action.opacity(0.07))
-                    NivoMosaicTileShape(kind: "rounded").stroke(NanoMuseTones.action.opacity(0.38), style: StrokeStyle(lineWidth: 1.2, dash: [4, 4]))
-                    Image(systemName: "plus").font(.caption).foregroundStyle(.secondary)
-                }
-            }.buttonStyle(.plain).accessibilityLabel(AppLocalized("Add a fragment"))
-                .disabled(day > NivoLifeDay.value())
         }
     }
 }
