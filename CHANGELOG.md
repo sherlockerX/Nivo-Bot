@@ -4,6 +4,8 @@ All notable changes to nanoMuse. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+- Replaced the iOS daily Mosaic's square add-photo slots with cloud outlines, highlighted the next empty slot, and used clouds for newly created fragments and habits while preserving older shape choices. Matched photo editing to the canvas crop and added a readable selection menu for dense layouts and accessibility text sizes.
+
 ## [2.0.13] - 2026-11-22 · Continuity
 
 - Fixed the Android chat freezing on a line such as `#tag`, `#include` or `#!/bin/sh`.

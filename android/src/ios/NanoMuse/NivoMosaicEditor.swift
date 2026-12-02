@@ -73,7 +73,7 @@ struct NivoMosaicEditor: View {
                 }
                 Section(AppLocalized("Shape")) {
                     Picker(AppLocalized("Shape"), selection: Binding(get: { draft.shape ?? "rounded" }, set: { draft.shape = $0 })) {
-                        ForEach(["square", "rounded", "circle", "hexagon", "triangle", "heart", "blob1"], id: \.self) { kind in
+                        ForEach(NivoMosaicDisplay.shapeChoices(current: draft.shape), id: \.self) { kind in
                             Label(NivoMosaicDisplay.shape(kind), systemImage: NivoMosaicDisplay.shapeSymbol(kind)).tag(kind)
                         }
                     }
@@ -136,8 +136,12 @@ struct NivoMosaicEditor: View {
     private var photoSection: some View {
         Section(AppLocalized("Photo")) {
             if let path = draft.mediaPath {
+                // 与日画布使用相同的方形视口，横竖照片保存前后保持同一取景。
                 NivoMosaicPhoto(path: path, crop: draft.crop ?? NivoMosaicCrop(), access: access, thumbnail: false)
-                    .frame(height: 240).clipShape(NivoMosaicTileShape(kind: draft.shape ?? "rounded"))
+                    .aspectRatio(1, contentMode: .fit)
+                    .clipShape(NivoMosaicTileShape(kind: draft.shape ?? "rounded"))
+                    .frame(maxWidth: 280)
+                    .frame(maxWidth: .infinity)
                 cropSlider(AppLocalized("Horizontal position"), keyPath: \.focusX, range: 0...1)
                 cropSlider(AppLocalized("Vertical position"), keyPath: \.focusY, range: 0...1)
                 cropSlider(AppLocalized("Zoom"), keyPath: \.zoom, range: 1...4)

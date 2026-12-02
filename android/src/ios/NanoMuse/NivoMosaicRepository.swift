@@ -46,7 +46,7 @@ extension NivoLifeRepository {
                 day: NivoLifeDay.value(Date(timeIntervalSince1970: Double(endedAt) / 1_000), timeZone: timeZone),
                 text: "", taskIDs: task.map { [$0.id] } ?? [], focusIDs: [session.id], updatedAt: now,
                 taskSelections: task.map { [NivoTodoSelection(taskId: $0.id, expectedRevision: $0.revision)] } ?? [],
-                shouldMarkHabitDone: false, shape: "rounded", reflectionSessionID: session.id)
+                shouldMarkHabitDone: false, shape: NivoMosaicRules.newItemShape, reflectionSessionID: session.id)
             mosaic.drafts.append(draft)
             state.mosaic = mosaic
             return draft

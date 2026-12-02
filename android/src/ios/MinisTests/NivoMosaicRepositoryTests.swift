@@ -110,6 +110,26 @@ final class NivoMosaicRepositoryTests: XCTestCase {
         XCTAssertEqual(state.tasks.first?.revision, 2)
     }
 
+    /// 修改已有碎片的文字时，继续使用用户选择的正方形或圆形。
+    func testEditingFragmentPreservesItsSelectedShape() async throws {
+        let repository = try repository()
+        let scope = try await repository.open(ownerKey: "local", clock: clock)
+        for shape in ["square", "circle"] {
+            var candidate = draft()
+            candidate.shape = shape
+            let saved = try await repository.saveMosaic(candidate, operationID: "publish-\(shape)",
+                                                        scope: scope, now: 2, today: 10)
+            let entry = try XCTUnwrap(saved.entry)
+            var edit = NivoMosaicRules.draft(from: entry, now: 3)
+            XCTAssertEqual(edit.shape, shape)
+            edit.text = "A corrected description."
+            let edited = try await repository.saveMosaic(edit, operationID: "edit-\(shape)",
+                                                         scope: scope, now: 3, today: 10)
+            XCTAssertEqual(edited.entry?.id, entry.id)
+            XCTAssertEqual(edited.entry?.shape, shape)
+        }
+    }
+
     /// 保留已有历史关联不需要最新任务版本，也不能借机重放状态变更。
     func testKeepingHistoricalLinkIgnoresStaleReadVersion() async throws {
         let repository = try repository()
@@ -573,11 +593,19 @@ final class NivoMosaicRepositoryTests: XCTestCase {
         let scope = try await repository.open(ownerKey: "local", clock: clock)
         let session = try await finishedReflectionFocus(repository, scope: scope)
         var opened = try await repository.openFocusReflection(sessionID: session.id, scope: scope, now: 2)
+        XCTAssertEqual(opened.shape, "cloud")
         opened.text = "Keep this reflection even after removing its visible focus link."
         opened.focusIDs = []
         let saved = try await repository.saveMosaic(opened, operationID: "publish", scope: scope, now: 3, today: 10)
+        XCTAssertEqual(saved.entry?.shape, "cloud")
         let repeated = try await repository.saveMosaic(opened, operationID: "publish-again", scope: scope, now: 4, today: 10)
         XCTAssertEqual(repeated.entry, saved.entry)
+        var missingShape = opened
+        missingShape.shape = nil
+        do {
+            _ = try await repository.saveMosaic(missingShape, operationID: "legacy-shape", scope: scope, now: 4, today: 10)
+            XCTFail("缺失形状的旧请求不能视为云形心得的重复提交")
+        } catch { XCTAssertEqual(error as? NivoLifeError, .operationConflict) }
         opened.updatedAt = 99
         do {
             _ = try await repository.saveMosaicDraft(opened, scope: scope)
@@ -589,6 +617,7 @@ final class NivoMosaicRepositoryTests: XCTestCase {
         XCTAssertEqual(edit.entryID, saved.entry?.id)
         XCTAssertEqual(edit.text, opened.text)
         XCTAssertEqual(edit.focusIDs, [])
+        XCTAssertEqual(edit.shape, "cloud")
         XCTAssertEqual(edit.reflectionSessionID, session.id)
         let state = try await repository.mosaicSnapshot(scope: reloadedScope)
         XCTAssertEqual(state.entries.count, 1)
@@ -639,6 +668,7 @@ final class NivoMosaicRepositoryTests: XCTestCase {
         let session = try await finishedReflectionFocus(repository, scope: scope)
         var original = try await repository.openFocusReflection(sessionID: session.id, scope: scope, now: 2)
         original.text = "A useful observation."
+        original.shape = "rounded"
         let saved = try await repository.saveMosaic(original, operationID: "publish", scope: scope, now: 3, today: 10)
         var retry = original
         retry.updatedAt = 999

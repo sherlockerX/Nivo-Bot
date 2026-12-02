@@ -35,7 +35,8 @@ struct NivoMosaicHabitsView: View {
                 ToolbarItem(placement: .cancellationAction) { Button(AppLocalized("Close")) { dismiss() } }
                 ToolbarItem(placement: .primaryAction) {
                     Button {
-                        editing = NivoMosaicHabit(ownerKey: access.ownerKey, id: "", title: "", weekdays: Set(1...7), createdAt: NivoMosaicViewModel.now)
+                        editing = NivoMosaicHabit(ownerKey: access.ownerKey, id: "", title: "", weekdays: Set(1...7),
+                                                 createdAt: NivoMosaicViewModel.now, shape: NivoMosaicRules.newItemShape)
                     } label: { Image(systemName: "plus") }
                         .accessibilityLabel(AppLocalized("Add habit"))
                 }
@@ -98,7 +99,7 @@ private struct NivoMosaicHabitEditor: View {
                 Section(AppLocalized("Habit")) {
                     TextField(AppLocalized("Title"), text: $habit.title)
                     Picker(AppLocalized("Shape"), selection: Binding(get: { habit.shape ?? "rounded" }, set: { habit.shape = $0 })) {
-                        ForEach(["rounded", "circle", "hexagon", "triangle", "heart", "blob1"], id: \.self) { kind in
+                        ForEach(NivoMosaicDisplay.shapeChoices(current: habit.shape), id: \.self) { kind in
                             Text(NivoMosaicDisplay.shape(kind)).tag(kind)
                         }
                     }
