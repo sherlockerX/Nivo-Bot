@@ -638,7 +638,8 @@ fun NanoMuseHome(
                 // sheet fades back to the chat means the content does not blink to empty.
                 var pageTab by remember { mutableStateOf(if (tab == HomeTab.CHAT) HomeTab.FEED else tab) }
                 if (tab != HomeTab.CHAT) pageTab = tab
-                AnimatedVisibility(
+                // Qualified so the Row round the rail does not lend its RowScope overload here.
+                androidx.compose.animation.AnimatedVisibility(
                     visible = !chatVisible,
                     enter = fadeIn(tween(160)),
                     exit = fadeOut(tween(120)),

@@ -9,6 +9,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu // nanoMuse: material3 1.5 moved it out of the box scope.
+import androidx.compose.material3.ExposedDropdownMenuAnchorType // nanoMuse: menuAnchor needs a type since material3 1.5.
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
@@ -85,7 +87,7 @@ fun <T> SectionDropdown(
                 readOnly = true,
                 enabled = enabled,
                 modifier = Modifier
-                    .menuAnchor()
+                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable) // nanoMuse: the old default, named.
                     .fillMaxWidth()
                     .heightIn(min = SectionDesign.RowMinHeight),
                 textStyle = mergedTextStyle.copy(color = MaterialTheme.colorScheme.onSurface),

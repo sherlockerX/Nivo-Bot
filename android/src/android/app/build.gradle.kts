@@ -144,6 +144,14 @@ android {
         }
     }
 
+    // nanoMuse: was android:extractNativeLibs="true" in the manifest, which AGP 9 refuses; proot
+    // and the other executables must sit unpacked in the native library directory.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
