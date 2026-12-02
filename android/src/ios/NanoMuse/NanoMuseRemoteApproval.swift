@@ -290,7 +290,7 @@ struct NanoMuseRemoteApprovalSheet: View {
                     if waiting > 0 {
                         Text(String(format: AppLocalized("%d more waiting"), waiting))
                             .font(.footnote)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(NanoMuseTones.muted)
                     }
                 }
                 Section {

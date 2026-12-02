@@ -29,12 +29,12 @@ struct NivoCoachV2Room: View {
             NivoCompactRoomHeader(title: AppLocalized("Coach"), onMenu: chrome.onMenu, onTitle: { page = "map" }) {
                 ViewThatFits(in: .horizontal) {
                   HStack(spacing: 6) {
-                    NanoMuseRoundButton(symbol: "clock", label: AppLocalized("Lesson archive"), size: 40) { page = "archive" }
-                    NanoMuseRoundButton(symbol: "checklist", label: AppLocalized("Real-world actions"), size: 40) { page = "actions" }
-                    NanoMuseRoundButton(symbol: "plus", label: AppLocalized("Build the course with AI"), size: 40, action: onCreateCourse)
+                    NanoMuseRoundButton(symbol: "clock", label: AppLocalized("Lesson archive"), size: 44) { page = "archive" }
+                    NanoMuseRoundButton(symbol: "checklist", label: AppLocalized("Real-world actions"), size: 44) { page = "actions" }
+                    NanoMuseRoundButton(symbol: "plus", label: AppLocalized("Build the course with AI"), size: 44, action: onCreateCourse)
                     Menu {
                         additionalPages
-                    } label: { NanoMuseRoundDisc(symbol: "ellipsis", size: 40) }
+                    } label: { NanoMuseRoundDisc(symbol: "ellipsis", size: 44) }
                         .accessibilityLabel(AppLocalized("More"))
                   }
                   Menu {
@@ -205,7 +205,7 @@ struct NivoCoachV2Room: View {
                     Task { await coach.advance(courseID: track.id, unitID: track.currentUnitID, scope: scope) }
                 }.buttonStyle(.bordered).disabled(coach.isMutating)
             }
-        }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(NanoMuseTones.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(NanoMuseTones.surface2, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     /// 只有当前单元已有证据且课程还有下一单元时才提供显式推进入口。
@@ -300,7 +300,7 @@ struct NivoCoachV2Room: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) { Text(session.course.title).font(.subheadline.weight(.semibold)); Text(NivoCoachDisplay.status(session.status)).font(.caption).foregroundStyle(.secondary) }
                     Spacer(); Button(AppLocalized("Open")) { selectedLesson = sheetTarget(session, scope: displayedScope) }.buttonStyle(.bordered)
-                }.padding(12).background(NanoMuseTones.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }.padding(12).background(NanoMuseTones.surface2, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
         }
     }
@@ -316,7 +316,7 @@ struct NivoCoachV2Room: View {
                 } label: {
                     Label(topic.title, systemImage: topic.status == "active" ? "bubble.left.and.bubble.right" : "archivebox")
                         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(NanoMuseTones.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .background(NanoMuseTones.surface2, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }.buttonStyle(.plain).disabled(topic.chatSessionID.isEmpty)
             }
         }
@@ -336,7 +336,7 @@ struct NivoCoachV2Room: View {
                     }
                     ForEach(action.reports) { Text($0.text).font(.subheadline).textSelection(.enabled) }
                 }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(NanoMuseTones.surface, in: RoundedRectangle(cornerRadius: 18))
+                    .background(NanoMuseTones.surface2, in: RoundedRectangle(cornerRadius: 18))
             }
         }
     }
@@ -355,7 +355,7 @@ struct NivoCoachV2Room: View {
                         }
                         Spacer()
                         Image(systemName: "chevron.right").foregroundStyle(.secondary)
-                    }.padding(14).background(NanoMuseTones.surface, in: RoundedRectangle(cornerRadius: 14))
+                    }.padding(14).background(NanoMuseTones.surface2, in: RoundedRectangle(cornerRadius: 14))
                 }.buttonStyle(.plain)
             }
             Text(AppLocalized("Course drafts")).font(.headline)
@@ -366,7 +366,7 @@ struct NivoCoachV2Room: View {
                         Text(draft.status == "proposed" ? AppLocalized("Awaiting your confirmation") : AppLocalized("Course draft"))
                             .font(.caption).foregroundStyle(.secondary)
                     }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(NanoMuseTones.surface, in: RoundedRectangle(cornerRadius: 14))
+                        .background(NanoMuseTones.surface2, in: RoundedRectangle(cornerRadius: 14))
                 }.buttonStyle(.plain)
             }
         }

@@ -276,7 +276,7 @@ private fun CallControl(
 ) {
     val size = if (hangUp) 72.dp else 60.dp
     val container = when {
-        hangUp -> HANG_UP_RED
+        hangUp -> MuseTones.danger
         active -> MaterialTheme.colorScheme.onSurface
         else -> MuseTones.fill
     }
@@ -350,5 +350,3 @@ private fun SettingField(label: String, value: String, number: Boolean = false, 
 
 private fun clock(seconds: Long): String =
     String.format(Locale.ROOT, "%02d:%02d", seconds / 60L, seconds % 60L)
-
-private val HANG_UP_RED = Color(0xFFE5484D)

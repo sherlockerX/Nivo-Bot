@@ -152,6 +152,8 @@ import androidx.compose.material3.Switch
 import com.openminis.app.ui.settings.SettingsSwitch
 import com.openminis.app.BuildConfig
 import com.openminis.app.R
+import androidx.compose.material3.minimumInteractiveComponentSize // nanoMuse
+import androidx.compose.ui.semantics.Role // nanoMuse
 import com.openminis.app.data.FileMentionIndex
 import com.openminis.app.logging.AppLogger
 import com.openminis.app.ui.components.MinisAlertDialog
@@ -3048,7 +3050,7 @@ fun ChatScreen(
                     // [T-android-tablet-split] See `isTwoPane`.
                     if (!isTwoPane) {
                         IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.nm_back)) // nanoMuse: localised label
                         }
                     } else if (onToggleSidebar != null) {
                         // [T-android-tablet-sidebar-collapse] The slot the back
@@ -3135,7 +3137,7 @@ fun ChatScreen(
                             )
                         } else
                         IconButton(onClick = { showChatMenu = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "More")
+                            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.nm_more)) // nanoMuse: localised label
                         }
                         MinisMenu(
                             expanded = showChatMenu,
@@ -5135,7 +5137,7 @@ fun ChatScreen(
                             // anchor" for the turn-walk, and keeps this button visually
                             // distinct from the down button's plain chevron.
                             imageVector = Icons.Default.VerticalAlignTop,
-                            contentDescription = "Scroll to previous message",
+                            contentDescription = stringResource(R.string.nm_a11y_scroll_previous), // nanoMuse: localised label
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -5187,7 +5189,7 @@ fun ChatScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.KeyboardArrowDown,
-                            contentDescription = "Scroll to bottom",
+                            contentDescription = stringResource(R.string.nm_a11y_scroll_bottom), // nanoMuse: localised label
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -6675,7 +6677,7 @@ fun ChatScreen(
                             ) {
                                 Icon(
                                     Icons.Default.Add,
-                                    contentDescription = "Attach",
+                                    contentDescription = stringResource(R.string.nm_a11y_attach), // nanoMuse: localised label
                                     tint = if (nmPill) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(if (nmPill) 24.dp else 20.dp),
                                 )
@@ -6807,13 +6809,16 @@ fun ChatScreen(
                             (sttState == com.openminis.app.speech.RecognitionState.RECORDING ||
                                 sttState == com.openminis.app.speech.RecognitionState.STARTING)
                         ) {
+                            val nmLangLabel = stringResource(R.string.nm_a11y_speech_language)
                             Box(
                                 modifier = Modifier
+                                    .minimumInteractiveComponentSize() // nanoMuse: a 48dp target around the 38dp disc
                                     .size(38.dp)
                                     .background(ChatColors.inputIconBg, CircleShape)
                                     .border(0.5.dp, ChatColors.inputIconBorder, CircleShape)
                                     .clip(CircleShape)
-                                    .clickable { showLangSheet = true },
+                                    // nanoMuse: a named button rather than bare letters
+                                    .clickable(onClickLabel = nmLangLabel, role = Role.Button) { showLangSheet = true },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
@@ -7078,15 +7083,16 @@ fun ChatScreen(
                             // white square in light theme, inverted in dark, matching iOS).
                             Box(
                                 modifier = Modifier
+                                    .minimumInteractiveComponentSize() // nanoMuse: a 48dp target around the 38dp disc
                                     .size(38.dp)
                                     .background(ChatColors.sendButton, CircleShape)
                                     .clip(CircleShape)
-                                    .clickable { viewModel.cancelStream() },
+                                    .clickable(role = Role.Button) { viewModel.cancelStream() }, // nanoMuse: read as a button
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     Icons.Default.Stop,
-                                    contentDescription = "Stop",
+                                    contentDescription = stringResource(R.string.nm_a11y_stop), // nanoMuse: localised label
                                     tint = ChatColors.background,
                                     modifier = Modifier.size(20.dp),
                                 )
@@ -7110,10 +7116,11 @@ fun ChatScreen(
                             }
                             Box(
                                 modifier = Modifier
+                                    .minimumInteractiveComponentSize() // nanoMuse: a 48dp target around the 38dp disc
                                     .size(38.dp)
                                     .background(nmSendBg, CircleShape)
                                     .clip(CircleShape)
-                                    .clickable(enabled = canActivate) {
+                                    .clickable(enabled = canActivate, role = Role.Button) { // nanoMuse: read as a button
                                         // T-drag-send-queue: route through the
                                         // shared send-or-enqueue handler. Same
                                         // semantics as before: slash short-
@@ -7130,7 +7137,7 @@ fun ChatScreen(
                             ) {
                                 Icon(
                                     Icons.Default.ArrowUpward,
-                                    contentDescription = "Send",
+                                    contentDescription = stringResource(R.string.nm_a11y_send), // nanoMuse: localised label
                                     tint = nmSendFg,
                                     modifier = Modifier.size(20.dp),
                                 )

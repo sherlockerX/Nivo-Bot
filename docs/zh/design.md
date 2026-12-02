@@ -69,14 +69,34 @@ Android App 的聊天调色板在 `ChatColors.kt`，由 `scripts/rebrand.py` 写
 | 智能体的胶囊（`assistantBubble`） | `#F2F2F7` | `#1C1C1E` |
 | 发送与停止按钮（`sendButton`），图形用底色 | `#000000` | `#FFFFFF` |
 | 链接、状态行（`link`、`thinking`） | `#015CFB` | `#58A6FF` |
+| 次要文字和更弱的文字（`secondaryText`、`tertiaryText`） | `#6B6B71` | `#9D9DA4` |
 
 iOS App 的聊天用同样的值：你的胶囊、发送圆盘和「回到最新」圆盘用 `NanoMuseTones.ink` 和 `onInk`，
 智能体的胶囊用 `agentPill`，都在 `NanoMuseFaces.swift` 里；底色是系统背景色，白和黑。胶囊栏的
 指示器圆盘也是同一种墨色，上面的符号用 `onInk`（`tabIndicator`、`tabIndicatorGlyph`），见 [ios.md](ios.md)。
 
+聊天以外，两个手机 App 的颜色都从同一张表里取：Android 是 `MuseTones`（`ui/home/MuseTones.kt`），
+iOS 是 `NanoMuseTones`（`NanoMuseFaces.swift`）。要加新颜色，先加到这张表里，页面里不再自己写色值。
+
+| 变量 | 浅色 | 深色 | 用在哪里 |
+|---|---|---|---|
+| `action` | `#015CFB` | `#58A6FF` | 链接、状态行、进度、开关、小的选中标记 |
+| `muted` | `#6B6B71` | `#9D9DA4` | 次要文字和时间，在底色上对比度不低于 4.5:1 |
+| `danger` | `#D70015` | `#FF453A` | 错误、删除类操作、挂断；也是 Android Material 主题的 `error` |
+| `success` | `#1F7A3D` | `#30D158` | 完成、已连接、任务跑完 |
+| `warning` | `#B25000` | `#FFD60A` | 等待中、进行中、需要看一眼 |
+| `surface-2`（iOS 上是 `surface2`） | `#F2F2F7` | `#1C1C1E` | 白色页面上的填充卡片，和智能体胶囊同一个灰 |
+
+两个手机 App 在无障碍上守同样的规则。能点的地方，Android 至少 48 dp，iOS 至少 44 pt，画出来的圆盘
+小一些也一样：输入区的按钮、回复下方的操作、页头的圆按钮、「…」菜单和滚动按钮。Android 关掉动画、
+iOS 打开「减弱动态效果」后，形象只显示静态图，任务圆点的脉冲、加载圆点和工具胶囊的光带都停下。
+iOS 的聊天正文跟随系统字号（动态字体），App 内的字号设置在此基础上再放大或缩小；Android 的对话页和
+抽屉改用主题的字号表，App 内的字号设置因此能作用到这里。读屏会在一轮开始和结束时各读一句：Android
+用礼貌级别的实时区域，iOS 发一条朗读通知。输入区按钮的读屏标签来自字符串资源，有英文和简体中文。
+
 小熊猫：毛色 `#d8632e`，亮部到 `#ee8a4c`，暗部到 `#9e3f18`，深毛色 `#bf4f23`（耳朵、尾巴环纹、爪子），奶油色 `#fff4e6`，从 `#fffaf2` 到脸颊处的 `#f3dfc6`，纹路 `#2a1a14`，眼睛高光 `#4a302a`，腮红 `#f4a0a0`；应用里它身后的底盘 `#dcebdc`，logo 的底盘 `#2f7a5a`。`mark` 层级只用基础色。
 
-通篇 Figtree，按 Tailwind 的字号表排：气泡里 15 px，状态行和说明文字 12–13 px，标题 17–20 px 半粗。
+通篇 Figtree，按 Tailwind 的字号表排：气泡里 15 px，状态行和说明文字 12–13 px，标题 17–20 px 半粗。手机 App 用系统字体。
 
 ## 身份：名字排第一 {#identity-the-name-comes-first}
 

@@ -121,8 +121,11 @@ struct NanoMuseAgentPage: View {
                         .frame(width: 30, height: 30)
                         .background(NanoMuseTones.surface, in: Circle())
                         .overlay(Circle().strokeBorder(NanoMuseTones.hairline, lineWidth: 0.5))
+                        // The 30pt disc stays; the finger gets 44pt around it.
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
-                .offset(x: 2, y: 2)
+                .offset(x: 9, y: 9) // the disc sits where it did inside the 44pt frame
                 .accessibilityLabel(Text(AppLocalized("Edit")))
             }
             .padding(.top, 8)

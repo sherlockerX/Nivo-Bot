@@ -225,6 +225,7 @@ struct ToolCapsuleView: View {
     var toolSnapshots: [ToolSnapshotItem] = []
     @Binding var detailBlock: AssistantBlock?
     @State private var dotsActive = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion // nanoMuse: Reduce Motion stops the dots and the shimmer
     /// [T-tool-bg-suspended-hint] Drives the background-suspension info alert.
     @State private var showBgHintAlert = false
     /// [T-ios-memory-write-revoke] Confirmation + result alerts for undoing a
@@ -376,7 +377,7 @@ struct ToolCapsuleView: View {
                             Text(".")
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundStyle(ChatColors.primaryText)
-                                .offset(y: dotsActive ? -2 : 1)
+                                .offset(y: dotsActive && !reduceMotion ? -2 : 1) // nanoMuse: still dots under Reduce Motion
                                 .animation(
                                     .easeInOut(duration: 0.35)
                                         .repeatForever(autoreverses: true)
@@ -423,7 +424,7 @@ struct ToolCapsuleView: View {
             .clipShape(Capsule())
             .overlay(
                 Group {
-                    if isActive {
+                    if isActive && !reduceMotion { // nanoMuse: no shimmer sweep under Reduce Motion
                         ShimmerOverlay()
                             .clipShape(Capsule())
                             .allowsHitTesting(false)
@@ -1055,6 +1056,7 @@ struct ThinkingBlockView: View {
 
 struct TypingIndicator: View {
     @State private var dotOffsets: [Bool] = [false, false, false]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion // nanoMuse: Reduce Motion keeps the dots still
     /// Live Soul name so the indicator reads "<custom name> is thinking…" when
     /// the user has renamed the assistant in Soul settings. Updates via
     /// `.soulMdChanged` Notification — same wiring used by `AssistantSoulName`.
@@ -1087,6 +1089,7 @@ struct TypingIndicator: View {
         .padding(.vertical, 10)
         .padding(.top, 0)
         .onAppear {
+            guard !reduceMotion else { return } // nanoMuse: still dots under Reduce Motion
             for i in 0..<3 {
                 withAnimation(
                     .easeInOut(duration: 0.4)

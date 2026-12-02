@@ -71,15 +71,39 @@ The Android app's chat palette is `ChatColors.kt`, written by `scripts/rebrand.p
 | the agent's pill (`assistantBubble`) | `#F2F2F7` | `#1C1C1E` |
 | send and stop buttons (`sendButton`), glyph in the canvas colour | `#000000` | `#FFFFFF` |
 | links, status line (`link`, `thinking`) | `#015CFB` | `#58A6FF` |
+| secondary and tertiary text (`secondaryText`, `tertiaryText`) | `#6B6B71` | `#9D9DA4` |
 
 The iOS app's chat uses the same values: `NanoMuseTones.ink` and `onInk` for your pill, the
 send disc and the scroll-to-latest disc, `agentPill` for the agent's, in `NanoMuseFaces.swift`;
 the canvas is the system background, white and black. The pill bar's indicator disc is the same
 ink with the glyph in `onInk` (`tabIndicator`, `tabIndicatorGlyph`), see [ios.md](ios.md).
 
+Outside the chat, both phone apps take their colours from one table: `MuseTones` on Android
+(`ui/home/MuseTones.kt`) and `NanoMuseTones` on iOS (`NanoMuseFaces.swift`). A new colour is added
+here first; a screen does not write its own hex value.
+
+| Token | Light | Dark | Used for |
+|---|---|---|---|
+| `action` | `#015CFB` | `#58A6FF` | links, the status line, progress, switches, small selected marks |
+| `muted` | `#6B6B71` | `#9D9DA4` | secondary text and timestamps, 4.5:1 or better on the canvas |
+| `danger` | `#D70015` | `#FF453A` | errors, destructive actions, hanging up; Android's Material `error` too |
+| `success` | `#1F7A3D` | `#30D158` | done, connected, a finished run |
+| `warning` | `#B25000` | `#FFD60A` | waiting, running, needs a look |
+| `surface-2` (`surface2` on iOS) | `#F2F2F7` | `#1C1C1E` | a filled card on a white page, the agent's pill's shade |
+
+Both phone apps keep the same rules for access. Anything you tap is at least 48 dp on Android and
+44 pt on iOS, even where the drawn disc is smaller: the composer's buttons, the reply actions, the
+round header buttons, the "…" menus and the scroll buttons. With animations off on Android, or
+Reduce Motion on iOS, the avatar shows its still picture, and the pulsing task dot, the loading
+dots and the tool shimmer stop. The iOS chat body follows the system text size (Dynamic Type),
+with the in-app size as a step on top; Android's chat page and drawer take their sizes from the
+theme's type scale, so the in-app size reaches them. A screen reader hears when a turn starts and
+when it ends: a polite live region on Android, an announcement on iOS. The composer's labels are
+string resources in English and Simplified Chinese.
+
 The panda: fur `#d8632e` lit to `#ee8a4c` and shaded to `#9e3f18`, deep fur `#bf4f23` (ears, tail rings, paws), cream `#fff4e6` from `#fffaf2` to `#f3dfc6` at the cheeks, markings `#2a1a14` with an eye highlight `#4a302a`, blush `#f4a0a0`; the plate behind it in the app `#dcebdc`, the logo plate `#2f7a5a`. The `mark` level uses only the base colours.
 
-Figtree throughout, set with Tailwind's scale: 15 px in bubbles, 12–13 px for status lines and captions, 17–20 px semibold for titles.
+Figtree throughout, set with Tailwind's scale: 15 px in bubbles, 12–13 px for status lines and captions, 17–20 px semibold for titles. The phone apps use the system font.
 
 ## Identity: the name comes first
 

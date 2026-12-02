@@ -120,7 +120,8 @@ private fun SkillSummary(track: CoachTrack, onCourseAction: (String, String) -> 
         Text(stringResource(R.string.nm_coach_home_progress, demonstrated, total), style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold)
         LinearProgressIndicator(progress = { if (total == 0) 0f else demonstrated.toFloat() / total },
-            modifier = Modifier.fillMaxWidth().height(6.dp), color = MaterialTheme.colorScheme.primary, trackColor = MuseTones.fill)
+            modifier = Modifier.fillMaxWidth().height(6.dp), color = MaterialTheme.colorScheme.primary, trackColor = MuseTones.fill,
+            drawStopIndicator = {}) // no end dot: at 0 it reads as a stray blue point
         if (track.paused) Text(stringResource(R.string.nm_coach_paused))
         if (needsReview) Text(stringResource(R.string.nm_coach_criteria_unreviewed), color = MaterialTheme.colorScheme.error)
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

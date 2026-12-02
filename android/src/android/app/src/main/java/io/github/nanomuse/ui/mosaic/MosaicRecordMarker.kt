@@ -10,7 +10,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -19,6 +18,7 @@ import androidx.compose.ui.unit.sp
 import com.openminis.app.R
 import io.github.nanomuse.mosaic.RecordDayStatus
 import io.github.nanomuse.mosaic.recordDayStatus
+import io.github.nanomuse.ui.home.MuseTones
 import java.time.LocalDate
 
 /** 各级日历共用的状态颜色，深色主题保留足够的对比度。 */
@@ -34,8 +34,7 @@ internal data class RecordRingColors(val recorded: Color, val missing: Color) {
 /** 返回适合当前主题的红绿圈颜色。 */
 @Composable
 internal fun recordRingColors(): RecordRingColors =
-    if (MaterialTheme.colorScheme.surface.luminance() < .5f) RecordRingColors(Color(0xFF81C784), Color(0xFFEF9A9A))
-    else RecordRingColors(Color(0xFF2E7D32), Color(0xFFC62828))
+    RecordRingColors(MuseTones.success, MuseTones.danger)
 
 /** 日期数字上的状态圈；选中和今日边框仍由外部日历单元格负责。 */
 @Composable

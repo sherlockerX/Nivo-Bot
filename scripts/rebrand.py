@@ -232,6 +232,11 @@ THEME_MAP = [
 # message is a black pill in the light theme and a white one in the dark theme
 # (docs/design.md); the send button keeps upstream's black / white, so no entry.
 CHAT_MAP = [
+    # Secondary and tertiary text share the one muted grey (5.3:1 light, 7.8:1 dark).
+    ("secondaryText = Color(0x993C3C43)", "secondaryText = Color(0xFF6B6B71)"),
+    ("tertiaryText = Color(0x4D3C3C43)", "tertiaryText = Color(0xFF6B6B71)"),
+    ("secondaryText = Color(0x99EBEBF5)", "secondaryText = Color(0xFF9D9DA4)"),
+    ("tertiaryText = Color(0x4DEBEBF5)", "tertiaryText = Color(0xFF9D9DA4)"),
     ("userBubble = Color(0x1E787880)", "userBubble = Color(0xFF000000)"),
     ("codeBlockText = Color(0xFF34C759)", "codeBlockText = Color(0xFFE5E5EA)"),
     ("inlineCodeText = Color(0xFFFF9500)", "inlineCodeText = Color(0xFF015CFB)"),

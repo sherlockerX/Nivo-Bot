@@ -88,11 +88,11 @@ fun RelayRefusalCard(refusal: RelayRefusal.Refusal, onRetry: () -> Unit, modifie
                 Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.padding(top = 2.dp).size(18.dp))
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(sentence, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+                    Text(sentence, fontSize = MaterialTheme.typography.bodyMedium.fontSize, lineHeight = 19.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
                     if (showRelayText) {
                         Text(
                             stringResource(R.string.nm_refusal_relay_says, refusal.message),
-                            fontSize = 13.sp,
+                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
                             lineHeight = 18.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 2.dp),
@@ -134,12 +134,12 @@ private fun Primary(label: String, onClick: () -> Unit) {
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
         colors = ButtonDefaults.buttonColors(containerColor = MuseTones.action, contentColor = Color.White),
     ) {
-        Text(label, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Text(label, fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.Medium)
     }
     Spacer(Modifier.width(6.dp))
 }
 
 @Composable
 private fun Secondary(label: String, onClick: () -> Unit) {
-    TextButton(onClick = onClick) { Text(label, fontSize = 13.sp, color = MuseTones.action) }
+    TextButton(onClick = onClick) { Text(label, fontSize = MaterialTheme.typography.bodySmall.fontSize, color = MuseTones.action) }
 }

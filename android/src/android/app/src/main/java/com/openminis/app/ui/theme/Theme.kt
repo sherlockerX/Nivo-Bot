@@ -109,6 +109,7 @@ private val LightColorScheme = lightColorScheme(
     surfaceContainerHighest = NeutralGroupedCardElevated,
     outline = NeutralOutline,
     outlineVariant = NeutralOutline,
+    error = Color(0xFFD70015), // nanoMuse: the one red (danger in docs/design.md), 5.4:1 on white
 )
 
 private val DarkColorScheme = darkColorScheme(
@@ -133,6 +134,7 @@ private val DarkColorScheme = darkColorScheme(
     surfaceContainerHighest = NeutralDarkGroupedCardElevated,
     outline = NeutralDarkOutline,
     outlineVariant = NeutralDarkOutline,
+    error = Color(0xFFFF453A), // nanoMuse: the one red (danger in docs/design.md), 6.2:1 on black
 )
 
 // App-wide FAB accent color (warm beige, matching iOS New Chat button).

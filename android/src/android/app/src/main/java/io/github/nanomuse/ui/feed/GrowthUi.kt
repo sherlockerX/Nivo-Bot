@@ -102,6 +102,7 @@ internal fun GrowthCard(today: List<FeedPost>, onOpen: () -> Unit) {
                     modifier = Modifier.fillMaxWidth().height(6.dp),
                     color = MuseTones.action,
                     trackColor = MuseTones.fill,
+                    drawStopIndicator = {}, // no end dot: at 0 it reads as a stray blue point
                 )
                 Spacer(Modifier.height(6.dp))
                 val average = if (window.isEmpty()) "-" else String.format(Locale.ROOT, "%.1f", window.average())

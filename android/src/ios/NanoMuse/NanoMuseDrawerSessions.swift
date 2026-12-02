@@ -282,7 +282,7 @@ struct NanoMuseDrawerSessions: View {
             Spacer(minLength: 0)
             Text(NanoMuseDrawer.when(session.updatedAt))
                 .font(.caption2)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(NanoMuseTones.muted)
         }
         .contentShape(Rectangle())
     }

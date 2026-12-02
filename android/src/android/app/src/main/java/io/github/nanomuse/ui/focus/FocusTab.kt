@@ -30,7 +30,6 @@ import io.github.nanomuse.ui.home.MuseTones
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.catch
 import java.time.*
-import java.time.format.DateTimeFormatter
 import java.util.UUID
 
 /** 计时显示局部刷新，完整历史用稳定ID惰性加载。 */
@@ -275,7 +274,8 @@ private fun FocusClock(row:FocusSession,store:FocusStore) {
         Text(formatFocusDuration(shown),fontSize=44.sp,fontWeight=FontWeight.Medium)
         // 正计时没有目标时长，进度条没有意义；改为显示开始时刻。
         if(row.mode=="stopwatch") Text(stringResource(R.string.nm_focus_started_at,
-            java.time.Instant.ofEpochMilli(row.startedAt).atZone(java.time.ZoneId.systemDefault()).toLocalTime().withNano(0).toString().take(5)),
+            // the phone's own 12- or 24-hour clock, like every other time in the app
+            android.text.format.DateFormat.getTimeFormat(LocalContext.current).format(java.util.Date(row.startedAt))),
             Modifier.padding(top=12.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)
         else LinearProgressIndicator(progress={ (elapsed.toFloat()/row.targetMs).coerceIn(0f,1f) },modifier=Modifier.fillMaxWidth().padding(top=20.dp))
         if(row.status=="paused") Text(stringResource(R.string.nm_focus_paused),Modifier.padding(top=12.dp))
@@ -308,4 +308,8 @@ private fun FocusRecord(row:FocusSession,lock:io.github.nanomuse.focus.lock.Lock
 
 internal fun modeLabel(mode:String):Int=when(mode){"stopwatch"->R.string.nm_focus_stopwatch;"break"->R.string.nm_focus_break;else->R.string.nm_focus_pomodoro}
 internal fun formatFocusDuration(ms:Long):String { val seconds=ms.coerceAtLeast(0)/1000;return if(seconds>=3600) "%d:%02d:%02d".format(seconds/3600,seconds/60%60,seconds%60) else "%02d:%02d".format(seconds/60,seconds%60) }
-internal fun formatFocusRange(start:Long,end:Long):String { val format=DateTimeFormatter.ofPattern("MM-dd HH:mm");val zone=ZoneId.systemDefault();return Instant.ofEpochMilli(start).atZone(zone).format(format)+" → "+Instant.ofEpochMilli(end).atZone(zone).format(format) }
+/** A record's span in the phone's own date order and 12- or 24-hour clock ("Nov 18, 12:46 – 1:12 AM"). */
+@Composable
+internal fun formatFocusRange(start:Long,end:Long):String =
+    android.text.format.DateUtils.formatDateRange(LocalContext.current, start, end,
+        android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_SHOW_TIME or android.text.format.DateUtils.FORMAT_ABBREV_MONTH)

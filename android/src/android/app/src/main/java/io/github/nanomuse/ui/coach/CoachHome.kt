@@ -119,7 +119,8 @@ private fun SkillCard(state: CoachState, track: CoachTrack) {
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 LinearProgressIndicator(progress = { if (total == 0) 0f else demonstrated.toFloat() / total },
-                    modifier = Modifier.fillMaxWidth().height(4.dp), color = MaterialTheme.colorScheme.primary, trackColor = MuseTones.fill)
+                    modifier = Modifier.fillMaxWidth().height(4.dp), color = MaterialTheme.colorScheme.primary, trackColor = MuseTones.fill,
+                    drawStopIndicator = {}) // no end dot: at 0 it reads as a stray blue point
                 Text(progress, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.padding(start = 8.dp),

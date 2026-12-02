@@ -1393,7 +1393,7 @@ struct NanoMuseDrawer: View {
             Image(systemName: symbol)
                 .font(.system(size: 16, weight: .medium))
                 .foregroundStyle(.secondary)
-                .frame(width: 34, height: 32)
+                .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1432,7 +1432,7 @@ struct NanoMuseDrawer: View {
             Image(systemName: symbol)
                 .font(.system(size: 18))
                 .foregroundStyle(.primary)
-                .frame(width: 40, height: 36)
+                .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

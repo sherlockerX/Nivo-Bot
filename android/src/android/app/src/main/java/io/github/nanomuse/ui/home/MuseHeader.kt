@@ -140,7 +140,7 @@ fun MuseNamePill(
     ) {
         Text(
             text = name,
-            fontSize = 14.sp,
+            fontSize = MaterialTheme.typography.bodyMedium.fontSize,
             lineHeight = 18.sp,
             fontWeight = FontWeight.Normal,
             color = MaterialTheme.colorScheme.onSurface,
@@ -152,7 +152,7 @@ fun MuseNamePill(
             Spacer(Modifier.height(2.dp))
             Text(
                 text = statusLine,
-                fontSize = 11.5.sp,
+                fontSize = MaterialTheme.typography.labelSmall.fontSize,
                 lineHeight = 14.sp,
                 fontWeight = FontWeight.Normal,
                 color = statusColor,
@@ -212,7 +212,7 @@ fun MuseRoundButton(
 fun MusePageTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
-        fontSize = 26.sp,
+        fontSize = MaterialTheme.typography.headlineSmall.fontSize,
         lineHeight = 32.sp,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.onSurface,

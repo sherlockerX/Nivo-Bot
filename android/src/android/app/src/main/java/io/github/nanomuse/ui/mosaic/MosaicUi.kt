@@ -28,12 +28,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -216,7 +218,8 @@ fun MosaicPhoto(row: MosaicEntryRow, store: MosaicStore, box: Dp, modifier: Modi
 }
 
 /** The tint of a day that has words or a done mark but no photo: low, so photos stay the subject. */
-internal val noteTint = MuseTones.action.copy(alpha = 0.16f)
+internal val noteTint: Color
+    @Composable @ReadOnlyComposable get() = MuseTones.action.copy(alpha = 0.16f)
 
 // ── Shared pieces of the five views ─────────────────────────────────
 

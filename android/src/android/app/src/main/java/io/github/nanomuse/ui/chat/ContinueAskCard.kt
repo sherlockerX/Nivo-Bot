@@ -74,7 +74,7 @@ fun ContinueAskHost(viewModel: ChatViewModel) {
                     Spacer(Modifier.width(12.dp))
                     Text(
                         stringResource(R.string.nm_continue_title, n),
-                        fontSize = 17.sp,
+                        fontSize = MaterialTheme.typography.titleMedium.fontSize,
                         lineHeight = 22.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -83,7 +83,7 @@ fun ContinueAskHost(viewModel: ChatViewModel) {
                 Spacer(Modifier.height(10.dp))
                 Text(
                     stringResource(R.string.nm_continue_body, name, n),
-                    fontSize = 14.sp,
+                    fontSize = MaterialTheme.typography.bodyMedium.fontSize,
                     lineHeight = 20.sp,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
                 )
@@ -93,7 +93,7 @@ fun ContinueAskHost(viewModel: ChatViewModel) {
                     modifier = Modifier.fillMaxWidth().height(46.dp),
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(containerColor = MuseTones.action, contentColor = Color.White),
-                ) { Text(stringResource(R.string.nm_continue_yes), fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+                ) { Text(stringResource(R.string.nm_continue_yes), fontSize = MaterialTheme.typography.labelLarge.fontSize, fontWeight = FontWeight.SemiBold) }
                 Spacer(Modifier.height(8.dp))
                 Button(
                     onClick = { viewModel.nmContinue(keepGoing = false) },
@@ -101,7 +101,7 @@ fun ContinueAskHost(viewModel: ChatViewModel) {
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(containerColor = MuseTones.fill, contentColor = MaterialTheme.colorScheme.onSurface),
                     elevation = null,
-                ) { Text(stringResource(R.string.nm_continue_no), fontSize = 15.sp, fontWeight = FontWeight.Medium) }
+                ) { Text(stringResource(R.string.nm_continue_no), fontSize = MaterialTheme.typography.labelLarge.fontSize, fontWeight = FontWeight.Medium) }
             }
         }
     }

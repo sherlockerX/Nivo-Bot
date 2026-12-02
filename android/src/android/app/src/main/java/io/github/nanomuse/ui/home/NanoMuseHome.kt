@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -52,7 +53,11 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import dev.chrisbanes.haze.hazeSource
@@ -532,6 +537,7 @@ fun NanoMuseHome(
                     // keep their own scrollable content above the pill.
                     .consumeWindowInsets(PaddingValues(bottom = bottom)),
             ) {
+                TurnAnnouncer(streaming = streaming, name = agentName)
                 // Chat tab — always composed, hidden while another tab is on top.
                 val chatVisible = tab == HomeTab.CHAT
                 // Fades a touch slower than the page above it fades in, so the switch reads as
@@ -740,6 +746,28 @@ fun NanoMuseHome(
 }
 
 private enum class HomePhase { LOADING, SETUP, HOME }
+
+/**
+ * Tells TalkBack when a turn starts and when it ends, and nothing in between: the status line
+ * changes with every step, so it is not a live region itself. Empty until the first turn, so
+ * opening the app announces nothing.
+ */
+@Composable
+private fun TurnAnnouncer(streaming: Boolean, name: String) {
+    var hadTurn by remember { mutableStateOf(false) }
+    if (streaming) hadTurn = true
+    val text = when {
+        streaming -> stringResource(R.string.nm_a11y_turn_started, name)
+        hadTurn -> stringResource(R.string.nm_a11y_turn_finished, name)
+        else -> ""
+    }
+    Box(
+        Modifier.size(1.dp).semantics {
+            liveRegion = LiveRegionMode.Polite
+            contentDescription = text
+        },
+    )
+}
 
 /** The big-face header on the four pages, with Muse's round hamburger and "•••" (sliders on the feed). */
 @Composable

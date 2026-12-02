@@ -139,6 +139,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import com.openminis.app.BuildConfig
 import com.openminis.app.R
+import androidx.compose.material3.minimumInteractiveComponentSize // nanoMuse
+import androidx.compose.ui.semantics.Role // nanoMuse
 import com.openminis.app.data.FileMentionIndex
 import com.openminis.app.logging.AppLogger
 import com.openminis.app.ui.components.MinisAlertDialog
@@ -378,6 +380,7 @@ internal fun InputCircleButton(
 ) {
     Box(
         modifier = Modifier
+            .minimumInteractiveComponentSize() // nanoMuse: a 48dp target around the 38dp disc
             .size(38.dp)
             .then(
                 if (plain) Modifier else Modifier
@@ -385,7 +388,7 @@ internal fun InputCircleButton(
                     .border(0.5.dp, ChatColors.inputIconBorder, CircleShape),
             )
             .clip(CircleShape)
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick, role = Role.Button), // nanoMuse: read as a button
         contentAlignment = Alignment.Center,
     ) {
         content()
@@ -419,6 +422,7 @@ internal fun MicButton(
     val borderColor = if (isRecording || plain) Color.Transparent else ChatColors.inputIconBorder // nanoMuse: plain composer
     Box(
         modifier = Modifier
+            .minimumInteractiveComponentSize() // nanoMuse: a 48dp target around the 38dp disc
             .size(38.dp)
             .background(bg, CircleShape)
             .border(0.5.dp, borderColor, CircleShape)
@@ -426,13 +430,17 @@ internal fun MicButton(
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick,
+                role = Role.Button, // nanoMuse: read as a button
             ),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             if (isVoiceActive) Icons.Default.Keyboard else if (plain) Icons.Outlined.Mic else Icons.Default.Mic, // nanoMuse: plain composer
-            contentDescription = if (isVoiceActive) "Switch to keyboard"
-            else if (isRecording) "Stop recording" else "Voice input",
+            // nanoMuse: the labels come from string resources, in the app's language.
+            contentDescription = stringResource(
+                if (isVoiceActive) R.string.nm_a11y_switch_keyboard
+                else if (isRecording) R.string.nm_a11y_stop_recording else R.string.nm_a11y_voice_input,
+            ),
             tint = tint,
             modifier = Modifier.size(if (plain) 22.dp else 20.dp), // nanoMuse: Muse's outlined mic
         )

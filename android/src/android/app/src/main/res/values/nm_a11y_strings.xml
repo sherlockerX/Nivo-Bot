@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Screen-reader labels and announcements for the chat (docs/design.md, accessibility). -->
+<resources>
+    <string name="nm_a11y_attach">Attach</string>
+    <string name="nm_a11y_send">Send</string>
+    <string name="nm_a11y_stop">Stop the reply</string>
+    <string name="nm_a11y_voice_input">Voice input</string>
+    <string name="nm_a11y_stop_recording">Stop recording</string>
+    <string name="nm_a11y_switch_keyboard">Switch to the keyboard</string>
+    <string name="nm_a11y_speech_language">Change the speech language</string>
+    <string name="nm_a11y_scroll_previous">Scroll to the previous message</string>
+    <string name="nm_a11y_scroll_bottom">Scroll to the latest message</string>
+    <string name="nm_a11y_turn_started">%1$s is working on it</string>
+    <string name="nm_a11y_turn_finished">%1$s has replied</string>
+</resources>

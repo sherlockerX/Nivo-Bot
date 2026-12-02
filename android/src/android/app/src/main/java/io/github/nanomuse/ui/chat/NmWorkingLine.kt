@@ -25,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.openminis.app.R
 import io.github.nanomuse.sync.ConversationSync
 import io.github.nanomuse.sync.RemoteRows
@@ -71,7 +70,7 @@ fun NmWorkingLine(sessionId: String, lastMessageId: String?, modifier: Modifier 
         Spacer(Modifier.width(6.dp))
         Text(
             text = stringResource(R.string.nm_sync_working, name),
-            fontSize = 11.sp,
+            fontSize = MaterialTheme.typography.labelSmall.fontSize,
             color = muted,
         )
     }

@@ -119,7 +119,7 @@ internal fun NmReplyShareDialog(question: String?, answer: String, onDismiss: ()
                     IconButton(onClick = onDismiss) {
                         Icon(Icons.Default.Close, contentDescription = stringResource(R.string.nm_reply_share_close))
                     }
-                    Text(stringResource(R.string.nm_reply_share_image), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.nm_reply_share_image), fontSize = MaterialTheme.typography.titleMedium.fontSize, fontWeight = FontWeight.SemiBold)
                 }
                 Box(
                     contentAlignment = Alignment.TopCenter,
@@ -178,8 +178,8 @@ private fun ReplyCard(name: String, face: ImageBitmap?, date: String, question: 
             }
             Spacer(Modifier.width(10.dp))
             Column {
-                Text(name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = ChatColors.primaryText)
-                Text(date, fontSize = 12.sp, color = ChatColors.secondaryText)
+                Text(name, fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.SemiBold, color = ChatColors.primaryText)
+                Text(date, fontSize = MaterialTheme.typography.labelSmall.fontSize, color = ChatColors.secondaryText)
             }
         }
         if (!question.isNullOrBlank()) {
@@ -187,7 +187,7 @@ private fun ReplyCard(name: String, face: ImageBitmap?, date: String, question: 
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
                 Text(
                     question.trim(),
-                    fontSize = 15.sp,
+                    fontSize = MaterialTheme.typography.labelLarge.fontSize,
                     lineHeight = 21.sp,
                     color = ChatColors.primaryText,
                     maxLines = 8,
@@ -207,7 +207,7 @@ private fun ReplyCard(name: String, face: ImageBitmap?, date: String, question: 
         Spacer(Modifier.height(10.dp))
         Text(
             "$name · ${stringResource(R.string.nm_reply_share_footer)}",
-            fontSize = 11.sp,
+            fontSize = MaterialTheme.typography.labelSmall.fontSize,
             color = ChatColors.secondaryText,
             style = MaterialTheme.typography.bodySmall,
         )

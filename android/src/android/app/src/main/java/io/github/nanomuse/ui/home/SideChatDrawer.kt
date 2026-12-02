@@ -66,12 +66,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.openminis.app.R
 import com.openminis.app.data.db.ChatSessionEntity
 import com.openminis.app.data.repository.ChatRepository
 import com.openminis.app.ui.theme.ChatColors
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import java.text.DateFormat
@@ -154,7 +154,7 @@ fun SideChatDrawer(
             if (!isCompact) {
                 Text(
                     text = agentName,
-                    fontSize = 28.sp,
+                    fontSize = MaterialTheme.typography.headlineMedium.fontSize,
                     fontWeight = FontWeight.Bold,
                     color = nmInk,
                     modifier = Modifier.padding(start = 20.dp, top = 22.dp, end = 20.dp, bottom = 18.dp),
@@ -178,7 +178,7 @@ fun SideChatDrawer(
                     Text(
                         text = stringResource(R.string.nm_drawer_main_chat),
                         modifier = Modifier.weight(1f),
-                        fontSize = 16.sp,
+                        fontSize = MaterialTheme.typography.bodyLarge.fontSize,
                         fontWeight = FontWeight.Medium,
                         color = nmInk,
                     )
@@ -200,7 +200,7 @@ fun SideChatDrawer(
                         Spacer(Modifier.size(14.dp))
                         Text(
                             text = stringResource(R.string.nm_devices_title),
-                            fontSize = 16.sp,
+                            fontSize = MaterialTheme.typography.bodyLarge.fontSize,
                             fontWeight = FontWeight.Medium,
                             color = nmInk,
                             modifier = Modifier.weight(1f),
@@ -211,7 +211,7 @@ fun SideChatDrawer(
                                 othersOnline == 0 -> stringResource(R.string.nm_hub_service_alone_short)
                                 else -> pluralStringResource(R.plurals.nm_hub_service_devices, othersOnline, othersOnline)
                             },
-                            fontSize = 13.sp,
+                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
                             color = nmMuted,
                         )
                     }
@@ -232,14 +232,14 @@ fun SideChatDrawer(
                         Spacer(Modifier.size(14.dp))
                         Text(
                             text = stringResource(R.string.nm_coding_title),
-                            fontSize = 16.sp,
+                            fontSize = MaterialTheme.typography.bodyLarge.fontSize,
                             fontWeight = FontWeight.Medium,
                             color = nmInk,
                             modifier = Modifier.weight(1f),
                         )
                         Text(
                             text = codingComputers.toString(),
-                            fontSize = 13.sp,
+                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
                             color = nmMuted,
                         )
                     }
@@ -262,7 +262,7 @@ fun SideChatDrawer(
                         Spacer(Modifier.size(14.dp))
                         Text(
                             text = stringResource(R.string.nm_tab_ideas),
-                            fontSize = 16.sp,
+                            fontSize = MaterialTheme.typography.bodyLarge.fontSize,
                             fontWeight = FontWeight.Medium,
                             color = nmInk,
                         )
@@ -279,7 +279,7 @@ fun SideChatDrawer(
                             .padding(horizontal = 14.dp, vertical = 13.dp)) {
                         Icon(Icons.Outlined.Checklist, null, Modifier.size(22.dp), tint = nmInk)
                         Spacer(Modifier.size(14.dp))
-                        Text(stringResource(R.string.nm_todo_title), fontSize = 16.sp,
+                        Text(stringResource(R.string.nm_todo_title), fontSize = MaterialTheme.typography.bodyLarge.fontSize,
                             fontWeight = FontWeight.Medium, color = nmInk)
                     }
                 }
@@ -293,7 +293,7 @@ fun SideChatDrawer(
                             .padding(horizontal = 14.dp, vertical = 13.dp)) {
                         Icon(Icons.Outlined.Timer, null, Modifier.size(22.dp), tint = nmInk)
                         Spacer(Modifier.size(14.dp))
-                        Text(stringResource(R.string.nm_focus_title), fontSize = 16.sp, fontWeight = FontWeight.Medium, color = nmInk)
+                        Text(stringResource(R.string.nm_focus_title), fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.Medium, color = nmInk)
                     }
                 }
             }
@@ -305,7 +305,7 @@ fun SideChatDrawer(
                 if (isSearching) {
                     BasicTextField(
                         value = query, onValueChange = { query = it }, singleLine = true,
-                        textStyle = LocalTextStyle.current.copy(color = nmInk, fontSize = 15.sp),
+                        textStyle = LocalTextStyle.current.copy(color = nmInk, fontSize = MaterialTheme.typography.labelLarge.fontSize),
                         cursorBrush = SolidColor(nmInk), modifier = Modifier.weight(1f),
                         decorationBox = { field ->
                             Box {
@@ -316,7 +316,7 @@ fun SideChatDrawer(
                     )
                 } else {
                     Text(stringResource(R.string.nm_drawer_side_chats), color = nmMuted,
-                        modifier = Modifier.weight(1f), fontSize = 12.sp,
+                        modifier = Modifier.weight(1f), fontSize = MaterialTheme.typography.labelSmall.fontSize,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 IconButton(onClick = { isSearching = !isSearching; if (!isSearching) query = "" }) {
@@ -385,10 +385,10 @@ fun SideChatDrawer(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .background(nmRowSelected)
-                            .clickable(onClick = onSettings),
+                            .clickable(role = Role.Button, onClick = onSettings),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(Icons.Outlined.Settings, contentDescription = stringResource(R.string.nm_drawer_settings), tint = nmInk, modifier = Modifier.size(22.dp))
@@ -397,10 +397,10 @@ fun SideChatDrawer(
                         Spacer(Modifier.size(8.dp))
                         Box(
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
                                 .background(nmRowSelected)
-                                .clickable(onClick = onSystemFiles),
+                                .clickable(role = Role.Button, onClick = onSystemFiles),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(Icons.Outlined.Description, contentDescription = stringResource(R.string.nm_sysfiles_title), tint = nmInk, modifier = Modifier.size(22.dp))
@@ -410,10 +410,10 @@ fun SideChatDrawer(
                     Spacer(Modifier.weight(1f))
                     Box(
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .background(nmRowSelected)
-                            .clickable(onClick = onNewChat),
+                            .clickable(role = Role.Button, onClick = onNewChat),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.nm_drawer_new_chat), tint = nmInk, modifier = Modifier.size(22.dp))

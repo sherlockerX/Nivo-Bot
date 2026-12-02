@@ -42,8 +42,28 @@ object MuseTones {
     val canvas: Color
         @Composable @ReadOnlyComposable get() = if (dark) Color(0xFF000000) else Color(0xFFF3F3F5)
 
-    /** Muse's action blue (the "Let's go" button). */
-    val action: Color = Color(0xFF0A66E4)
+    /**
+     * The brand accent: links, the status line, progress, switches and small selected marks
+     * (docs/design.md). The same blue as the theme's primary, lighter in the dark theme.
+     */
+    val action: Color
+        @Composable @ReadOnlyComposable get() = if (dark) Color(0xFF58A6FF) else Color(0xFF015CFB)
+
+    /** Secondary text and timestamps; 4.5:1 or better on [canvas] and [surface] in both themes. */
+    val muted: Color
+        @Composable @ReadOnlyComposable get() = if (dark) Color(0xFF9D9DA4) else Color(0xFF6B6B71)
+
+    /** Errors, destructive actions, a failed run. */
+    val danger: Color
+        @Composable @ReadOnlyComposable get() = if (dark) Color(0xFFFF453A) else Color(0xFFD70015)
+
+    /** Done, connected, a finished run. */
+    val success: Color
+        @Composable @ReadOnlyComposable get() = if (dark) Color(0xFF30D158) else Color(0xFF1F7A3D)
+
+    /** Waiting, running, needs a look. */
+    val warning: Color
+        @Composable @ReadOnlyComposable get() = if (dark) Color(0xFFFFD60A) else Color(0xFFB25000)
 
     private fun Color.luminance(): Float = 0.2126f * red + 0.7152f * green + 0.0722f * blue
 }

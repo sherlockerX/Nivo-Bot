@@ -250,7 +250,7 @@ struct NanoMuseRoutinesView: View {
                 Text(label(for: routine)).font(.body.weight(.medium))
                 Text(routine.enabled ? routine.cadence : AppLocalized("Off")).font(.caption).foregroundStyle(.secondary)
                 if let next = routine.nextDue(after: Date()), routine.enabled {
-                    Text(String(format: AppLocalized("next %@"), NanoMuseDay.relative(next))).font(.caption2).foregroundStyle(.tertiary)
+                    Text(String(format: AppLocalized("next %@"), NanoMuseDay.relative(next))).font(.caption2).foregroundStyle(NanoMuseTones.muted)
                 }
                 if routine.pendingRun != nil {
                     Text(AppLocalized("Queued")).font(.caption).foregroundStyle(NanoMuseTones.action)
@@ -259,7 +259,7 @@ struct NanoMuseRoutinesView: View {
                         .font(.caption2).foregroundStyle(.secondary)
                 } else if let last = routine.runs.first {
                     Text(String(format: last.ok ? AppLocalized("last run %@") : AppLocalized("last run %@, failed"), NanoMuseDay.relative(last.at)))
-                        .font(.caption2).foregroundStyle(.tertiary)
+                        .font(.caption2).foregroundStyle(NanoMuseTones.muted)
                 }
             }
             Spacer()

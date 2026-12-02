@@ -120,7 +120,7 @@ struct NanoMuseWaysList: View {
                 Text(ways.chatgptCaveat.isEmpty
                      ? AppLocalized("OpenAI's terms cover using a ChatGPT plan inside OpenAI's own Codex; other apps have had this access cut off before (OpenCode, January 2026). If it stops working, an API key does.")
                      : ways.chatgptCaveat)
-                    .font(.caption2).foregroundStyle(.tertiary)
+                    .font(.caption2).foregroundStyle(NanoMuseTones.muted)
             }
         }
         .padding(.leading, 28)

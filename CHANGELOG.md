@@ -6,6 +6,12 @@ All notable changes to nanoMuse. The format follows [Keep a Changelog](https://k
 
 - Added pause, resume and explicit restart to Android reply reading. Saved each reply's text position locally across interruptions and reopened chats, and paused replies when recording starts, audio focus is lost or headphones disconnect.
 - Replaced the iOS daily Mosaic's square add-photo slots with cloud outlines, highlighted the next empty slot, and used clouds for newly created fragments and habits while preserving older shape choices. Matched photo editing to the canvas crop and added a readable selection menu for dense layouts and accessibility text sizes.
+- Gave the Android and iPhone apps one colour table: one accent blue (`#015CFB`, `#58A6FF` in dark), one grey for secondary text that is easier to read, and one red, green and amber for errors, done and waiting. Coach cards on iPhone now stand out from the white page.
+- Made the composer's buttons, the reply actions, the round header buttons, the "…" menus and the iPhone scroll buttons at least 48 dp on Android and 44 pt on iPhone to tap.
+- Stopped the avatar's clip, the task dot's pulse, the loading dots and the tool shimmer when animations are off on Android or Reduce Motion is on on iPhone.
+- Made the iPhone chat text follow the system text size, and the Android chat page and drawer follow the in-app text size.
+- Added screen reader announcements when a reply starts on both apps and when it ends on Android, labelled the Android composer's buttons in English and Simplified Chinese, and stopped showing a blue dot on empty progress bars.
+- Showed focus times in the phone's own time format on Android.
 
 ## [2.0.13] - 2026-11-22 · Continuity
 

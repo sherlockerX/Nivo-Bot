@@ -1531,6 +1531,7 @@ struct AIChatView: View {
             if vm.errorMessage != nil { return .failed }
             return .finished
         }
+        .nmAnnounceTurnStart(isProcessing: vm.isProcessing) // nanoMuse: VoiceOver also hears the turn start
         .onChange(of: vm.isProcessing) { processing in
             if !processing {
                 // Reply reading is handled INCREMENTALLY during streaming (the
@@ -2804,6 +2805,7 @@ struct AIChatView: View {
             // plain reply text. [T-ios-scrollbtn-invisible-lightmode]
             .overlay(Circle().stroke(Color.gray.opacity(ink ? 0 : 0.35), lineWidth: 0.5)) // nanoMuse: the ink disc needs no edge
             .shadow(color: .black.opacity(0.18), radius: 5, y: 2)
+            .frame(width: 44, height: 44).contentShape(Rectangle()) // nanoMuse: a 44pt target around the 36pt disc
     }
 
     /// Background color for the scroll-to-bottom button.
@@ -6498,6 +6500,7 @@ struct LoadingDotsView: View {
     var dotSize: CGFloat = 10
     var color: Color = .accentColor
     @State private var animating = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion // nanoMuse: Reduce Motion shows three still dots
 
     var body: some View {
         HStack(spacing: dotSize * 0.7) {
@@ -6508,7 +6511,7 @@ struct LoadingDotsView: View {
                     .scaleEffect(animating ? 1.0 : 0.55)
                     .opacity(animating ? 0.95 : 0.3)
                     .animation(
-                        .easeInOut(duration: 0.5)
+                        reduceMotion ? nil : Animation.easeInOut(duration: 0.5) // nanoMuse: no pulse under Reduce Motion
                             .repeatForever(autoreverses: true)
                             .delay(Double(i) * 0.16),
                         value: animating
