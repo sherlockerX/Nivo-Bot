@@ -1291,4 +1291,13 @@
     <string name="nm_about_upstream_credit_body">nanoMuse ve OpenMinis üzerine geliştirilmiştir. Katkıda bulunanlara teşekkür ederiz.</string>
     <string name="nm_config_permission_title">Asistanın ayarları yönetmesine izin ver</string>
     <string name="nm_config_permission_detail">Asistan, ayarları okumak ve değişiklik önermek için minis-config kullanır. Değişiklikler onayınızı gerektirir. Kapalıyken bu komutu kullanamaz; önceki değişikliklere Günlükler → Yapılandırma Değişiklikleri bölümünden erişilebilir.</string>
+    <string name="nm_reply_read">Sesli oku</string>
+    <string name="nm_reply_speech_pause">Okumayı duraklat</string>
+    <string name="nm_reply_speech_resume">Okumaya devam et</string>
+    <string name="nm_reply_speech_restart">Baştan oku</string>
+    <string name="nm_reply_speech_reading_position">Sesli okunuyor · Metindeki konum %1$s</string>
+    <string name="nm_reply_speech_paused_position">Okuma duraklatıldı · Metindeki konum %1$s</string>
+    <string name="nm_reply_speech_controls">Sesli okuma denetimlerini aç</string>
+    <string name="nm_reply_speech_mute">Okuma sesini kapat</string>
+    <string name="nm_reply_speech_unmute">Okuma sesini aç</string>
 </resources>

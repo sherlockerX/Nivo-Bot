@@ -9922,8 +9922,15 @@ class ChatViewModel(
                     allToolBlocks.any { it.kind == "tool_use" && it.toolStatus in setOf(ToolBlockStatus.PENDING, ToolBlockStatus.RUNNING, ToolBlockStatus.STREAMING) })) {
                     kotlinx.coroutines.currentCoroutineContext().let { current -> if (!current.isActive) throw kotlinx.coroutines.CancellationException() }
                     nmFinalDbId?.let { nmArchiveCoachMessage(it, "assistant", turnText) }
-                    _finalReplies.emit(io.github.nanomuse.chat.FinalReplyReady(assistantId, java.util.UUID.randomUUID().toString(), turnText,
-                        systemOnly = nmIsCoachPractice() || nmCoachTurns.isCoach(assistantId))) // nanoMuse: 专题普通教学正文同样只走系统语音。
+                    _finalReplies.emit(
+                        io.github.nanomuse.chat.FinalReplyReady(
+                            assistantId,
+                            java.util.UUID.randomUUID().toString(),
+                            turnText,
+                            systemOnly = nmIsCoachPractice() || nmCoachTurns.isCoach(assistantId),
+                            persistedMessageId = nmFinalDbId, // nanoMuse: 历史回复使用同一落库身份恢复朗读位置。
+                        ),
+                    )
                 }
                 // Auto-title after first exchange
                 if (turn == 0) generateSessionTitleIfNeeded()

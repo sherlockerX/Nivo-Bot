@@ -1287,4 +1287,13 @@
     <string name="nm_about_upstream_credit_body">nanoMuseとOpenMinisを基に開発しました。貢献者の皆さまに感謝します。</string>
     <string name="nm_config_permission_title">助手による設定の管理を許可</string>
     <string name="nm_config_permission_detail">助手はminis-configを使って設定を読み取り、変更を提案します。変更にはあなたの確認が必要です。オフにするとこのコマンドを使えなくなりますが、過去の変更は「ログ→設定変更」で引き続き確認できます。</string>
+    <string name="nm_reply_read">読み上げ</string>
+    <string name="nm_reply_speech_pause">読み上げを一時停止</string>
+    <string name="nm_reply_speech_resume">読み上げを再開</string>
+    <string name="nm_reply_speech_restart">最初から読み上げ</string>
+    <string name="nm_reply_speech_reading_position">読み上げ中（本文の%1$s）</string>
+    <string name="nm_reply_speech_paused_position">一時停止中（本文の%1$s）</string>
+    <string name="nm_reply_speech_controls">読み上げコントロールを開く</string>
+    <string name="nm_reply_speech_mute">読み上げをミュート</string>
+    <string name="nm_reply_speech_unmute">読み上げのミュートを解除</string>
 </resources>

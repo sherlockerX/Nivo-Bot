@@ -16,6 +16,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable // nanoMuse: 折叠胶囊支持读屏点击与原有双击。
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
@@ -58,6 +59,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+// nanoMuse: 为折叠胶囊与静音开关提供读屏语义。
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,6 +74,11 @@ import androidx.compose.ui.unit.sp
 import com.openminis.app.MinisApp
 import com.openminis.app.R
 import com.openminis.app.speech.VoiceOutputState
+// nanoMuse: 胶囊接入回复朗读控制。
+import io.github.nanomuse.speech.ReplySpeechControls
+import io.github.nanomuse.speech.ReplySpeechStatus
+import io.github.nanomuse.ui.chat.NmReplyPlaybackButton
+import io.github.nanomuse.ui.chat.rememberCapsuleReplyStatus
 import kotlinx.coroutines.delay
 
 /**
@@ -145,9 +157,9 @@ fun SpeechPlayerCapsule(
     // configured selection), not only once the first utterance speaks.
     val systemVoiceLabel by VoiceOutputState.systemVoiceLabel.collectAsState()
 
-    // Visible whenever read-replies is ON (so it can be turned off from
-    // anywhere) or something is actively playing/synthesizing.
-    val isActive = enabled || speaking || synthesizing
+    // nanoMuse: 手动朗读暂停后保留胶囊，即使自动朗读已关闭。
+    val replySpeechStatus by rememberCapsuleReplyStatus()
+    val isActive = enabled || speaking || synthesizing || replySpeechStatus != null
     if (!isActive) return
 
     // [T-android-tts-capsule-default-collapsed] Starts COMPACT. The first cut
@@ -168,8 +180,10 @@ fun SpeechPlayerCapsule(
     var idleToken by remember { mutableIntStateOf(0) }
     var showModelPicker by remember { mutableStateOf(false) }
 
-    // First real utterance → collapse to compact (iOS onChange(isReadingAloud)).
-    LaunchedEffect(speaking) { if (speaking && expanded) expanded = false }
+    // nanoMuse: 回复继续朗读时保留展开状态，便于再次暂停。
+    LaunchedEffect(speaking) {
+        if (speaking && expanded && replySpeechStatus == null) expanded = false
+    }
 
     // 10 s idle in expand mode → collapse. Any interaction bumps the token.
     LaunchedEffect(expanded, idleToken) {
@@ -353,7 +367,17 @@ fun SpeechPlayerCapsule(
                         onMuteToggle = { VoiceOutputState.setMuted(!muted); bumpIdle() },
                         onModelTap = { showModelPicker = true; bumpIdle() },
                         onSpeedTap = { VoiceOutputState.nextSpeed(); bumpIdle() },
-                        onClose = { VoiceOutputState.setEnabled(false) },
+                        // nanoMuse: 关闭后收起胶囊，暂停的手动朗读仍可从胶囊继续。
+                        onClose = {
+                            VoiceOutputState.setEnabled(false)
+                            expanded = false
+                        },
+                        // nanoMuse: 单独控制回复的暂停和继续。
+                        replySpeechStatus = replySpeechStatus,
+                        onReplyPlaybackToggle = {
+                            ReplySpeechControls.toggle()
+                            bumpIdle()
+                        },
                     )
                 } else {
                     CompactSpeaker(
@@ -392,18 +416,27 @@ private fun CompactSpeaker(
     onTap: () -> Unit,
     onDoubleTap: () -> Unit,
 ) {
-    Box {
+    // nanoMuse: 保留40dp圆形外观，在48dp范围内响应点击及读屏操作。
+    val controlsLabel = stringResource(R.string.nm_reply_speech_controls)
+    val muteLabel = stringResource(if (muted) R.string.nm_reply_speech_unmute else R.string.nm_reply_speech_mute)
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .semantics {
+                contentDescription = controlsLabel
+                customActions = listOf(CustomAccessibilityAction(muteLabel) {
+                    onDoubleTap()
+                    true
+                })
+            }
+            .combinedClickable(role = Role.Button, onDoubleClick = onDoubleTap, onClick = onTap),
+    ) {
         Box(
             Modifier
+                .align(Alignment.BottomEnd)
                 .size(40.dp)
                 .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f), CircleShape)
-                .border(0.5.dp, Color.Gray.copy(alpha = 0.25f), CircleShape)
-                .pointerInput(muted) {
-                    detectTapGestures(
-                        onDoubleTap = { onDoubleTap() },
-                        onTap = { onTap() },
-                    )
-                },
+                .border(0.5.dp, Color.Gray.copy(alpha = 0.25f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             SpeakerGlyph(muted = muted, synthesizing = synthesizing, ring = 40.dp)
@@ -444,25 +477,29 @@ private fun ExpandedCapsule(
     onModelTap: () -> Unit,
     onSpeedTap: () -> Unit,
     onClose: () -> Unit,
+    // nanoMuse: 仅当胶囊归回复播放器控制时显示暂停或继续。
+    replySpeechStatus: ReplySpeechStatus?,
+    onReplyPlaybackToggle: () -> Unit,
 ) {
-    // [T-android-tts-capsule-height] Height is PINNED to the compact button's
-    // 40dp so expand↔collapse is a pure width morph with no vertical jump.
-    // Letting content drive the height made the capsule ~56dp: Compose Text
-    // reserves the font's full ascent/descent leading (includeFontPadding) on
-    // top of the padding — the same inflation the read-replies pill had to
-    // correct. A fixed frame with centered content sidesteps per-text
-    // lineHeight surgery entirely.
+    // nanoMuse: 默认沿用40dp高度，回复朗读按钮出现时预留48dp点击范围。
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
-            .height(40.dp)
+            .height(if (replySpeechStatus == null) 40.dp else 48.dp)
             .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.95f), RoundedCornerShape(50))
             .border(0.5.dp, Color.Gray.copy(alpha = 0.25f), RoundedCornerShape(50))
             .padding(horizontal = 14.dp),
     ) {
-        // Speaker = mute toggle (temporary silence; capsule stays visible).
+        // nanoMuse: 朗读暂停与静音分别控制。
+        if (replySpeechStatus != null) {
+            NmReplyPlaybackButton(status = replySpeechStatus, onClick = onReplyPlaybackToggle)
+        }
+        // nanoMuse: 展开后的静音按钮也需要独立的读屏名称。
+        val muteLabel = stringResource(if (muted) R.string.nm_reply_speech_unmute else R.string.nm_reply_speech_mute)
         Box(
-            Modifier.size(28.dp).clickable(onClick = onMuteToggle),
+            Modifier.size(28.dp)
+                .semantics { contentDescription = muteLabel }
+                .clickable(role = Role.Button, onClick = onMuteToggle),
             contentAlignment = Alignment.Center,
         ) {
             SpeakerGlyph(muted = muted, synthesizing = synthesizing, ring = 28.dp)
@@ -471,7 +508,8 @@ private fun ExpandedCapsule(
         // Model chip — tap to switch the TTS model.
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.widthIn(max = 130.dp).clickable(onClick = onModelTap),
+            // nanoMuse: 在窄屏上缩短模型名，给其余胶囊控件留出宽度。
+            modifier = Modifier.weight(1f, fill = false).widthIn(max = 130.dp).clickable(onClick = onModelTap),
         ) {
             Icon(
                 Icons.Default.GraphicEq,
@@ -486,6 +524,7 @@ private fun ExpandedCapsule(
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false), // nanoMuse: 保留模型切换指示。
             )
             Spacer(Modifier.width(3.dp))
             // [T-android-tts-capsule-unified-picker] iOS shows

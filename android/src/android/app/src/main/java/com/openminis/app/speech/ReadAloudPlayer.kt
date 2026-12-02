@@ -1,19 +1,30 @@
 package com.openminis.app.speech
 
+// nanoMuse: 播放当前回复时监听耳机断开和音频焦点变化。
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import com.openminis.app.MinisApp
 import com.openminis.app.R
 import com.openminis.app.logging.AppLogger
 import com.openminis.app.provider.voice.VoiceOutputRequest
 import com.openminis.app.provider.voice.VoiceProviderFactory
 // nanoMuse: 教练可限定系统朗读，普通调用继续使用原有服务商路由。
+import io.github.nanomuse.speech.ReplySpeechObserver
 import io.github.nanomuse.speech.SpeechOutputPolicy
+import io.github.nanomuse.speech.replySpeechSegments
+import io.github.nanomuse.speech.safeSpeechOffset
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -22,12 +33,12 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
-import java.util.concurrent.atomic.AtomicInteger
-import kotlin.coroutines.resume
+import java.util.UUID
 
 /**
  * [T-android-provider-tts-readaloud] Read-aloud playback that routes through
@@ -73,19 +84,36 @@ class ReadAloudPlayer(
     private val system = TextToSpeechManager().also { it.init(appContext) }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val queue = Channel<String>(Channel.UNLIMITED)
+    // nanoMuse: 片段、队列代际及引擎资源都由主线程持有。
+    private val queue = Channel<Utterance>(Channel.UNLIMITED)
     private var worker: Job? = null
+    private var activeAttempt: PlaybackAttempt? = null
+    private var trackedReply: TrackedReply? = null
+    private var isShutdown = false
 
-    /** Currently playing provider audio, if any — held so [stop] can cancel it. */
-    private var player: MediaPlayer? = null
+    /** 排队片段保留显式请求标志和回复内的偏移。 */
+    private data class Utterance(val text: String, val requested: Boolean, val startOffset: Int? = null)
 
-    /**
-     * Completes the in-flight [playBytes] suspension when [stop] tears the
-     * MediaPlayer down. Releasing the player means its completion/error
-     * callbacks will never fire, so without this the worker coroutine would
-     * wait forever and the queue would wedge.
-     */
-    private var playbackFinisher: (() -> Unit)? = null
+    /** 回复播放期间保存最近的进度和系统广播接收器。 */
+    private class TrackedReply(val observer: ReplySpeechObserver, val length: Int, var position: Int) {
+        var noisyReceiver: BroadcastReceiver? = null
+    }
+
+    /** 单段的引擎回调和资源归属于这次尝试，切换回复后仍可安全释放。 */
+    private class PlaybackAttempt(val generation: Int, val utterance: Utterance, val reply: TrackedReply?) {
+        val startOffset = utterance.startOffset ?: 0
+        var position = startOffset
+        var isSynthesizing = false
+        var media: MediaPlayer? = null
+        var isMediaPrepared = false
+        var hasStartedMedia = false
+        var didMediaFinishWhilePaused = false
+        var mediaResult: CompletableDeferred<Boolean>? = null
+        var systemResult: CompletableDeferred<SystemResult>? = null
+        var audioFocus: AudioFocusRequest? = null
+    }
+
+    private enum class SystemResult { COMPLETED, FAILED, PAUSED }
 
     /**
      * [T-android-tts-broken-listener] Latched once the system engine misses a
@@ -96,8 +124,8 @@ class ReadAloudPlayer(
     @Volatile
     private var progressListenerBroken = false
 
-    /** Utterances enqueued but not yet finished; drives [isSpeaking]. */
-    private val pending = AtomicInteger(0)
+    // nanoMuse: 只有当前代际的片段完成后才能扣减待播计数。
+    private var pending = 0
 
     /** nanoMuse: bumped by [stop]; audio synthesised for an earlier generation is dropped, not played. */
     @Volatile
@@ -117,6 +145,11 @@ class ReadAloudPlayer(
     private val _isSpeaking = MutableStateFlow(false)
     val isSpeaking: StateFlow<Boolean> = _isSpeaking.asStateFlow()
 
+    // nanoMuse: 暂停状态独立于自动朗读开关和当前是否发声。
+    private val _isPaused = MutableStateFlow(false)
+    /** 当前回复已暂停，可由用户继续。 */
+    val isPaused: StateFlow<Boolean> = _isPaused.asStateFlow()
+
     /**
      * Rolling buffer for streaming input. Mirrors [TextToSpeechManager]'s own
      * buffer, but lives here so the sentence split happens BEFORE the routing
@@ -132,9 +165,10 @@ class ReadAloudPlayer(
      * relies on (see the queue-state note on [stop]) — both entry points are
      * driven from the recognizer's state flow, which is collected on main.
      */
-    private val heldForCapture = mutableListOf<String>()
+    // nanoMuse: 旧入口保留被搁置的手动请求，避免自动朗读关闭时丢失。
+    private val heldForCapture = mutableListOf<Utterance>()
 
-    /** True between [suspendForCapture] and [resumeAfterCapture]/[stop]. */
+    /** 从打开麦克风前到识别回到空闲期间保持为真。 */
     @Volatile
     private var capturePaused = false
 
@@ -151,19 +185,6 @@ class ReadAloudPlayer(
         // live speaking flag into the global state the capsule renders from.
         VoiceOutputState.init(appContext)
         VoiceOutputState.registerPlayer(this)
-        worker = scope.launch {
-            for (text in queue) {
-                runCatching { speakOne(text) }
-                    .onFailure { AppLogger.error(TAG, "utterance failed: $it") }
-                // Queue drained → speech is over. Counter rather than
-                // Channel.isEmpty, which is experimental API.
-                // nanoMuse: never below zero; stop() resets it while one utterance is still in flight.
-                if (pending.updateAndGet { maxOf(0, it - 1) } == 0) {
-                    _isSpeaking.value = false
-                    if (ownsCapsule()) VoiceOutputState.isSpeaking.value = false
-                }
-            }
-        }
     }
 
     /**
@@ -236,6 +257,74 @@ class ReadAloudPlayer(
         parts.filter { it.isNotBlank() }.forEach { enqueue(it, requested = true) }
     }
 
+    // nanoMuse: 回复进度坐标始终对应传入的全文，续播时不再清洗文本。
+    /** 从清洗后全文的UTF-16偏移开始朗读，并持续报告进度。 */
+    fun readResumable(text: String, startOffset: Int = 0, observer: ReplySpeechObserver) {
+        if (isShutdown) return
+        stop()
+        val offset = text.safeSpeechOffset(startOffset)
+        val segments = replySpeechSegments(text, offset)
+        if (segments.isEmpty()) {
+            observer.onCompleted()
+            return
+        }
+        val reply = TrackedReply(observer, text.length, offset)
+        trackedReply = reply
+        registerNoisyReceiver(reply)
+        segments.forEach { segment ->
+            if (queue.trySend(Utterance(segment.text, requested = true, startOffset = segment.startOffset)).isSuccess) {
+                pending++
+            }
+        }
+        if (isCaptureActive()) interruptReply()
+        publishPlayback()
+        startWorker()
+    }
+
+    /** 暂停当前回复并保留排队片段及播放进度。 */
+    fun pause() {
+        // nanoMuse: 未跟踪的选区与旧队列沿用停止语义，静音不能漏掉这些入口。
+        val reply = trackedReply ?: return stop()
+        if (_isPaused.value) return
+        _isPaused.value = true
+        activeAttempt?.let { attempt ->
+            val media = attempt.media
+            if (media != null && attempt.hasStartedMedia) {
+                runCatching { media.pause() }.onFailure { attempt.mediaResult?.complete(false) }
+            }
+            attempt.systemResult?.let { result ->
+                system.stop()
+                result.complete(SystemResult.PAUSED)
+            }
+            abandonAudioFocus(attempt)
+        }
+        publishPlayback()
+        // nanoMuse: 界面、焦点及静音入口统一通知控制器，重复暂停不重复发事件。
+        if (trackedReply === reply) reply.observer.onInterrupted()
+    }
+
+    /** 继续同一回复。麦克风使用期间保留暂停状态。 */
+    fun resume(): Boolean {
+        if (trackedReply == null || !_isPaused.value || isCaptureActive()) return false
+        _isPaused.value = false
+        publishPlayback()
+        activeAttempt?.let { attempt ->
+            if (attempt.didMediaFinishWhilePaused) {
+                attempt.mediaResult?.complete(true)
+            } else {
+                startPreparedMedia(attempt)
+            }
+        }
+        return true
+    }
+
+    private fun interruptReply() {
+        if (trackedReply != null) pause()
+    }
+
+    private fun isCaptureActive(): Boolean =
+        capturePaused || SpeechRecognitionManager.state.value != RecognitionState.IDLE
+
     /**
      * Speak [text] AFTER whatever is already queued, without interrupting it.
      *
@@ -255,6 +344,8 @@ class ReadAloudPlayer(
     }
 
     private fun enqueue(raw: String, requested: Boolean = false) {
+        // nanoMuse: 旧队列不插入正在跟踪的回复，避免打乱当前回复的偏移。
+        if (isShutdown || trackedReply != null) return
         // [T-android-tts-capsule] Temporary mute suppresses NEW utterances too
         // (not only current playback) — matching iOS, where `canPlay =
         // isEnabled && !isMuted` gates production. Dropping here rather than at
@@ -267,100 +358,64 @@ class ReadAloudPlayer(
         // reply TTS must not play — the speaker feeds straight back into the
         // dictation mic (echo), and capture/playback also fight over the
         // audio route. iOS drops the text outright; mirrored here.
-        val recState = SpeechRecognitionManager.state.value
-        if (recState == RecognitionState.RECORDING || recState == RecognitionState.STARTING) {
-            AppLogger.info(TAG, "enqueue dropped — mic capturing (state=$recState)")
+        if (isCaptureActive()) {
+            AppLogger.info(TAG, "enqueue dropped — mic capturing")
             return
         }
         // Sanitize here, not at playback: a chunk that is pure Markdown (e.g. a
         // fenced code block) sanitizes to empty and must not occupy the queue.
         val clean = VoiceTextSanitizer.sanitize(raw, linkPhrases)
         if (clean.isBlank()) return
-        pending.incrementAndGet()
-        _isSpeaking.value = true
-        if (ownsCapsule()) VoiceOutputState.isSpeaking.value = true
-        queue.trySend(clean)
+        enqueueClean(Utterance(clean, requested))
     }
 
-    /**
-     * [T-android-tts-stop-on-capture] Silence playback for a dictation turn,
-     * KEEPING what has not been spoken yet so [resumeAfterCapture] can pick it
-     * back up.
-     *
-     * Distinct from [stop], which drops the queue: this is a pause, not a
-     * cancel. The utterance that is mid-playback is abandoned (there is no
-     * seek-within-utterance on either engine, and re-speaking a whole paragraph
-     * to recover two words is worse than losing them), but everything still
-     * queued behind it is preserved and re-queued on resume.
-     */
+    // nanoMuse: 回复保留当前片段，语音通话等旧入口保留原有自动恢复。
+    /** 麦克风打开前暂停回复或搁置旧队列。 */
     fun suspendForCapture() {
         if (capturePaused) return
         capturePaused = true
-        // Drain into the holding list rather than onto the floor.
-        val held = mutableListOf<String>()
+        if (trackedReply != null) {
+            interruptReply()
+            return
+        }
         while (true) {
-            val r = queue.tryReceive()
-            if (r.isSuccess) held.add(r.getOrThrow()) else break
+            val utterance = queue.tryReceive().getOrNull() ?: break
+            heldForCapture.add(utterance)
         }
-        // The un-terminated tail counts as pending speech too.
-        val tail = sentenceBuffer.toString().trim()
+        val tail = VoiceTextSanitizer.sanitize(sentenceBuffer.toString(), linkPhrases)
         sentenceBuffer.setLength(0)
-        if (tail.isNotEmpty()) held.add(tail)
-        heldForCapture.addAll(held)
-
-        playbackFinisher?.invoke()
-        releasePlayer()
-        system.stop()
-        pending.set(0)
-        _isSpeaking.value = false
-        if (ownsCapsule()) {
-            VoiceOutputState.isSpeaking.value = false
-            VoiceOutputState.isSynthesizing.value = false
-        }
-        AppLogger.info(TAG, "suspended for mic capture — held ${heldForCapture.size} utterance(s)")
+        if (tail.isNotBlank()) heldForCapture.add(Utterance(tail, requested = false))
+        resetPlayback()
     }
 
-    /** Re-queue whatever [suspendForCapture] held back. */
+    /** 麦克风关闭后恢复旧队列，暂停的回复继续等待手动操作。 */
     fun resumeAfterCapture() {
         if (!capturePaused) return
         capturePaused = false
-        if (heldForCapture.isEmpty()) return
         val toSpeak = heldForCapture.toList()
         heldForCapture.clear()
-        // Back through enqueue so the mute / still-capturing / sanitize gates
-        // all re-apply — the user may have muted or started talking again
-        // while we were paused.
-        toSpeak.forEach { enqueue(it) }
-        AppLogger.info(TAG, "resumed after mic capture — re-queued ${toSpeak.size} utterance(s)")
+        toSpeak.filter { it.requested || VoiceOutputState.canPlay }.forEach(::enqueueClean)
     }
 
-    /** Stop playback and drop everything pending. */
+    // nanoMuse: 停止会释放音频，但最后报告的回复进度仍可用于后续朗读。
+    /** 停止当前播放，丢弃排队文本并通知回复进度的持有者。 */
     fun stop() {
-        generation++ // nanoMuse: the sentence being synthesised right now is not played after a stop.
-        // A real stop supersedes a capture pause: nothing held is still wanted.
-        capturePaused = false
+        val reply = trackedReply
+        trackedReply = null
+        reply?.let(::unregisterNoisyReceiver)
         heldForCapture.clear()
         sentenceBuffer.setLength(0)
-        replyStarted = false // nanoMuse
-        while (queue.tryReceive().isSuccess) { /* drain */ }
-        // Unblock the worker BEFORE releasing, so the in-flight utterance's
-        // suspension completes instead of waiting on callbacks that a released
-        // MediaPlayer will never deliver.
-        playbackFinisher?.invoke()
-        releasePlayer()
-        system.stop()
-        pending.set(0)
-        _isSpeaking.value = false
-        if (ownsCapsule()) {
-            VoiceOutputState.isSpeaking.value = false
-            if (ownsCapsule()) VoiceOutputState.isSynthesizing.value = false
-        }
+        replyStarted = false
+        resetPlayback()
+        reply?.observer?.onInterrupted()
     }
 
-    /** Release both engines. Call from the owner's DisposableEffect. */
+    /** 释放两个语音引擎以及队列资源。 */
     fun shutdown() {
+        // nanoMuse: 关闭后拒绝新任务，旧回调只能清理自己的资源。
+        if (isShutdown) return
+        isShutdown = true
         stop()
-        worker?.cancel()
         queue.close()
         scope.cancel()
         system.shutdown()
@@ -370,15 +425,112 @@ class ReadAloudPlayer(
         VoiceOutputState.unregisterPlayer(this)
     }
 
+    // nanoMuse: 停止旧协程时先撤销所有权，随后到达的回调不会影响下一次播放。
+    private fun resetPlayback() {
+        generation++
+        val attempt = activeAttempt
+        activeAttempt = null
+        pending = 0
+        while (queue.tryReceive().isSuccess) {
+            // 清除旧代际尚未播放的片段。
+        }
+        val previousWorker = worker
+        worker = null
+        previousWorker?.cancel()
+        attempt?.let(::releaseMedia)
+        system.stop()
+        _isPaused.value = false
+        publishPlayback()
+    }
+
+    private fun enqueueClean(utterance: Utterance) {
+        pending++
+        if (!queue.trySend(utterance).isSuccess) pending--
+        publishPlayback()
+        startWorker()
+    }
+
+    private fun startWorker() {
+        if (worker != null || isShutdown || pending == 0) return
+        val workerGeneration = generation
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            for (utterance in queue) {
+                if (generation != workerGeneration) break
+                playUtterance(PlaybackAttempt(workerGeneration, utterance, trackedReply))
+            }
+        }
+        worker = job
+        job.start()
+    }
+
+    private fun isCurrent(attempt: PlaybackAttempt): Boolean =
+        activeAttempt === attempt && generation == attempt.generation
+
+    private suspend fun playUtterance(attempt: PlaybackAttempt) {
+        activeAttempt = attempt
+        _isPaused.first { !it }
+        if (!isCurrent(attempt)) return
+        attempt.reply?.let { reportPosition(it, attempt.position) }
+        if (!isCurrent(attempt)) return
+        val completed = try {
+            speakOne(attempt)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            AppLogger.error(TAG, "utterance failed: $error")
+            false
+        }
+        if (!isCurrent(attempt)) return
+        val reply = attempt.reply
+        if (reply != null && !completed) {
+            stop()
+            return
+        }
+        _isPaused.first { !it }
+        if (!isCurrent(attempt)) return
+        activeAttempt = null
+        pending--
+        publishPlayback()
+        if (reply == null || trackedReply !== reply) return
+        val offset = if (pending == 0) reply.length else attempt.startOffset + attempt.utterance.text.length
+        reportPosition(reply, offset)
+        if (trackedReply === reply && pending == 0) {
+            trackedReply = null
+            unregisterNoisyReceiver(reply)
+            reply.observer.onCompleted()
+        }
+    }
+
+    private fun reportPosition(reply: TrackedReply, offset: Int) {
+        if (trackedReply !== reply || offset < reply.position) return
+        reply.position = offset
+        reply.observer.onPosition(offset)
+    }
+
+    private fun publishPlayback() {
+        val isPlaying = pending > 0 && !_isPaused.value
+        _isSpeaking.value = isPlaying
+        if (ownsCapsule()) {
+            VoiceOutputState.isSpeaking.value = isPlaying
+            VoiceOutputState.isSynthesizing.value = isPlaying && activeAttempt?.isSynthesizing == true
+        }
+    }
+
     // -- internals --
 
-    private suspend fun speakOne(text: String) {
+    // nanoMuse: 片段在两个引擎之间回退时沿用同一播放尝试。
+    private suspend fun speakOne(attempt: PlaybackAttempt): Boolean {
         // nanoMuse: SYSTEM_ONLY连服务商查询都不执行，系统不可用时保留现有错误提示。
         val entry = policy.resolveProvider {
-            runCatching {
+            try {
                 (appContext as? MinisApp)?.providerRepository?.resolveVoiceOutputEntry()
-            }.getOrNull()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
         }
+        if (!isCurrent(attempt)) return false
 
         if (entry != null) {
             val (instance, modelEntry) = entry
@@ -389,19 +541,21 @@ class ReadAloudPlayer(
                 VoiceOutputState.activeModelLabel.value =
                     modelEntry.model.displayName.ifBlank { modelEntry.model.id }
             }
-            val ok = runCatching { speakViaProvider(instance, modelEntry, text) }
-                .getOrElse {
-                    AppLogger.error(
-                        TAG,
-                        "provider TTS failed (model=${modelEntry.model.id} " +
-                            "vendor=${instance.providerType}), falling back to system engine: $it",
-                    )
-                    false
-                }
-            if (ok) return
+            val ok = try {
+                speakViaProvider(instance, modelEntry, attempt)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                AppLogger.error(TAG, "provider TTS failed (model=${modelEntry.model.id}): $error")
+                false
+            }
+            if (!isCurrent(attempt)) return false
+            if (ok) return true
+            if (attempt.hasStartedMedia && attempt.reply != null) return false
         }
         if (ownsCapsule()) VoiceOutputState.activeModelLabel.value = null // system engine
-        if (!speakViaSystem(text)) {
+        val ok = speakViaSystem(attempt)
+        if (!ok && isCurrent(attempt)) {
             // [T-android-tts-silent-blackhole] Terminal state: the provider path
             // did not produce audio AND the device speech engine is unusable.
             // iOS can't reach this (AVSpeechSynthesizer always exists), which is
@@ -410,6 +564,7 @@ class ReadAloudPlayer(
             // once instead of swallowing it.
             notifySpeechUnavailable(providerConfigured = entry != null)
         }
+        return ok
     }
 
     /** One-shot user-visible signal that read-aloud cannot produce sound. */
@@ -431,11 +586,11 @@ class ReadAloudPlayer(
         ).show()
     }
 
-    /** @return true when provider audio was synthesized AND played. */
+    // nanoMuse: 合成的结果、错误和加载指示都只归属发起请求的片段。
     private suspend fun speakViaProvider(
         instance: com.openminis.app.data.model.ProviderInstance,
         modelEntry: com.openminis.app.data.model.ModelEntry,
-        text: String,
+        attempt: PlaybackAttempt,
     ): Boolean {
         // [T-android-safemode-lateinit-crash-147] `?.` guards a null
         // Application but NOT an unassigned lateinit — the getter throws.
@@ -450,6 +605,7 @@ class ReadAloudPlayer(
             ?: return false.also { AppLogger.error(TAG, "provider TTS skipped: repository unavailable") }
         val apiKey = repo.loadApiKey(instance.id)
             ?: return false.also { AppLogger.error(TAG, "provider TTS skipped: no API key for ${instance.id}") }
+        if (!isCurrent(attempt)) return false
         val voice = VoiceProviderFactory.make(instance, apiKey)
             ?: return false.also { AppLogger.error(TAG, "provider TTS skipped: no voice adapter for ${instance.providerType}/${instance.customBaseURL}") }
         if (!voice.supportsVoiceOutput) {
@@ -460,8 +616,8 @@ class ReadAloudPlayer(
         // [T-android-tts-capsule] Drives the capsule's rotating-arc loading
         // indicator while the network request is in flight (iOS
         // voicePlayer.isSynthesizing).
-        if (ownsCapsule()) VoiceOutputState.isSynthesizing.value = true
-        val started = generation // nanoMuse
+        attempt.isSynthesizing = true
+        publishPlayback()
         val data = try {
             withContext(Dispatchers.IO) {
                 voice.synthesize(
@@ -469,94 +625,102 @@ class ReadAloudPlayer(
                     // the voice id as the model id (same convention QuickTestSheet
                     // relies on, iOS 0a52bdbf).
                     VoiceOutputRequest(
-                        input = text,
+                        input = attempt.utterance.text,
                         model = modelEntry.model.id,
                         voice = modelEntry.model.id,
                     ),
                 )
             }
         } finally {
-            VoiceOutputState.isSynthesizing.value = false
+            attempt.isSynthesizing = false
+            if (isCurrent(attempt)) publishPlayback()
         }
-        if (started != generation) return true // nanoMuse: stopped while synthesising; handled, nothing to play.
+        if (!isCurrent(attempt)) return false
         if (data.isEmpty()) {
             AppLogger.error(TAG, "provider TTS returned empty audio (model=${modelEntry.model.id})")
             return false
         }
-        playBytes(data)
-        return true
+        val played = playBytes(data, attempt)
+        return played || attempt.reply == null
     }
 
-    /**
-     * Write [data] to a cache file and play it to completion. Same approach as
-     * QuickTestSheet — MediaPlayer needs a file/descriptor, not a byte array.
-     */
-    private suspend fun playBytes(data: ByteArray) {
-        val file = withContext(Dispatchers.IO) {
-            File(appContext.cacheDir, "readaloud_tts.audio").apply { writeBytes(data) }
+    // nanoMuse: 各片段使用独立缓存。在写入、准备和播放之间均核对该尝试是否仍有效。
+    private suspend fun playBytes(data: ByteArray, attempt: PlaybackAttempt): Boolean {
+        val file = File(appContext.cacheDir, "readaloud_${UUID.randomUUID()}.audio")
+        try {
+            withContext(Dispatchers.IO) { file.writeBytes(data) }
+            if (!isCurrent(attempt)) return false
+            val media = MediaPlayer()
+            val result = CompletableDeferred<Boolean>()
+            attempt.media = media
+            attempt.mediaResult = result
+            prepareMedia(attempt, media, file, result)
+            return result.await()
+        } finally {
+            releaseMedia(attempt)
+            file.delete()
         }
-        suspendCancellableCoroutine { cont ->
-            val mp = MediaPlayer()
-            player = mp
-            var resumed = false
-            fun finish() {
-                if (resumed) return
-                resumed = true
-                playbackFinisher = null
-                releasePlayer()
-                if (cont.isActive) cont.resume(Unit)
+    }
+
+    private fun prepareMedia(
+        attempt: PlaybackAttempt,
+        media: MediaPlayer,
+        file: File,
+        result: CompletableDeferred<Boolean>,
+    ) {
+        media.setAudioAttributes(playbackAttributes)
+        media.setDataSource(file.absolutePath)
+        media.setOnCompletionListener {
+            if (isCurrent(attempt) && attempt.media === media) {
+                if (_isPaused.value) attempt.didMediaFinishWhilePaused = true else result.complete(true)
             }
-            // Let stop()/shutdown() complete this suspension after releasing
-            // the player, since the callbacks below can no longer fire.
-            playbackFinisher = ::finish
-            runCatching {
-                // [T-android-tts-silent-blackhole] Explicit attributes + audio
-                // focus. iOS routes playback through AudioSessionCoordinator;
-                // Android had neither, and some OEM ROMs (ColorOS among them)
-                // will silently mute focus-less media playback. Focus denial is
-                // logged but non-fatal — muting is the exception, not the rule.
-                mp.setAudioAttributes(playbackAttributes)
-                requestAudioFocus()
-                mp.setDataSource(file.absolutePath)
-                mp.setOnCompletionListener { finish() }
-                mp.setOnErrorListener { _, what, extra ->
-                    AppLogger.error(TAG, "MediaPlayer error what=$what extra=$extra")
-                    finish()
-                    true
-                }
-                // nanoMuse: prepare off the main thread; a synchronous prepare() per sentence held up the UI.
-                mp.setOnPreparedListener { prepared ->
-                    if (resumed) return@setOnPreparedListener
-                    runCatching {
-                        // [T-android-tts-rom-compat] start() FIRST, speed second, each
-                        // in its own guard. The previous order relied on
-                        // setPlaybackParams-on-prepared implicitly starting playback —
-                        // documented AOSP behaviour, but some OEM MediaPlayer builds
-                        // throw IllegalStateException there, and the failure landed in
-                        // the OUTER runCatching which skipped the utterance entirely.
-                        // Now a ROM that rejects the speed change still plays at 1×;
-                        // only the speed is lost, never the audio.
-                        prepared.start()
-                        val speed = VoiceOutputState.speed.value
-                        if (speed != 1.0f) {
-                            runCatching {
-                                prepared.playbackParams = prepared.playbackParams.setSpeed(speed)
-                            }.onFailure {
-                                AppLogger.error(TAG, "playback speed $speed rejected by this ROM's MediaPlayer, playing at 1×: $it")
-                            }
-                        }
-                    }.onFailure {
-                        AppLogger.error(TAG, "MediaPlayer start failed: $it")
-                        finish()
-                    }
-                }
-                mp.prepareAsync()
-            }.onFailure {
-                AppLogger.error(TAG, "MediaPlayer setup failed: $it")
-                finish()
-            }
-            cont.invokeOnCancellation { releasePlayer() }
         }
+        media.setOnErrorListener { _, what, extra ->
+            if (isCurrent(attempt) && attempt.media === media) {
+                AppLogger.error(TAG, "MediaPlayer error what=$what extra=$extra")
+                result.complete(false)
+            }
+            true
+        }
+        media.setOnPreparedListener {
+            if (isCurrent(attempt) && attempt.media === media) {
+                attempt.isMediaPrepared = true
+                startPreparedMedia(attempt)
+            }
+        }
+        media.prepareAsync()
+    }
+
+    private fun startPreparedMedia(attempt: PlaybackAttempt) {
+        val media = attempt.media ?: return
+        if (!isCurrent(attempt) || !attempt.isMediaPrepared || _isPaused.value || !requestAudioFocus(attempt)) return
+        if (!isCurrent(attempt) || _isPaused.value || attempt.media !== media) return
+        try {
+            media.start()
+        } catch (error: Exception) {
+            AppLogger.error(TAG, "MediaPlayer start failed: $error")
+            attempt.mediaResult?.complete(false)
+            return
+        }
+        if (!attempt.hasStartedMedia) applyMediaSpeed(media)
+        attempt.hasStartedMedia = true
+    }
+
+    private fun applyMediaSpeed(media: MediaPlayer) {
+        val speed = VoiceOutputState.speed.value
+        if (speed == 1.0f) return
+        // 某些系统在start之前设置倍速会失败，倍速失败时继续正常播放。
+        runCatching { media.playbackParams = media.playbackParams.setSpeed(speed) }.onFailure {
+            AppLogger.error(TAG, "playback speed $speed rejected: $it")
+        }
+    }
+
+    private fun releaseMedia(attempt: PlaybackAttempt) {
+        val media = attempt.media
+        attempt.media = null
+        attempt.mediaResult = null
+        media?.let { runCatching { it.release() } }
+        abandonAudioFocus(attempt)
     }
 
     // -- audio focus [T-android-tts-silent-blackhole] --
@@ -569,22 +733,64 @@ class ReadAloudPlayer(
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
         .build()
 
-    private var focusRequest: AudioFocusRequest? = null
-
-    private fun requestAudioFocus() {
-        val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+    // nanoMuse: 失焦回调仅能暂停仍持有当前焦点请求的回复。
+    private fun requestAudioFocus(attempt: PlaybackAttempt): Boolean {
+        if (attempt.audioFocus != null) return true
+        val builder = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
             .setAudioAttributes(playbackAttributes)
-            .build()
-        focusRequest = req
-        val granted = audioManager.requestAudioFocus(req)
-        if (granted != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
-            AppLogger.info(TAG, "audio focus not granted ($granted) — playing anyway")
+        lateinit var request: AudioFocusRequest
+        if (attempt.reply != null) {
+            builder.setWillPauseWhenDucked(true)
+                .setOnAudioFocusChangeListener { change ->
+                    scope.launch {
+                        if (isCurrent(attempt) && attempt.audioFocus === request && change < 0) interruptReply()
+                    }
+                }
         }
+        request = builder.build()
+        attempt.audioFocus = request
+        val granted = runCatching { audioManager.requestAudioFocus(request) }.getOrElse {
+            AppLogger.error(TAG, "audio focus request failed: $it")
+            AudioManager.AUDIOFOCUS_REQUEST_FAILED
+        }
+        if (granted == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return true
+        AppLogger.info(TAG, "audio focus not granted ($granted)")
+        abandonAudioFocus(attempt)
+        if (attempt.reply == null) return true
+        interruptReply()
+        return false
     }
 
-    private fun abandonAudioFocus() {
-        focusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
-        focusRequest = null
+    private fun abandonAudioFocus(attempt: PlaybackAttempt) {
+        val request = attempt.audioFocus ?: return
+        attempt.audioFocus = null
+        runCatching { audioManager.abandonAudioFocusRequest(request) }
+            .onFailure { AppLogger.error(TAG, "abandoning audio focus failed: $it") }
+    }
+
+    private fun registerNoisyReceiver(reply: TrackedReply) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (trackedReply === reply && intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
+                    interruptReply()
+                }
+            }
+        }
+        runCatching {
+            ContextCompat.registerReceiver(
+                appContext,
+                receiver,
+                IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+            reply.noisyReceiver = receiver
+        }.onFailure { AppLogger.error(TAG, "audio route listener registration failed: $it") }
+    }
+
+    private fun unregisterNoisyReceiver(reply: TrackedReply) {
+        val receiver = reply.noisyReceiver ?: return
+        reply.noisyReceiver = null
+        runCatching { appContext.unregisterReceiver(receiver) }
     }
 
     /**
@@ -595,11 +801,14 @@ class ReadAloudPlayer(
      * @return false when the engine is unusable (init failed / never bound) —
      *   the caller surfaces that instead of pretending the sentence was spoken.
      */
-    private suspend fun speakViaSystem(text: String): Boolean {
+    private suspend fun speakViaSystem(attempt: PlaybackAttempt): Boolean {
         // [T-android-tts-silent-blackhole] Engine binding is async; speaking
         // before it settles used to drop the text on the floor. Wait (bounded)
         // for a verdict first.
         if (!system.awaitReady()) return false
+        // nanoMuse: 等待系统引擎时可能暂停、停止或切换回复。
+        _isPaused.first { !it }
+        if (!isCurrent(attempt)) return false
         // [T-android-tts-capsule] Apply the capsule's speed each utterance —
         // the property setter forwards to tts.setSpeechRate, so mid-reply
         // speed changes take effect from the next sentence.
@@ -612,6 +821,62 @@ class ReadAloudPlayer(
         if (ownsCapsule()) {
             VoiceOutputState.activeModelLabel.value = VoiceOutputState.systemVoiceLabel.value
         }
+        if (attempt.reply != null) return speakViaSystemTracked(attempt, attempt.reply)
+        return speakViaSystemLegacy(attempt.utterance.text)
+    }
+
+    // nanoMuse: 已跟踪的片段只由引擎完成事件推进，暂停后提交带新ID的剩余文本。
+    private suspend fun speakViaSystemTracked(attempt: PlaybackAttempt, reply: TrackedReply): Boolean {
+        val text = attempt.utterance.text
+        while (isCurrent(attempt)) {
+            _isPaused.first { !it }
+            if (!isCurrent(attempt)) return false
+            if (!requestAudioFocus(attempt) || _isPaused.value) continue
+            if (!isCurrent(attempt)) return false
+            val localOffset = attempt.position - attempt.startOffset
+            val remaining = text.substring(localOffset)
+            val result = CompletableDeferred<SystemResult>()
+            attempt.systemResult = result
+            try {
+                if (!submitTrackedSpeech(attempt, reply, remaining, result)) return false
+                val ended = withTimeoutOrNull(systemCompletionBudget(remaining)) { result.await() }
+                if (ended != SystemResult.PAUSED) return ended == SystemResult.COMPLETED
+            } finally {
+                attempt.systemResult = null
+                abandonAudioFocus(attempt)
+            }
+        }
+        return false
+    }
+
+    private fun submitTrackedSpeech(
+        attempt: PlaybackAttempt,
+        reply: TrackedReply,
+        remaining: String,
+        result: CompletableDeferred<SystemResult>,
+    ): Boolean {
+        val baseOffset = attempt.position
+        return system.speakTracked(
+            remaining,
+            onRangeStart = { offset ->
+                if (isCurrent(attempt) && attempt.systemResult === result && !_isPaused.value) {
+                    val absoluteOffset = baseOffset + remaining.safeSpeechOffset(offset)
+                    if (absoluteOffset > attempt.position) {
+                        attempt.position = absoluteOffset
+                        reportPosition(reply, absoluteOffset)
+                    }
+                }
+            },
+            onFinished = { completed ->
+                result.complete(if (completed) SystemResult.COMPLETED else SystemResult.FAILED)
+            },
+        )
+    }
+
+    private fun systemCompletionBudget(text: String): Long =
+        (text.length * 600L + 10_000L).coerceAtMost(180_000L)
+
+    private suspend fun speakViaSystemLegacy(text: String): Boolean {
         system.speak(text)
         // [T-android-tts-rom-compat] speak() may have been REJECTED by the
         // engine (missing language data on AOSP/OEM engines) — the manager
@@ -636,7 +901,7 @@ class ReadAloudPlayer(
             kotlinx.coroutines.delay(estimatedSpeechMs(text))
             return true
         }
-        val budgetMs = (text.length * 600L + 10_000L).coerceAtMost(180_000L)
+        val budgetMs = systemCompletionBudget(text)
         val deadline = System.currentTimeMillis() + budgetMs
         var timedOut = false
         while (system.isSpeaking.value) {
@@ -673,15 +938,6 @@ class ReadAloudPlayer(
      */
     private fun estimatedSpeechMs(text: String): Long =
         (text.length * 90L + 400L).coerceIn(600L, 30_000L)
-
-    private fun releasePlayer() {
-        player?.runCatching {
-            if (isPlaying) stop()
-            release()
-        }
-        player = null
-        abandonAudioFocus()
-    }
 
     /**
      * [T-android-tts-intranumber-guard] Delegates to the shared

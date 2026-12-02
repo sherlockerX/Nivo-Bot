@@ -576,6 +576,16 @@ fun ChatScreen(
     val isStreaming by viewModel.isStreaming.collectAsState()
     // nanoMuse: 专题身份来自领域绑定，普通讲解不依赖是否调用教练工具。
     val nmCoachPractice = io.github.nanomuse.ui.coach.rememberCoachPracticeConversation(viewModel.currentSessionId)
+    // nanoMuse: 回复行、语音面板和胶囊共用会话级朗读控制器。
+    val nmReplySpeech = io.github.nanomuse.ui.chat.rememberNmReplySpeech(
+        sessionId = viewModel.currentSessionId,
+        systemOnlyConversation = nmCoachPractice,
+    )
+    io.github.nanomuse.ui.chat.NmReadRepliesAloud(
+        nmReplySpeech, viewModel, messages,
+        isVisible = nmPresentationVisible,
+        systemOnlyConversation = nmCoachPractice,
+    )
     val nmCoachArchiveError by viewModel.nmCoachArchiveError.collectAsState() // nanoMuse: 正文和档案失败分别呈现。
     val nmHeaderHaze = rememberHazeState() // nanoMuse: 与底栏分离，避免顶部磨砂采样自身。
     io.github.nanomuse.ui.chat.ConversationReadEffect(viewModel.currentSessionId, nmHome?.isVisible != false) // nanoMuse: 可见且已恢复的会话消费完成标记。
@@ -4079,12 +4089,7 @@ fun ChatScreen(
                 // scrolling back in re-registers the shard and the highlight
                 // redraws automatically.
                 val selectionController = remember { SelectionController() }
-                // [T-android-selection-readaloud] Player backing the selection
-                // toolbar's "Read Aloud". Screen-scoped and independent of the
-                // voice panel's own player (that one only exists while voice
-                // mode is active), so reading a selection works any time. Built
-                // lazily on first use — an unused ChatScreen never binds a TTS
-                // engine — and shut down with the screen.
+                // nanoMuse: 选区朗读独立于会话回复，首次使用时绑定引擎，切换会话时释放。
                 val selectionReader = remember { LazyReadAloudPlayer(context) }
                 DisposableEffect(viewModel, selectionReader) { // nanoMuse: 切换聊天也释放选区语音。
                     onDispose { selectionReader.shutdown() }
@@ -4101,11 +4106,6 @@ fun ChatScreen(
                 LaunchedEffect(viewModel, selectionReader) {
                     viewModel.stopStaleReadAloud.collect { selectionReader.stop() }
                 }
-                // Mosaic: replies read aloud, as they are written ("Read replies
-                // aloud" in the ⋯ menu) or from a reply's action row.
-                val nmReplySpeech = io.github.nanomuse.ui.chat.rememberNmReplySpeech(systemOnlyConversation = nmCoachPractice) // nanoMuse: 专题历史正文同样只用系统语音。
-                io.github.nanomuse.ui.chat.NmReadRepliesAloud(nmReplySpeech, viewModel, messages,
-                    isVisible = nmHome?.isVisible != false, systemOnlyConversation = nmCoachPractice)
                 val nmMessagesById = remember(messages) { messages.associateBy { it.id } }
                 // nanoMuse: 两套选区工具栏和整条答复共用同一消息策略索引。
                 val readSelectedText: (String, List<String>) -> Unit = remember(viewModel, nmReplySpeech, selectionReader) {
@@ -6921,23 +6921,7 @@ fun ChatScreen(
                             val ttsMuted by com.openminis.app.speech.VoiceOutputState
                                 .isMuted.collectAsState()
                             val readReplies = ttsEnabled && !ttsMuted && nmHome?.isVisible != false
-                            // [T-android-provider-tts-readaloud] Routes each
-                            // utterance through the resolved Voice Output
-                            // selection (provider TTS, system engine as
-                            // fallback) instead of always using the on-device
-                            // engine, and sanitizes Markdown before speaking.
-                            val replyTts = remember {
-                                io.github.nanomuse.ui.chat.NmReplySpeech(context) // nanoMuse: 语音面板也按最终答复的教练标记路由。
-                            }
-                            // The previous bare TextToSpeechManager() was never
-                            // shut down, leaking an engine binding on every
-                            // entry into the voice panel.
-                            DisposableEffect(viewModel, replyTts) { // nanoMuse: 更换聊天释放原来的语音所有者。
-                                onDispose { replyTts.shutdown() }
-                            }
-                            // nanoMuse: 新输入、新回合和静音立即停止当前最终答复朗读。
-                            LaunchedEffect(replyTts, inputText) { replyTts.stop() }
-                            LaunchedEffect(replyTts, isStreaming) { if (isStreaming) replyTts.stop() }
+                            val replyTts = nmReplySpeech // nanoMuse: 语音面板共用当前回复的音频、书签和教练路由。
                             // [T-android-read-replies-pill-metrics] Sizing mirrors
                             // iOS readAloudToolbarToggle: 10/6 padding around a
                             // 5pt-spaced icon+label, on a capsule that HUGS its
@@ -7015,11 +6999,16 @@ fun ChatScreen(
                                 )
                             }
                             // nanoMuse: 语音面板与普通聊天共用最终答复信号，过程说明不播报。
-                            LaunchedEffect(viewModel, ttsEnabled, ttsMuted, nmHome?.isVisible) {
-                                if (!ttsEnabled || ttsMuted || nmHome?.isVisible == false) { replyTts.stop(); return@LaunchedEffect }
+                            LaunchedEffect(viewModel, replyTts, ttsEnabled, ttsMuted, nmPresentationVisible) {
+                                if (!ttsEnabled || ttsMuted || !nmPresentationVisible) return@LaunchedEffect
                                 viewModel.finalReplies.collect { answer ->
                                     com.openminis.app.ui.chat.voice.VoiceModePrefs.lastSpokenAssistantKey = answer.messageId.hashCode()
-                                    replyTts.read(answer.messageId, answer.text, systemOnly = answer.systemOnly || viewModel.nmIsCoachPractice()) // nanoMuse: 禁止教练回答泄漏到服务商TTS。
+                                    replyTts.read(
+                                        answer.messageId,
+                                        answer.text,
+                                        systemOnly = answer.systemOnly || viewModel.nmIsCoachPractice(),
+                                        bookmarkMessageId = answer.persistedMessageId ?: answer.messageId,
+                                    )
                                 }
                             }
                             // [T-android-read-replies-pill-metrics] Balancing

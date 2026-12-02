@@ -1362,4 +1362,13 @@
     <string name="nm_about_upstream_credit_body">Built on nanoMuse and OpenMinis. Thanks to their contributors.</string>
     <string name="nm_config_permission_title">Allow the assistant to manage settings</string>
     <string name="nm_config_permission_detail">The assistant uses minis-config to read settings and propose changes. Changes require your confirmation. When off, it cannot use this command; existing changes remain available under Logs → Config Changes.</string>
+    <string name="nm_reply_read">Read aloud</string>
+    <string name="nm_reply_speech_pause">Pause reading</string>
+    <string name="nm_reply_speech_resume">Continue reading</string>
+    <string name="nm_reply_speech_restart">Read from the beginning</string>
+    <string name="nm_reply_speech_reading_position">Reading aloud · Text position %1$s</string>
+    <string name="nm_reply_speech_paused_position">Reading paused · Text position %1$s</string>
+    <string name="nm_reply_speech_controls">Open read-aloud controls</string>
+    <string name="nm_reply_speech_mute">Mute reading</string>
+    <string name="nm_reply_speech_unmute">Unmute reading</string>
 </resources>

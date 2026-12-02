@@ -1287,4 +1287,13 @@
     <string name="nm_about_upstream_credit_body">Dibangun di atas nanoMuse dan OpenMinis. Terima kasih kepada para kontributornya.</string>
     <string name="nm_config_permission_title">Izinkan asisten mengelola pengaturan</string>
     <string name="nm_config_permission_detail">Asisten menggunakan minis-config untuk membaca pengaturan dan mengusulkan perubahan. Perubahan memerlukan konfirmasi Anda. Saat dinonaktifkan, asisten tidak dapat menggunakan perintah ini; perubahan sebelumnya tetap tersedia di Log → Perubahan Konfigurasi.</string>
+    <string name="nm_reply_read">Bacakan</string>
+    <string name="nm_reply_speech_pause">Jeda pembacaan</string>
+    <string name="nm_reply_speech_resume">Lanjutkan pembacaan</string>
+    <string name="nm_reply_speech_restart">Bacakan dari awal</string>
+    <string name="nm_reply_speech_reading_position">Sedang dibacakan · Posisi teks %1$s</string>
+    <string name="nm_reply_speech_paused_position">Pembacaan dijeda · Posisi teks %1$s</string>
+    <string name="nm_reply_speech_controls">Buka kontrol pembacaan</string>
+    <string name="nm_reply_speech_mute">Bisukan pembacaan</string>
+    <string name="nm_reply_speech_unmute">Aktifkan suara pembacaan</string>
 </resources>

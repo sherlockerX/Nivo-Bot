@@ -1291,4 +1291,13 @@
     <string name="nm_about_upstream_credit_body">Basiert auf nanoMuse und OpenMinis. Vielen Dank an ihre Mitwirkenden.</string>
     <string name="nm_config_permission_title">Dem Assistenten erlauben, Einstellungen zu verwalten</string>
     <string name="nm_config_permission_detail">Der Assistent verwendet minis-config, um Einstellungen zu lesen und Änderungen vorzuschlagen. Änderungen erfordern deine Bestätigung. Ist diese Option aus, kann er diesen Befehl nicht verwenden; bisherige Änderungen bleiben unter Protokolle → Konfigurationsänderungen verfügbar.</string>
+    <string name="nm_reply_read">Vorlesen</string>
+    <string name="nm_reply_speech_pause">Vorlesen pausieren</string>
+    <string name="nm_reply_speech_resume">Vorlesen fortsetzen</string>
+    <string name="nm_reply_speech_restart">Von Anfang an vorlesen</string>
+    <string name="nm_reply_speech_reading_position">Wird vorgelesen · Textposition %1$s</string>
+    <string name="nm_reply_speech_paused_position">Vorlesen pausiert · Textposition %1$s</string>
+    <string name="nm_reply_speech_controls">Vorlesesteuerung öffnen</string>
+    <string name="nm_reply_speech_mute">Vorlesen stummschalten</string>
+    <string name="nm_reply_speech_unmute">Stummschaltung aufheben</string>
 </resources>

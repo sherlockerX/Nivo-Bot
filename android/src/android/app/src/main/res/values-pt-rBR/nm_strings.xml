@@ -1292,4 +1292,13 @@
     <string name="nm_about_upstream_credit_body">Desenvolvido com base em nanoMuse e OpenMinis. Obrigado aos seus colaboradores.</string>
     <string name="nm_config_permission_title">Permitir que o assistente gerencie as configurações</string>
     <string name="nm_config_permission_detail">O assistente usa minis-config para ler configurações e propor alterações. As alterações exigem sua confirmação. Quando desativado, ele não pode usar esse comando; as alterações anteriores continuam disponíveis em Registros → Alterações de configuração.</string>
+    <string name="nm_reply_read">Ler em voz alta</string>
+    <string name="nm_reply_speech_pause">Pausar leitura</string>
+    <string name="nm_reply_speech_resume">Continuar leitura</string>
+    <string name="nm_reply_speech_restart">Ler do início</string>
+    <string name="nm_reply_speech_reading_position">Leitura em andamento · Posição no texto %1$s</string>
+    <string name="nm_reply_speech_paused_position">Leitura pausada · Posição no texto %1$s</string>
+    <string name="nm_reply_speech_controls">Abrir controles de leitura</string>
+    <string name="nm_reply_speech_mute">Silenciar leitura</string>
+    <string name="nm_reply_speech_unmute">Reativar o som da leitura</string>
 </resources>

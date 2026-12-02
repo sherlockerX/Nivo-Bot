@@ -1356,4 +1356,13 @@
     <string name="nm_about_upstream_credit_body">基于nanoMuse与OpenMinis开发，感谢上游贡献者。</string>
     <string name="nm_config_permission_title">允许助手管理设置</string>
     <string name="nm_config_permission_detail">助手通过minis-config读取设置并提出修改，修改需要你确认。关闭后，助手不能使用该命令；已有变更仍可在「日志→配置变更」查看。</string>
+    <string name="nm_reply_read">朗读</string>
+    <string name="nm_reply_speech_pause">暂停朗读</string>
+    <string name="nm_reply_speech_resume">继续朗读</string>
+    <string name="nm_reply_speech_restart">从头朗读</string>
+    <string name="nm_reply_speech_reading_position">朗读中，正文位置%1$s</string>
+    <string name="nm_reply_speech_paused_position">已暂停，正文位置%1$s</string>
+    <string name="nm_reply_speech_controls">展开朗读控制</string>
+    <string name="nm_reply_speech_mute">静音朗读</string>
+    <string name="nm_reply_speech_unmute">取消朗读静音</string>
 </resources>
