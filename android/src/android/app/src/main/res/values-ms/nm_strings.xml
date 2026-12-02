@@ -1287,4 +1287,13 @@
     <string name="nm_about_upstream_credit_body">Dibina berasaskan nanoMuse dan OpenMinis. Terima kasih kepada penyumbangnya.</string>
     <string name="nm_config_permission_title">Benarkan pembantu mengurus tetapan</string>
     <string name="nm_config_permission_detail">Pembantu menggunakan minis-config untuk membaca tetapan dan mencadangkan perubahan. Perubahan memerlukan pengesahan anda. Apabila dimatikan, pembantu tidak boleh menggunakan arahan ini; perubahan terdahulu masih tersedia dalam Log → Perubahan Konfigurasi.</string>
+    <string name="nm_reply_read">Baca dengan lantang</string>
+    <string name="nm_reply_speech_pause">Jeda bacaan</string>
+    <string name="nm_reply_speech_resume">Sambung bacaan</string>
+    <string name="nm_reply_speech_restart">Baca dari awal</string>
+    <string name="nm_reply_speech_reading_position">Sedang dibaca · Kedudukan dalam teks %1$s</string>
+    <string name="nm_reply_speech_paused_position">Bacaan dijeda · Kedudukan dalam teks %1$s</string>
+    <string name="nm_reply_speech_controls">Buka kawalan bacaan</string>
+    <string name="nm_reply_speech_mute">Senyapkan bacaan</string>
+    <string name="nm_reply_speech_unmute">Hidupkan semula bunyi bacaan</string>
 </resources>

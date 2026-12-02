@@ -4,6 +4,8 @@ All notable changes to nanoMuse. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+- Added pause, resume and explicit restart to Android reply reading. Saved each reply's text position locally across interruptions and reopened chats, and paused replies when recording starts, audio focus is lost or headphones disconnect.
+
 ## [2.0.13] - 2026-11-22 · Continuity
 
 - Fixed the Android chat freezing on a line such as `#tag`, `#include` or `#!/bin/sh`.

@@ -3,7 +3,6 @@
 <resources>
     <string name="nm_chat_menu_read_aloud">Read replies aloud</string>
     <string name="nm_reply_copy">Copy</string>
-    <string name="nm_reply_read">Read aloud</string>
     <string name="nm_reply_stop_reading">Stop reading</string>
     <string name="nm_reply_regenerate">Answer again</string>
     <string name="nm_reply_branch">Branch from here</string>

@@ -79,6 +79,19 @@ class TextToSpeechManager : TextToSpeech.OnInitListener {
     private var pendingTexts = mutableListOf<String>()
     private var pausedAtIndex = 0
 
+    // nanoMuse: 主线程核对当前请求的ID，过滤停止和切换后的回调。
+    private val legacyUtteranceIds = mutableSetOf<String>()
+    private var trackedUtterance: TrackedUtterance? = null
+    private val progressHandler by lazy { Handler(Looper.getMainLooper()) }
+
+    /** 一个跟踪中的系统朗读请求及其主线程回调。 */
+    private data class TrackedUtterance(
+        val id: String,
+        val length: Int,
+        val onRangeStart: (Int) -> Unit,
+        val onFinished: (Boolean) -> Unit,
+    )
+
     /**
      * Rolling buffer of partial-streaming text that hasn't hit a sentence
      * boundary yet. Cleared by [flush] or [stop]. See [appendText].
@@ -204,13 +217,40 @@ class TextToSpeechManager : TextToSpeech.OnInitListener {
         // flight and no progress callback ever coming — ReadAloudPlayer's
         // completion poll then spun forever and the whole read-aloud queue
         // wedged for the rest of the process.
-        val rc = tts?.speak(text, TextToSpeech.QUEUE_FLUSH, params, generateUtteranceId())
+        // nanoMuse: 先登记新的ID，旧音频的完成与错误回调不再改变播放状态。
+        trackedUtterance = null
+        val rc = speakLegacy(text, TextToSpeech.QUEUE_FLUSH, params)
         if (rc != TextToSpeech.SUCCESS) {
             Log.w(TAG, "speak rejected by engine (rc=$rc len=${text.length})")
             _isSpeaking.value = false
             return
         }
         _isSpeaking.value = true
+    }
+
+    // nanoMuse: 回复播放器直接跟踪单段音频，现有排队入口仍用于其他调用方。
+    /** 提交一段已清洗的文本，并在主线程报告相对偏移和播放结果。 */
+    internal fun speakTracked(
+        text: String,
+        onRangeStart: (Int) -> Unit,
+        onFinished: (Boolean) -> Unit,
+    ): Boolean {
+        if (!isInitialized || text.isBlank()) return false
+        val engine = tts ?: return false
+        val request = TrackedUtterance(generateUtteranceId(), text.length, onRangeStart, onFinished)
+        trackedUtterance = request
+        legacyUtteranceIds.clear()
+        isPaused = false
+        pendingTexts.clear()
+        pausedAtIndex = 0
+        autoDetectAndSetLanguage(text)
+        _isSpeaking.value = true
+        val accepted = engine.speak(text, TextToSpeech.QUEUE_FLUSH, buildSpeechParams(), request.id) == TextToSpeech.SUCCESS
+        if (!accepted && trackedUtterance === request) {
+            trackedUtterance = null
+            _isSpeaking.value = false
+        }
+        return accepted
     }
 
     /**
@@ -238,12 +278,13 @@ class TextToSpeechManager : TextToSpeech.OnInitListener {
 
         val params = buildSpeechParams()
         // [T-android-tts-rom-compat] Same rejected-enqueue guard as speak().
-        val rc = tts?.speak(text, TextToSpeech.QUEUE_ADD, params, generateUtteranceId())
+        // nanoMuse: 排队与立即朗读共用回调ID检查。
+        val rc = speakLegacy(text, TextToSpeech.QUEUE_ADD, params)
         if (rc != TextToSpeech.SUCCESS) {
             Log.w(TAG, "speakQueued rejected by engine (rc=$rc len=${text.length})")
             // Only clear the flag when nothing else is in flight — a QUEUE_ADD
             // rejection must not mark an ongoing earlier utterance as done.
-            if (pendingTexts.isEmpty()) _isSpeaking.value = false
+            if (legacyUtteranceIds.isEmpty()) _isSpeaking.value = false
             return
         }
         _isSpeaking.value = true
@@ -299,6 +340,9 @@ class TextToSpeechManager : TextToSpeech.OnInitListener {
      * Stops all speech immediately.
      */
     fun stop() {
+        // nanoMuse: 先撤销回调归属，再通知引擎停止。
+        trackedUtterance = null
+        legacyUtteranceIds.clear()
         tts?.stop()
         isPaused = false
         pendingTexts.clear()
@@ -324,13 +368,16 @@ class TextToSpeechManager : TextToSpeech.OnInitListener {
                     autoDetectAndSetLanguage(text)
                     val params = buildSpeechParams()
                     val queueMode = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-                    tts?.speak(text, queueMode, params, generateUtteranceId())
+                    // nanoMuse: 继续播放时为重新提交的各句分配新ID。
+                    speakLegacy(text, queueMode, params)
                 }
-                _isSpeaking.value = true
+                _isSpeaking.value = legacyUtteranceIds.isNotEmpty()
             }
         } else {
             // Pause: stop and mark position
             isPaused = true
+            // nanoMuse: 停止后的回调不能推进重排后的句序。
+            legacyUtteranceIds.clear()
             tts?.stop()
             _isSpeaking.value = false
         }
@@ -400,39 +447,67 @@ class TextToSpeechManager : TextToSpeech.OnInitListener {
 
     private fun generateUtteranceId(): String = UUID.randomUUID().toString()
 
+    // nanoMuse: 记录引擎实际接收的队列项，避免迟到回调污染下一次朗读。
+    private fun speakLegacy(text: String, queueMode: Int, params: android.os.Bundle): Int? {
+        if (queueMode == TextToSpeech.QUEUE_FLUSH) legacyUtteranceIds.clear()
+        val id = generateUtteranceId()
+        legacyUtteranceIds.add(id)
+        val result = tts?.speak(text, queueMode, params, id)
+        if (result != TextToSpeech.SUCCESS) legacyUtteranceIds.remove(id)
+        return result
+    }
+
+    // nanoMuse: 所有进度事件在主线程识别归属，包括停止前已经排入主线程的回调。
     private fun createProgressListener(): UtteranceProgressListener =
         object : UtteranceProgressListener() {
 
-            override fun onStart(utteranceId: String?) {
-                _isSpeaking.value = true
-            }
-
-            override fun onDone(utteranceId: String?) {
-                // [T-android-tts-init-thread] Progress callbacks arrive on a
-                // binder thread. This used to bump pausedAtIndex and read
-                // pendingTexts.size straight from there, while togglePause()
-                // takes a subList VIEW of that same list on main — a
-                // concurrent stop() clearing it makes the view throw. Confine
-                // both to the main thread so pendingTexts/pausedAtIndex have a
-                // single owner.
-                Handler(Looper.getMainLooper()).post {
-                    pausedAtIndex++
-                    // Only mark as not speaking if nothing else is queued
-                    if (pausedAtIndex >= pendingTexts.size) {
-                        _isSpeaking.value = false
-                    }
+            override fun onStart(utteranceId: String?) = postProgress {
+                if (utteranceId != null && (trackedUtterance?.id == utteranceId || utteranceId in legacyUtteranceIds)) {
+                    _isSpeaking.value = true
                 }
             }
 
-            @Deprecated("Deprecated in API level 21")
-            override fun onError(utteranceId: String?) {
-                Log.e(TAG, "TTS error for utterance: $utteranceId")
-                _isSpeaking.value = false
+            override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) = postProgress {
+                val request = trackedUtterance ?: return@postProgress
+                if (request.id == utteranceId && start in 0 until end && end <= request.length) {
+                    request.onRangeStart(start)
+                }
             }
 
-            override fun onError(utteranceId: String?, errorCode: Int) {
-                Log.e(TAG, "TTS error for utterance $utteranceId, code: $errorCode")
-                _isSpeaking.value = false
+            override fun onDone(utteranceId: String?) = postProgress {
+                finishUtterance(utteranceId, completed = true)
+            }
+
+            override fun onStop(utteranceId: String?, interrupted: Boolean) = postProgress {
+                finishUtterance(utteranceId, completed = false)
+            }
+
+            @Deprecated("Deprecated in API level 21")
+            override fun onError(utteranceId: String?) = onError(utteranceId, TextToSpeech.ERROR)
+
+            override fun onError(utteranceId: String?, errorCode: Int) = postProgress {
+                if (finishUtterance(utteranceId, completed = false)) {
+                    Log.e(TAG, "TTS error for utterance $utteranceId, code: $errorCode")
+                }
             }
         }
+
+    private fun postProgress(action: () -> Unit) {
+        progressHandler.post { action() }
+    }
+
+    private fun finishUtterance(id: String?, completed: Boolean): Boolean {
+        if (id == null) return false
+        val tracked = trackedUtterance
+        if (tracked?.id == id) {
+            trackedUtterance = null
+            _isSpeaking.value = false
+            tracked.onFinished(completed)
+            return true
+        }
+        if (!legacyUtteranceIds.remove(id)) return false
+        if (completed) pausedAtIndex++
+        _isSpeaking.value = legacyUtteranceIds.isNotEmpty()
+        return true
+    }
 }

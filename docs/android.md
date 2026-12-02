@@ -238,6 +238,43 @@ pack is unavailable still falls back once to the default service.
 The voice detector releases its allocated recorder if recording cannot start or is cancelled
 before capture begins. You can retry voice input without leaving that recorder allocated.
 
+## Reading replies
+
+The speaker button below a finished reply starts reading its final answer. While it is
+playing, the button pauses it; after a pause, it continues from the saved position.
+The floating player also has a pause and resume control. Turning off automatic reply
+reading does not remove manual playback controls. **Read from the beginning** explicitly
+restarts a reply; a completed reply shows a replay button.
+
+The reply displays its position as a percentage of the speakable text, not audio duration.
+Thinking, tool calls and code blocks are excluded. Coach replies continue to use the
+device's system voice. With a system engine that reports spoken ranges, resuming starts
+near the last reported word. Without those range events, it restarts the current short
+segment, so a little text can repeat. Provider audio resumes at its retained playback
+position while the same player exists; after reopening the chat it restarts the current
+segment. Missing completion callbacks and playback errors never mark a reply as read.
+
+System reading uses the default text-to-speech engine selected in Android settings,
+including MultiTTS when selected there. Word-level position updates depend on the
+engine's range callbacks. Engines that report only segment completion use segment-level
+bookmarks; each submitted segment is limited to 180 UTF-16 code units. This does not
+establish that every MultiTTS version or configured voice supplies word timings.
+
+Recording, new input, switching replies, hiding the chat, muting, loss of audio focus and
+headphone disconnection preserve the latest position. After recording or audio focus is
+restored, tap **Resume reading** when ready. Reopening a chat restores its bookmarks;
+it does not automatically start old audio. These local bookmarks are bound to the owner,
+chat, message and exact speakable text. They store a digest, position, completion flag
+and update time, with at most 400 recent entries. They do not store another copy of the
+reply or its audio. Saves run off the UI thread, with frequent range events combined into
+one write per second and an immediate save requested at pause, completion and page exit.
+
+On a phone, check system TTS and a configured provider separately: pause and continue
+several times during a long reply, read another reply and return, leave and reopen the
+chat, then close and reopen the app. Also check recording, a phone call, headphone
+disconnection, large text and the floating player's controls. Local unit tests and an
+APK build do not verify the phone's speech engine, audio routes or call handling.
+
 ## Privacy and permissions
 
 Chats, memories and local records stay in the app's storage. Model requests and connector actions still send the necessary content to the services you configure. Provider keys and the Network proxy password use encrypted preferences. The app disables Android automatic cloud backup with `allowBackup="false"`; user-initiated backup and restore remain available. A reinstall starts without the former account's cloud restore.

@@ -1287,4 +1287,13 @@
     <string name="nm_about_upstream_credit_body">พัฒนาต่อยอดจาก nanoMuse และ OpenMinis ขอบคุณผู้มีส่วนร่วมในทั้งสองโครงการ</string>
     <string name="nm_config_permission_title">อนุญาตให้ผู้ช่วยจัดการการตั้งค่า</string>
     <string name="nm_config_permission_detail">ผู้ช่วยใช้ minis-config เพื่ออ่านการตั้งค่าและเสนอการเปลี่ยนแปลง การเปลี่ยนแปลงต้องได้รับการยืนยันจากคุณ เมื่อปิด ผู้ช่วยจะใช้คำสั่งนี้ไม่ได้ แต่ยังดูการเปลี่ยนแปลงก่อนหน้าได้ที่ บันทึก → การเปลี่ยนแปลงการกำหนดค่า</string>
+    <string name="nm_reply_read">อ่านออกเสียง</string>
+    <string name="nm_reply_speech_pause">หยุดอ่านชั่วคราว</string>
+    <string name="nm_reply_speech_resume">อ่านต่อ</string>
+    <string name="nm_reply_speech_restart">อ่านตั้งแต่ต้น</string>
+    <string name="nm_reply_speech_reading_position">กำลังอ่าน · ตำแหน่งในข้อความ %1$s</string>
+    <string name="nm_reply_speech_paused_position">หยุดอ่านชั่วคราว · ตำแหน่งในข้อความ %1$s</string>
+    <string name="nm_reply_speech_controls">เปิดตัวควบคุมการอ่านออกเสียง</string>
+    <string name="nm_reply_speech_mute">ปิดเสียงการอ่าน</string>
+    <string name="nm_reply_speech_unmute">เปิดเสียงการอ่าน</string>
 </resources>

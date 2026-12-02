@@ -1295,4 +1295,13 @@
     <string name="nm_about_upstream_credit_body">Bazat pe nanoMuse și OpenMinis. Mulțumim contributorilor lor.</string>
     <string name="nm_config_permission_title">Permite asistentului să gestioneze setările</string>
     <string name="nm_config_permission_detail">Asistentul folosește minis-config pentru a citi setările și a propune modificări. Modificările necesită confirmarea ta. Când este dezactivat, nu poate folosi această comandă; modificările anterioare rămân disponibile în Jurnale → Modificări de configurație.</string>
+    <string name="nm_reply_read">Citește cu voce tare</string>
+    <string name="nm_reply_speech_pause">Pune lectura pe pauză</string>
+    <string name="nm_reply_speech_resume">Continuă lectura</string>
+    <string name="nm_reply_speech_restart">Citește de la început</string>
+    <string name="nm_reply_speech_reading_position">Se citește cu voce tare · Poziție în text %1$s</string>
+    <string name="nm_reply_speech_paused_position">Lectură în pauză · Poziție în text %1$s</string>
+    <string name="nm_reply_speech_controls">Deschide comenzile de lectură</string>
+    <string name="nm_reply_speech_mute">Oprește sunetul lecturii</string>
+    <string name="nm_reply_speech_unmute">Pornește sunetul lecturii</string>
 </resources>

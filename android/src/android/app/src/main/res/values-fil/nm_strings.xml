@@ -1291,4 +1291,13 @@
     <string name="nm_about_upstream_credit_body">Binuo gamit ang nanoMuse at OpenMinis. Salamat sa kanilang mga kontribyutor.</string>
     <string name="nm_config_permission_title">Payagan ang assistant na pamahalaan ang mga setting</string>
     <string name="nm_config_permission_detail">Ginagamit ng assistant ang minis-config para basahin ang mga setting at magmungkahi ng mga pagbabago. Kailangan ang kumpirmasyon mo sa mga pagbabago. Kapag naka-off, hindi nito magagamit ang command na ito; makikita pa rin ang mga naunang pagbabago sa Mga Log → Mga Pagbabago sa Configuration.</string>
+    <string name="nm_reply_read">Basahin nang malakas</string>
+    <string name="nm_reply_speech_pause">I-pause ang pagbasa</string>
+    <string name="nm_reply_speech_resume">Ipagpatuloy ang pagbasa</string>
+    <string name="nm_reply_speech_restart">Basahin mula sa simula</string>
+    <string name="nm_reply_speech_reading_position">Binabasa nang malakas · Posisyon sa teksto %1$s</string>
+    <string name="nm_reply_speech_paused_position">Naka-pause ang pagbasa · Posisyon sa teksto %1$s</string>
+    <string name="nm_reply_speech_controls">Buksan ang mga kontrol sa pagbasa</string>
+    <string name="nm_reply_speech_mute">I-mute ang pagbasa</string>
+    <string name="nm_reply_speech_unmute">I-unmute ang pagbasa</string>
 </resources>
