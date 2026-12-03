@@ -1266,4 +1266,47 @@
     <string name="nm_reply_speech_controls">展開朗讀控制</string>
     <string name="nm_reply_speech_mute">將朗讀靜音</string>
     <string name="nm_reply_speech_unmute">取消朗讀靜音</string>
+    <string name="nm_drawer_goals_active">%1$d 個進行中</string>
+    <string name="nm_drawer_library_new">新 %1$d</string>
+    <string name="nm_drawer_close_search">關閉搜尋</string>
+    <string name="nm_empty_morning">早安</string>
+    <string name="nm_empty_afternoon">午安</string>
+    <string name="nm_empty_evening">晚上好</string>
+    <string name="nm_empty_sub">今天可以從這幾件事開始。</string>
+    <plurals name="nm_empty_todos">
+        <item quantity="other">今天有 %d 件待辦</item>
+    </plurals>
+    <plurals name="nm_empty_goals">
+        <item quantity="other">%d 個目標進行中</item>
+    </plurals>
+    <string name="nm_empty_coach">今天這一課</string>
+    <string name="nm_empty_coach_course">今天這一課：%1$s</string>
+    <string name="nm_empty_mosaic">記一筆今天的碎片</string>
+    <string name="nm_empty_all_ideas">全部點子</string>
+    <string name="nm_retry">重試</string>
+    <string name="nm_step_reading">正在讀取%1$s</string>
+    <string name="nm_step_writing">正在寫入%1$s</string>
+    <string name="nm_step_editing">正在編輯%1$s</string>
+    <string name="nm_step_viewing_image">正在檢視%1$s</string>
+    <string name="nm_step_running_command">正在執行指令</string>
+    <string name="nm_step_using_browser">正在操作瀏覽器</string>
+    <string name="nm_step_using_memory">正在使用記憶</string>
+    <string name="nm_library_scan_failed">未能讀取資源庫，請重試。</string>
+    <string name="nm_images_input_affected">這次有%1$d張圖片未完整傳送</string>
+    <string name="nm_images_view_details">查看詳情</string>
+    <string name="nm_images_details_title">圖片處理紀錄</string>
+    <string name="nm_images_details_body">已儲存的原圖仍保留在對話中。下面列出圖片被壓縮或未完整傳送的原因，以及可用的檔案參照。</string>
+    <string name="nm_images_close_details">關閉</string>
+    <string name="nm_images_reason_tool_limit">本次只保留最近%1$d張工具圖片，較早的圖片改為文字參照。</string>
+    <string name="nm_images_reason_request_bytes">本次請求的圖片總大小已達上限。</string>
+    <string name="nm_images_reason_attachment_bytes">這則訊息的圖片總大小已達傳送上限。</string>
+    <string name="nm_images_reason_source_bytes">原始圖片超過單一檔案的接收上限，未能附上。</string>
+    <string name="nm_images_reason_batch_bytes">這則訊息的附件總大小超過接收上限，這張圖片未能附上。</string>
+    <string name="nm_images_reason_read_failed">這張圖片暫時無法轉換成模型可檢視的格式。</string>
+    <string name="nm_images_reason_unavailable">無法讀取或儲存圖片原始檔案。</string>
+    <string name="nm_images_reason_compressed">傳送前已壓縮這張圖片。</string>
+    <string name="nm_images_source_tool">工具圖片</string>
+    <string name="nm_images_source_current">這則訊息</string>
+    <string name="nm_images_source_attachment">附件</string>
+    <string name="nm_images_file_reference">檔案參照：%1$s</string>
 </resources>
