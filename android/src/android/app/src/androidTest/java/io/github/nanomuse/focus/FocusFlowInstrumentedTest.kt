@@ -119,7 +119,7 @@ class FocusFlowInstrumentedTest {
         FocusAlarm.schedule(context,null);FocusUi.view.value="timer"
         io.github.nanomuse.ui.home.HomeBus.focusReflection.value?.let(io.github.nanomuse.ui.home.HomeBus::handledFocusReflection)
     }
-    /** 宽屏保留双栏聊天，记录链接独立入栈，心得保存后回到碎片且可退回原页面。 */
+    /** 宽屏同样由主界面外壳承载（侧栏代替底栏）：记录链接切换标签，心得保存后回到碎片，返回键离开碎片。 */
     @Test fun should_openWideRecordLinks_andReturnFromReflection()=runBlocking<Unit> {
         shell("wm size 1800x1800")
         appendDiagnostic("显示尺寸：${shell("wm size")};密度：${shell("wm density")}")
@@ -141,8 +141,9 @@ class FocusFlowInstrumentedTest {
                     isWide
                 }
                 recordStage("wide-launched")
-                waitForText(label("nm_focus_intro"))
-                assertFalse(io.github.nanomuse.ui.home.HomeShell.active)
+                // 专注页直接打开计时卡，未在计时时有开始按钮。
+                waitForText(label("nm_focus_start"),true)
+                assertTrue(io.github.nanomuse.ui.home.HomeShell.active)
                 recordStage("wide-cold-focus")
                 openView(scenario,"mosaic")
                 waitForWideMosaic(scenario)
@@ -151,7 +152,7 @@ class FocusFlowInstrumentedTest {
                 waitForText(label("nm_goals_tracking"))
                 recordStage("wide-warm-goals")
                 openView(scenario,"focus")
-                waitForText(label("nm_focus_intro"))
+                waitForText(label("nm_focus_start"),true)
                 recordStage("wide-warm-focus")
                 screenshot("wide-focus-link")
                 scenario.onActivity { FocusImmersiveActivity.open(it,store.ownerKey,finished.id) }
@@ -165,22 +166,22 @@ class FocusFlowInstrumentedTest {
                 recordWideStack("wide-save-click-returned")
                 recordWideStack("wide-before-wait-today")
                 // 保存结果只观察界面，不能为关闭已退场编辑器的输入法再发一次返回键。
-                waitForText(label("nm_mosaic_day_title_today"))
+                waitForText(context.getString(com.openminis.app.R.string.nm_mosaic_day_sub_today,java.time.LocalDate.now().year))
+                // 编辑器出栈后回到外壳；外壳的标签是局部状态，可见的今日标题即说明停在碎片页。
                 scenario.onActivity { activity ->
-                    val nav=checkNotNull(navigationController(activity))
-                    assertEquals(io.github.nanomuse.ui.home.ROUTE_HOME_TAB,nav.currentDestination?.route)
-                    assertEquals("MOSAIC",nav.currentBackStackEntry?.arguments?.getString("tab"))
+                    assertEquals(com.openminis.app.ui.navigation.Routes.SESSION_LIST,
+                        navigationController(activity)?.currentDestination?.route)
                 }
                 recordStage("wide-reflection-saved")
                 screenshot("wide-reflection-saved")
                 assertNull(FocusBackdropStore(context,store.ownerKey,store.ownerEpoch).immersiveSession())
                 pressKey(KeyEvent.KEYCODE_BACK,"宽屏保存确认后返回聊天")
-                waitFor { findText(label("nm_mosaic_day_title_today"))==null }
+                waitFor { findText(context.getString(com.openminis.app.R.string.nm_mosaic_day_sub_today,java.time.LocalDate.now().year))==null }
                 scenario.onActivity { activity ->
                     assertEquals(com.openminis.app.ui.navigation.Routes.SESSION_LIST,
                         navigationController(activity)?.currentDestination?.route)
                 }
-                assertFalse(io.github.nanomuse.ui.home.HomeShell.active)
+                assertTrue(io.github.nanomuse.ui.home.HomeShell.active)
                 recordStage("wide-return-to-chat")
                 screenshot("wide-return-to-chat")
             }
@@ -202,14 +203,14 @@ class FocusFlowInstrumentedTest {
     private fun waitForWideMosaic(scenario:LiveActivity<MainActivity>) {
         val startedAt=SystemClock.uptimeMillis()
         val deadline=startedAt+waitTimeoutMs
-        val expected=setOf(label("nm_mosaic_day_title_today_empty"),label("nm_mosaic_day_title_today"))
+        val expected=setOf(context.getString(com.openminis.app.R.string.nm_mosaic_day_sub_today,java.time.LocalDate.now().year))
         waitFor(deadline,"宽屏MOSAIC导航恢复到RESUMED") {
             onMain(deadline) {
                 val activity=resumedActivity(MainActivity::class.java,scenario.taskId)
                 val entry=activity?.let(::navigationController)?.currentBackStackEntry
                     ?: return@onMain false
-                entry.destination.route==io.github.nanomuse.ui.home.ROUTE_HOME_TAB &&
-                    entry.arguments?.getString("tab")=="MOSAIC" &&
+                // 宽屏也在外壳内切换标签，不再单独压入标签页路由。
+                entry.destination.route==com.openminis.app.ui.navigation.Routes.SESSION_LIST &&
                     entry.lifecycle.currentState==androidx.lifecycle.Lifecycle.State.RESUMED
             }
         }
@@ -357,7 +358,8 @@ class FocusFlowInstrumentedTest {
             clickNode(nodes().filter { it.text?.toString()==label("nm_focus_finish") }.last())
             waitFor { runBlocking { store.sessions().any { it.title=="$prefix-reading" && it.status=="finished" } } }
             clickText(label("nm_focus_back"),true)
-            clickText(label("nm_focus_history"));waitForText("$prefix-reading");screenshot("focus-history")
+            // 记录入口移到页头，是一个带“记录”说明的图标按钮。
+            clickText(label("nm_focus_records"));waitForText("$prefix-reading");screenshot("focus-history")
         }
     }
     @Test fun should_deleteCreatedCategory_fromVisibleManager()=runBlocking<Unit> {
@@ -384,7 +386,7 @@ class FocusFlowInstrumentedTest {
                     FocusTab(header={FocusHeader {}})
                 }
             } } }
-            waitForText(label("nm_focus_intro"));screenshot("focus-dark-large")
+            waitForText(label("nm_focus_start"),true);screenshot("focus-dark-large")
             scenario.onActivity { it.setContent { MinisTheme { Column {
                 FocusMosaicPicker(listOf(end),selection,emptyList(),java.time.LocalDate.now().toEpochDay(),true) { selection=it }
             } } } }
@@ -627,6 +629,8 @@ class FocusFlowInstrumentedTest {
     }
 
     private fun nodes(): List<AccessibilityNodeInfo> {
+        // Compose并非每次变化都发内容变更事件，UiAutomation的节点缓存会停在旧画面；每次读取前清空。
+        if (android.os.Build.VERSION.SDK_INT >= 33) instrumentation.uiAutomation.clearCache()
         val root = instrumentation.uiAutomation.rootInActiveWindow ?: return emptyList()
         val pending = java.util.ArrayDeque<AccessibilityNodeInfo>()
         val result = mutableListOf<AccessibilityNodeInfo>()
@@ -663,6 +667,7 @@ class FocusFlowInstrumentedTest {
     ):VisibleTextSearch {
         val effectiveDeadline=minOf(deadline,activeWaitDeadline ?: deadline)
         if(SystemClock.uptimeMillis()>=effectiveDeadline) return VisibleTextSearch(null,null,0,emptyList())
+        if(android.os.Build.VERSION.SDK_INT>=33) instrumentation.uiAutomation.clearCache() // 同nodes()：避免读到旧画面。
         val root=instrumentation.uiAutomation.rootInActiveWindow
             ?: return VisibleTextSearch(null,null,0,emptyList())
         val systemPackages=setOf("com.android.systemui","android")
@@ -773,7 +778,8 @@ class FocusFlowInstrumentedTest {
 
     private fun clickNode(initial: AccessibilityNodeInfo) {
         val node = checkNotNull(clickableNode(initial)) { "控件没有可点击父节点" }
-        assertTrue("控件尚不可用：${node.text}",node.isEnabled)
+        // 上一条专注命令落库前按钮保持禁用，标签可能已先换好；等它可用再点。
+        waitFor(description="控件可用：${node.text}") { node.refresh(); node.isEnabled }
         assertTrue("点击失败：enabled=${node.isEnabled}, text=${node.text}", node.performAction(AccessibilityNodeInfo.ACTION_CLICK))
         onMain { Unit }
     }

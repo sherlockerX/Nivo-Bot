@@ -97,7 +97,8 @@ class TodoFlowInstrumentedTest {
             scenario.onActivity { activity -> activity.setContent {
                 MinisTheme(darkTheme = false) { TodoTab(header = { TodoHeader {} }) }
             } }
-            waitFor { nodes().count { it.isEditable } >= 2 }
+            // 搜索框只在点开搜索后出现，列表页默认只有底部的快速添加框。
+            waitFor { nodes().count { it.isEditable } >= 1 }
             setText(nodes().filter { it.isEditable }.last(), "$prefix-create")
             // 原生消息队列空闲不代表Compose已经提交下一帧，等待按钮真实启用。
             waitFor { clickableNode(findText(label("nm_todo_add")))?.isEnabled == true }
@@ -105,7 +106,8 @@ class TodoFlowInstrumentedTest {
             waitFor { runBlocking { store.tasks().any { it.title == "$prefix-create" } } }
             val created = runBlocking { store.tasks().single { it.title == "$prefix-create" } }
             taskIds += created.id
-            waitFor { nodes().filter { it.isEditable }.all { it.text.isNullOrBlank() } }
+            // 保存期间快速添加框只读、不算可编辑；等它重新可编辑且已清空，否则会点到框里的同名文字。
+            waitFor { nodes().filter { it.isEditable }.let { fields -> fields.isNotEmpty() && fields.all { it.text.isNullOrBlank() } } }
             clickText(created.title, allowScroll = true)
             clickText(label("nm_todo_edit"))
             waitFor { findText(label("nm_todo_edit_task")) != null }
@@ -114,10 +116,10 @@ class TodoFlowInstrumentedTest {
             waitFor { runBlocking { store.task(created.id)?.title == "$prefix-edited" } }
             waitFor { findText(label("nm_todo_edit_task")) == null }
             clickText(label("nm_todo_close"))
-            waitForText(label("nm_todo_search"))
+            waitForText(label("nm_todo_search_open"))
             screenshot("todo-list-light")
             listOf(TodoView.CALENDAR, TodoView.QUADRANTS, TodoView.GROUPS, TodoView.CATEGORIES, TodoView.STATUS, TodoView.STATS).forEach { view ->
-                clickText(label("nm_todo_modules"))
+                clickText(label("nm_todo_views"))
                 clickText(context.getString(view.label))
                 waitFor { TodoUi.view.value == view }
                 // 状态流先更新，菜单窗口随后才关闭；在新窗口可见后验证标题。
@@ -129,7 +131,7 @@ class TodoFlowInstrumentedTest {
                     TodoView.CATEGORIES -> "nm_todo_category_hint"
                     TodoView.STATUS -> "nm_todo_status"
                     TodoView.STATS -> "nm_todo_statistics"
-                    TodoView.LIST -> "nm_todo_search"
+                    TodoView.LIST -> "nm_todo_search_open"
                 }
                 assertNotNull(waitForText(label(marker), allowScroll = true))
                 screenshot("todo-${view.name.lowercase()}-light")
@@ -158,8 +160,10 @@ class TodoFlowInstrumentedTest {
                     }
                 }
             } }
-            waitForText(context.getString(com.openminis.app.R.string.nm_todo_completed_count, 2), allowScroll = true)
+            // 统计在后台算完前没有图例，向下滚动可能越过环图；等图例出现后再往回找中心的总数。
             waitForText("Work", allowScroll = true)
+            waitForText(context.getString(com.openminis.app.R.string.nm_todo_completed_count, 2), allowScroll = true,
+                isBackward = true)
             screenshot("todo-statistics-dark-large")
             clickText("Work", allowScroll = true)
             assertNotNull(waitForText(work.title, allowScroll = true))
@@ -181,6 +185,12 @@ class TodoFlowInstrumentedTest {
             assertEquals(today, store.task(task.id)?.completedDay)
             // 数据库提交早于Compose下一帧，等待忙碌图标恢复；此处滚动会把目标移出视口。
             val reopenLabel = label("nm_todo_not_started") + ": " + task.title
+            // 已完成分区默认折叠；筛选标签也叫“已完成”，按标题角色找分区头展开。
+            val doneHeader = label("nm_todo_section_done")
+            fun doneSection() = nodes().filter { it.text?.toString() == doneHeader }
+                .firstNotNullOfOrNull { clickableNode(it)?.takeIf { node -> node.isHeading } }
+            waitFor { doneSection() != null }
+            clickNode(checkNotNull(doneSection()))
             waitFor { clickableNode(findText(reopenLabel))?.isEnabled == true }
             clickText(reopenLabel)
             waitFor { runBlocking { store.task(task.id)?.status == "todo" } }
@@ -239,7 +249,7 @@ class TodoFlowInstrumentedTest {
             clickText(label("nm_todo_cancel"))
             clickText(label("nm_todo_close"))
             TodoView.entries.filter { it != TodoView.LIST }.forEach { view ->
-                clickText(label("nm_todo_modules"))
+                clickText(label("nm_todo_views"))
                 clickText(context.getString(view.label))
                 waitFor { TodoUi.view.value == view }
                 waitForText(label("nm_todo_back_list"))
@@ -247,7 +257,7 @@ class TodoFlowInstrumentedTest {
                 SystemClock.sleep(350)
                 screenshot("showcase-${view.name.lowercase()}")
                 clickText(label("nm_todo_back_list"))
-                waitForText(label("nm_todo_search"))
+                waitForText(label("nm_todo_search_open"))
             }
         }
     }
@@ -416,6 +426,8 @@ class TodoFlowInstrumentedTest {
     }
 
     private fun nodes(): List<AccessibilityNodeInfo> {
+        // Compose并非每次变化都发内容变更事件，UiAutomation的节点缓存会停在旧画面；每次读取前清空。
+        if (android.os.Build.VERSION.SDK_INT >= 33) instrumentation.uiAutomation.clearCache()
         val root = instrumentation.uiAutomation.rootInActiveWindow ?: return emptyList()
         val pending = java.util.ArrayDeque<AccessibilityNodeInfo>()
         val result = mutableListOf<AccessibilityNodeInfo>()
@@ -432,18 +444,28 @@ class TodoFlowInstrumentedTest {
         it.text?.toString() == text || it.contentDescription?.toString() == text || it.hintText?.toString() == text
     }
 
-    private fun waitForText(text: String, allowScroll: Boolean = false): AccessibilityNodeInfo {
+    private fun waitForText(text: String, allowScroll: Boolean = false, isBackward: Boolean = false): AccessibilityNodeInfo {
         var result: AccessibilityNodeInfo? = null
+        // 新面板接管窗口前先别滚动：此时找不到目标，滚动会落到刚出现的面板上，越过本在首屏的目标。
+        val scrollAfter = SystemClock.uptimeMillis() + 1_000
         waitFor {
             result = findText(text)
-            if (result == null && allowScroll) nodes().lastOrNull { it.isScrollable && !it.isEditable }
-                ?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+            if (result == null && allowScroll && SystemClock.uptimeMillis() >= scrollAfter)
+                nodes().lastOrNull { it.isScrollable && !it.isEditable }
+                ?.performAction(if (isBackward) AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+                    else AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
             result != null
         }
         return checkNotNull(result) { "未找到控件$text" }
     }
 
-    private fun clickText(text: String, allowScroll: Boolean = false) = clickNode(waitForText(text, allowScroll))
+    private fun clickText(text: String, allowScroll: Boolean = false) {
+        waitForText(text, allowScroll)
+        // 重组会让刚取到的节点失效、取父节点得到空；重新查找，直到拿到可点击的父节点。
+        var target: AccessibilityNodeInfo? = null
+        waitFor { target = clickableNode(findText(text)); target != null }
+        clickNode(checkNotNull(target))
+    }
 
     private fun clickableNode(initial: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
         var node = initial
