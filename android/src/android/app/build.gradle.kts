@@ -321,7 +321,9 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp-sse:4.12.0")
 
     // Kotlinx Serialization
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+    // nanoMuse: 1.8.1, the floor room-migration 2.8.5 is built against (MigrationTestHelper
+    // threw AbstractMethodError on 1.7.3).
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
 
     // Coil (image loading)
     implementation("io.coil-kt:coil-compose:2.7.0")

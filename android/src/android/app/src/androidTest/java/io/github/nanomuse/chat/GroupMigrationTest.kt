@@ -26,7 +26,7 @@ class GroupMigrationTest {
         val name = "group-migration-${UUID.randomUUID()}.db"
         helper.createDatabase(name, 12).use { database ->
             listOf("X", "X", "X", "X (2)").forEachIndexed { index, title ->
-                database.execSQL("INSERT INTO folders(id,name,origin,sort_index,created_at,updated_at) VALUES(?,?,'manual',0,?,?)", arrayOf("group$index", title, index + 1, index + 1))
+                database.execSQL("INSERT INTO folders(id,name,origin,sort_index,created_at,updated_at) VALUES(?,?,'manual',0,?,?)", arrayOf<Any?>("group$index", title, index + 1, index + 1))
                 database.execSQL("INSERT INTO sessions(id,model_id,created_at,updated_at,memory_enabled,edit_count,folder_id) VALUES(?,'fixture',1,1,1,0,?)", arrayOf("session$index", "group$index"))
             }
             database.execSQL("INSERT INTO sessions(id,model_id,created_at,updated_at,memory_enabled,edit_count,source) VALUES('unknown','fixture',1,1,1,0,'scheduled')")
