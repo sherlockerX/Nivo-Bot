@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -84,8 +85,10 @@ fun ChatEmptyState(onOpenIdeas: () -> Unit, modifier: Modifier = Modifier) {
             HomeTab.FEED, course?.course?.id))
         add(StartPoint(HomeTab.MOSAIC.icon, stringResource(R.string.nm_empty_mosaic), HomeTab.MOSAIC))
     }.take(3)
+    // The list already insets its rows; the greeting and the cards share the bubbles' and the
+    // composer's edges instead of a second inset of their own.
     Column(
-        modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+        modifier.fillMaxWidth().padding(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(greeting, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
@@ -112,7 +115,8 @@ fun ChatEmptyState(onOpenIdeas: () -> Unit, modifier: Modifier = Modifier) {
                 }
             }
         }
-        TextButton(onClick = onOpenIdeas) { Text(stringResource(R.string.nm_empty_all_ideas) + " ›", color = MuseTones.action) }
+        // Shifted by the button's own 12dp padding so its words start on the cards' edge.
+        TextButton(onClick = onOpenIdeas, modifier = Modifier.offset(x = (-12).dp)) { Text(stringResource(R.string.nm_empty_all_ideas) + " ›", color = MuseTones.action) }
     }
 }
 

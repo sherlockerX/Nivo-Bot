@@ -39,10 +39,10 @@ enum NanoMuseAvatarSize: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The stored value, or the default (medium, 56 pt, as Android's AvatarSize.DEFAULT) when
-    /// nothing or junk is stored: the header leaves more of the first screen to the chat.
+    /// The stored value, or the default (extra large, 76 pt, as Android's AvatarSize.DEFAULT) when
+    /// nothing or junk is stored; the header folds to one row while older messages are read.
     static func stored(_ raw: String?) -> NanoMuseAvatarSize {
-        guard let raw, let size = NanoMuseAvatarSize(rawValue: raw) else { return .medium }
+        guard let raw, let size = NanoMuseAvatarSize(rawValue: raw) else { return .extraLarge }
         return size
     }
 }

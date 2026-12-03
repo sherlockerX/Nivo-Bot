@@ -31,8 +31,8 @@ enum class AvatarSize(val id: String, val disc: Dp?, @StringRes val label: Int) 
 
     companion object {
         const val KEY = "nm.avatar_size"
-        /** 56 dp: the header no longer covers the first lines of a long reply (docs/design.md). */
-        val DEFAULT = MEDIUM
+        /** 76 dp, as before the redesign: the header already folds to one row while older messages are read. */
+        val DEFAULT = EXTRA_LARGE
 
         fun byId(id: String?): AvatarSize = entries.firstOrNull { it.id == id } ?: DEFAULT
 

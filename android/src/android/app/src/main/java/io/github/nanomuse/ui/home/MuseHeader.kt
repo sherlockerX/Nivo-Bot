@@ -132,7 +132,9 @@ fun MuseNamePill(
     val base = modifier
         .shadow(2.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = 0.16f), spotColor = Color.Black.copy(alpha = 0.16f))
         .clip(shape)
-        .background(MuseTones.surface.copy(alpha = if (MuseTones.isDark) 0.58f else 0.5f))
+        // Nearly opaque: the tag sits over scrolling text, and with the model line under the name a
+        // see-through tag mixed both lines with the message behind it.
+        .background(MuseTones.surface.copy(alpha = if (MuseTones.isDark) 0.9f else 0.94f))
         .border(0.5.dp, MuseTones.hairline.copy(alpha = 0.35f), shape)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,

@@ -74,15 +74,32 @@ fun MessageAnchorsSheet(viewModel: ChatViewModel, onDismiss: () -> Unit, onPick:
     }
 }
 
-/** 回复操作栏和目录共用同一书签按钮，避免各入口状态不一致。 */
+/** 回复的书签状态和切换方法；回复操作栏的“更多”菜单和已加书签的标记共用，和目录读同一份存储。 */
+class MessageAnchorControl(val saved: Boolean, val enabled: Boolean, val toggle: () -> Unit)
+
 @Composable
-fun MessageAnchorButton(sessionId: String, message: ChatMessage) {
+fun rememberMessageAnchor(sessionId: String, message: ChatMessage): MessageAnchorControl {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val store = remember { MessageAnchorStore.get(context) }
     val data by store.state.collectAsState()
     val ready by store.ready.collectAsState()
+    var saving by remember { mutableStateOf(false) }
     val ids = data[sessionId].orEmpty()
-    AnchorToggle(sessionId, message, store, message.id in ids || message.sourceDbIds.any { it in ids }, ready && !message.isStreaming)
+    val stable = !message.isStreaming && (message.role == "user" || message.sourceDbIds.isNotEmpty())
+    return MessageAnchorControl(
+        saved = message.id in ids || message.sourceDbIds.any { it in ids },
+        enabled = ready && stable && !saving,
+    ) {
+        saving = true
+        scope.launch {
+            try { store.toggle(sessionId, message) }
+            catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                Toast.makeText(context, R.string.nm_anchor_save_failed, Toast.LENGTH_SHORT).show()
+            } finally { saving = false }
+        }
+    }
 }
 
 @Composable

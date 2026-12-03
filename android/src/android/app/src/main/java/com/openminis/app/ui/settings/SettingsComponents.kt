@@ -357,12 +357,14 @@ fun SettingsRow(
 
         if (showDivider) {
             val insetStart = if (icon != null) 52.dp else 16.dp // nanoMuse: bare glyph inset
+            // nanoMuse: the same hairline as MuseRowDivider, running to the card's edge, so the
+            // settings home's cards and every settings page draw one kind of divider.
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = insetStart, end = 16.dp)
-                    .height(0.5.dp)
-                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    .padding(start = insetStart)
+                    .height(0.6.dp)
+                    .background(io.github.nanomuse.ui.home.MuseTones.hairline),
             )
         }
     }

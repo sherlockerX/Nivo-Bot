@@ -77,6 +77,8 @@ internal fun rememberCapsuleReplyStatus(): State<ReplySpeechStatus?> {
 internal fun NmReplyPlaybackButton(
     status: ReplySpeechStatus,
     enabled: Boolean = true,
+    /** 回复下方的操作栏用小一号的格子，和复制、重新回答一致；播放胶囊保留48。 */
+    compact: Boolean = false,
     onClick: () -> Unit,
 ) {
     val (icon, label) = when (status) {
@@ -86,11 +88,12 @@ internal fun NmReplyPlaybackButton(
         ReplySpeechStatus.COMPLETED -> Icons.Outlined.Replay to R.string.nm_reply_speech_restart
     }
     val colors = MaterialTheme.colorScheme
-    val tint = if (status == ReplySpeechStatus.PLAYING || status == ReplySpeechStatus.PAUSED) {
-        colors.primary
-    } else {
-        colors.onSurfaceVariant
+    val active = status == ReplySpeechStatus.PLAYING || status == ReplySpeechStatus.PAUSED
+    if (compact) {
+        ReplyActionIcon(icon, stringResource(label), enabled = enabled, tint = if (active) colors.primary else null, onClick = onClick)
+        return
     }
+    val tint = if (active) colors.primary else colors.onSurfaceVariant
     IconButton(
         onClick = onClick,
         enabled = enabled,

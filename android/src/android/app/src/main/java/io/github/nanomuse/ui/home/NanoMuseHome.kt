@@ -509,7 +509,9 @@ fun NanoMuseHome(
                     chatRepository = chatRepository,
                     providerRepository = providerRepository,
                     mainSessionId = mainSessionId,
-                    currentSessionId = chatSessionId,
+                    // The main chat's first message turns its draft key into a real id; the drawer marks
+                    // it by the same rule as the home (MainChat.isMain), not by comparing the two keys.
+                    currentSessionId = if (isMainChat) mainSessionId else chatSessionId,
                     onOpenMain = { closeDrawer(); showMain() },
                     onOpenSession = { id -> closeDrawer(); showSession(id) },
                     onNewChat = { closeDrawer(); showSession("__new__${UUID.randomUUID()}") },

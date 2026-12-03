@@ -139,7 +139,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import com.openminis.app.BuildConfig
 import com.openminis.app.R
-import androidx.compose.material3.minimumInteractiveComponentSize // nanoMuse
 import androidx.compose.ui.semantics.Role // nanoMuse
 import com.openminis.app.data.FileMentionIndex
 import com.openminis.app.logging.AppLogger
@@ -380,7 +379,6 @@ internal fun InputCircleButton(
 ) {
     Box(
         modifier = Modifier
-            .minimumInteractiveComponentSize() // nanoMuse: a 48dp target around the 38dp disc
             .size(38.dp)
             .then(
                 if (plain) Modifier else Modifier
@@ -422,7 +420,6 @@ internal fun MicButton(
     val borderColor = if (isRecording || plain) Color.Transparent else ChatColors.inputIconBorder // nanoMuse: plain composer
     Box(
         modifier = Modifier
-            .minimumInteractiveComponentSize() // nanoMuse: a 48dp target around the 38dp disc
             .size(38.dp)
             .background(bg, CircleShape)
             .border(0.5.dp, borderColor, CircleShape)

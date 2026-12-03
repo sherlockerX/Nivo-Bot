@@ -108,7 +108,22 @@ internal fun DrawerSessions(
                 }
             }
             val ungrouped = groups[null].orEmpty()
-            if (query.isBlank()) item("ungrouped:header") {
+            // 有分组时才需要“未分组”这一栏，而且它空着时不显示；没有分组时旁聊直接排在下面。
+            val anyFolder = folders.any {
+                it.id != io.github.nanomuse.chat.GroupNamePolicy.SYSTEM_ID || groups[it.id].orEmpty().isNotEmpty()
+            }
+            if (query.isBlank() && sessions.isEmpty() && !anyFolder && !isSelecting) item("empty") {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+                    Text(stringResource(R.string.nm_drawer_empty_title), style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        stringResource(R.string.nm_drawer_empty_body),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MuseTones.muted,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+            if (query.isBlank() && anyFolder && ungrouped.isNotEmpty()) item("ungrouped:header") {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("${if ("__ungrouped__" in collapsed) "▸" else "▾"} ${stringResource(R.string.nm_ungrouped)} (${ungrouped.size})",
                     style = MaterialTheme.typography.labelLarge,
@@ -119,7 +134,7 @@ internal fun DrawerSessions(
                     enabled = !isDeleting && ungrouped.isNotEmpty(), onCheckedChange = { vm.selectAll(ungrouped.map { it.id }.toSet()) })
                 }
             }
-            if ("__ungrouped__" !in collapsed || query.isNotBlank()) items(ungrouped, key = { it.id }) { session ->
+            if ("__ungrouped__" !in collapsed || query.isNotBlank() || !anyFolder) items(ungrouped, key = { it.id }) { session ->
                 DrawerSessionItem(session, vm, isSelecting, selected, regenerating, query,
                     currentSessionId, false, onOpen, onSetMain,
                     { editing = it }, { deleting = setOf(it) }, repository)

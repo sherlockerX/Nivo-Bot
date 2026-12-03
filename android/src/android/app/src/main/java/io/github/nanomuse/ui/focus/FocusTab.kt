@@ -210,10 +210,15 @@ private fun FocusPage(store:FocusStore,todo:TodoStore,header:@Composable ()->Uni
                     if(mode!="stopwatch") item(key="minutes") {
                         val presets=if(mode=="break") listOf(5,10,15,20) else listOf(5,25,45,60)
                         val custom=minutes.toIntOrNull()?.takeIf { it !in presets }
-                        FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            presets.forEach { value -> FilterChip(selected=minutes==value.toString(),onClick={ minutes=value.toString() },label={ Text(stringResource(R.string.nm_focus_minutes,value)) }) }
+                        // The same choice style as the Tasks filters next door: grey when off, ink when on.
+                        val chipColors=FilterChipDefaults.filterChipColors(containerColor=MuseTones.surface2,
+                            selectedContainerColor=MuseTones.ink,selectedLabelColor=MuseTones.onInk)
+                        FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                            presets.forEach { value -> FilterChip(selected=minutes==value.toString(),onClick={ minutes=value.toString() },
+                                label={ Text(stringResource(R.string.nm_focus_minutes,value)) },colors=chipColors,border=null) }
                             FilterChip(selected=custom!=null,onClick={ customOpen=true },
-                                label={ Text(if(custom!=null) stringResource(R.string.nm_focus_minutes,custom) else stringResource(R.string.nm_focus_custom)) })
+                                label={ Text(if(custom!=null) stringResource(R.string.nm_focus_minutes,custom) else stringResource(R.string.nm_focus_custom)) },
+                                colors=chipColors,border=null)
                         }
                     }
                     item(key="lock") { io.github.nanomuse.ui.focus.lock.LockManualControls(isForced,true,{ isForced=it }) }

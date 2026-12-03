@@ -440,7 +440,9 @@ Commands are read-only, support no mutation or deletion, and reject --out or imp
 
 ## Conversation anchors and running tasks {#conversation-anchors-and-running-tasks}
 
-Every main, side and archive-opened chat has Conversation anchors in its top-right menu. Questions automatically lists prompts and bookmarked replies; Bookmarks lists saved messages. Search examines text in the current conversation. Selecting a result jumps to its original message or matching reply block and briefly highlights it. The bookmark button below a reply and the buttons in the directory toggle the same local state.
+Every main, side and archive-opened chat has Conversation anchors in its top-right menu. Questions automatically lists prompts and bookmarked replies; Bookmarks lists saved messages. Search examines text in the current conversation. Selecting a result jumps to its original message or matching reply block and briefly highlights it. *Add bookmark* in a reply's **More** menu, the filled bookmark that then stays below the reply, and the buttons in the directory toggle the same local state.
+
+Below each reply sit Copy, Read aloud and, on the latest reply, Answer again, then **More** (Add bookmark, Branch from here, Share as image, Share as text) and the turn's time. The icons line up with the reply's text and sit close under it.
 
 Bookmarks store message identities locally, not duplicate text or model context. Database source IDs preserve targets across merged assistant messages and reloads. Jumping to older content expands only the needed history window. Indexing makes no model requests. The search sheet handles its own keyboard without shifting the underlying composer.
 

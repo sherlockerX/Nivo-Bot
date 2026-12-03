@@ -186,7 +186,7 @@ fun SettingsScreen(
                     onClick = onUsageClick,
                 )
             }
-            io.github.nanomuse.ui.muse.MuseGap()
+            // nanoMuse: no extra gap here; each section below brings its own 24dp, so every card is spaced alike.
 
             // -- The agent --
             SettingsSection { // nanoMuse:
@@ -202,11 +202,18 @@ fun SettingsScreen(
                 SettingsRow( // nanoMuse:
                     title = stringResource(R.string.nm_hands_title),
                     icon = Icons.Outlined.TouchApp,
-                    subtitle = stringResource(if (io.github.nanomuse.hands.Hands.enabled(context)) R.string.nm_hands_on else R.string.nm_hands_off), // nanoMuse:
+                    // nanoMuse: On or Off at the row's end, as before, so the row keeps its neighbours' height.
+                    trailing = {
+                        Text(
+                            stringResource(if (io.github.nanomuse.hands.Hands.enabled(context)) R.string.nm_hands_on else R.string.nm_hands_off),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
                     onClick = onHandsClick,
                 )
                 // Mosaic: no Computers or Coding agents rows; both need the relay's hub.
-                SettingsRow(title = stringResource(R.string.settings_env_vars), icon = Icons.Outlined.Terminal, onClick = onEnvVarsClick) // nanoMuse:
+                SettingsRow(title = stringResource(R.string.settings_env_vars), icon = Icons.Outlined.Terminal, onClick = onEnvVarsClick, showDivider = false) // nanoMuse: last row, no line on the card's edge
             }
 
             // -- The phone: what the agent may touch, where its files live --
@@ -216,7 +223,7 @@ fun SettingsScreen(
                 SettingsRow(title = stringResource(R.string.settings_section_storage), icon = Icons.Outlined.Inventory2, onClick = onRootfsClick) // nanoMuse:
                 SettingsRow(title = stringResource(R.string.settings_shared_folders), icon = Icons.Outlined.Folder, onClick = onSharedFoldersClick) // nanoMuse:
                 SettingsRow(title = stringResource(R.string.settings_mount_external_folders), icon = Icons.Outlined.FolderShared, onClick = onMountedFoldersClick) // nanoMuse:
-                SettingsRow(title = stringResource(R.string.settings_backup_restore), icon = Icons.Outlined.Backup, onClick = onBackupClick) // nanoMuse:
+                SettingsRow(title = stringResource(R.string.settings_backup_restore), icon = Icons.Outlined.Backup, onClick = onBackupClick, showDivider = false) // nanoMuse: last row
             }
 
             // -- The app --
@@ -225,12 +232,12 @@ fun SettingsScreen(
                 // Mosaic: no data controls row; it governed what the relay kept of the chats.
                 // nanoMuse: network — the HTTP proxy for own providers and the ChatGPT plan.
                 SettingsRow(title = stringResource(R.string.nm_network_title), icon = Icons.Outlined.Language, onClick = onNetworkClick) // nanoMuse:
-                SettingsRow(title = stringResource(R.string.settings_section_logs), icon = Icons.Outlined.Description, onClick = onLogsClick) // nanoMuse:
+                SettingsRow(title = stringResource(R.string.settings_section_logs), icon = Icons.Outlined.Description, onClick = onLogsClick, showDivider = false) // nanoMuse: last row
             }
 
             // -- About --
             SettingsSection { // nanoMuse:
-                SettingsRow(title = stringResource(R.string.settings_about_minis), icon = Icons.Outlined.Info, onClick = onAboutClick) // nanoMuse:
+                SettingsRow(title = stringResource(R.string.settings_about_minis), icon = Icons.Outlined.Info, onClick = onAboutClick, showDivider = false) // nanoMuse: only row
                 // Mosaic: no privacy-policy, feedback or version rows: they open the nanoMuse site and
                 // GitHub, and the version row checks for releases over the network.
             }

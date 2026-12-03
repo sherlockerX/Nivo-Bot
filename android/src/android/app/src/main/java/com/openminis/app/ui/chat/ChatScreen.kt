@@ -153,7 +153,6 @@ import androidx.compose.material3.Switch
 import com.openminis.app.ui.settings.SettingsSwitch
 import com.openminis.app.BuildConfig
 import com.openminis.app.R
-import androidx.compose.material3.minimumInteractiveComponentSize // nanoMuse
 import androidx.compose.ui.semantics.Role // nanoMuse
 import com.openminis.app.data.FileMentionIndex
 import com.openminis.app.logging.AppLogger
@@ -3893,7 +3892,9 @@ fun ChatScreen(
                 val nmRemoteTail = nmLastId != null && nmLastId.substringBefore('#') in nmRemoteRows
                 val nmResumeShown = canResume && !isStreaming && error == null && !lastAssistantHasError && nmContinueAsk == null && !nmRemoteTail
                 // nanoMuse: 输入和生成时收起点子，额外行计数与实际声明保持一致。
-                val nmDailyIdeasShown = nmHome?.isMainChat == true && !isStreaming && !inputFocused && inputText.isBlank()
+                // nanoMuse: the empty chat's greeting stays while the composer has focus, which it takes on
+                // opening; it gives way once something is typed.
+                val nmDailyIdeasShown = nmHome?.isMainChat == true && !isStreaming && (messages.isEmpty() || !inputFocused) && inputText.isBlank()
                 val nmExtraRows = listOf(nmDailyIdeasShown, compactProgress != null,
                     nmRemoteTail, nmResumeShown, nmStarNudge != null && !isStreaming).count { it }
                 // Mosaic: the reply whose steps are open in the sheet; the row is looked up live so it follows streaming.
@@ -4771,6 +4772,7 @@ fun ChatScreen(
                                     busy = isStreaming,
                                     onMutate = safeMutate,
                                     onOpenSession = { onMoveToSession(it) },
+                                    bubbled = nmHome != null, // nanoMuse: icons line up with the text inside the grey bubble
                                 )
                             }
                             is FlatChatItem.AssistantTyping -> TypingIndicator(nmPresentationVisible) // nanoMuse: 隐藏聊天不绘制动态帧。
@@ -6198,7 +6200,7 @@ fun ChatScreen(
                         val mergedTextStyle = MaterialTheme.typography.bodyMedium.copy(
                             fontSize = 16.5.sp * chatInputFontScale,
                             color = MaterialTheme.colorScheme.onSurface,
-                        )
+                        ).let { if (nmPill) io.github.nanomuse.ui.chat.nmPillTextStyle(it, chatInputFontScale) else it } // nanoMuse: one line box for text and placeholder
                         // [T-android-enter-to-send-broken] Live read of the
                         // "Return key sends" preference. Bound here (not
                         // captured at BasicTextField construction) so a
@@ -6543,6 +6545,21 @@ fun ChatScreen(
                             ),
                             interactionSource = interactionSource,
                             decorationBox = { innerTextField ->
+                                // nanoMuse: in the pill the text and "Message" share one box
+                                // centred on the buttons' line; M3's box put the placeholder on a
+                                // taller line and the field low in a bottom-aligned row.
+                                if (nmPill) {
+                                    val nmNamingCard by viewModel.nmNamingCard.collectAsState()
+                                    io.github.nanomuse.ui.chat.NmPillFieldDecoration(
+                                        showPlaceholder = inputText.isEmpty(),
+                                        placeholder = stringResource(
+                                            if (nmNamingCard != null && nmNamingCard?.chosen == null) R.string.nm_naming_placeholder
+                                            else R.string.nm_composer_placeholder,
+                                        ),
+                                        textStyle = mergedTextStyle,
+                                        innerTextField = innerTextField,
+                                    )
+                                } else
                                 OutlinedTextFieldDefaults.DecorationBox(
                                     value = inputText,
                                     innerTextField = innerTextField,
@@ -6829,7 +6846,6 @@ fun ChatScreen(
                             val nmLangLabel = stringResource(R.string.nm_a11y_speech_language)
                             Box(
                                 modifier = Modifier
-                                    .minimumInteractiveComponentSize() // nanoMuse: a 48dp target around the 38dp disc
                                     .size(38.dp)
                                     .background(ChatColors.inputIconBg, CircleShape)
                                     .border(0.5.dp, ChatColors.inputIconBorder, CircleShape)
@@ -7100,7 +7116,6 @@ fun ChatScreen(
                             // white square in light theme, inverted in dark, matching iOS).
                             Box(
                                 modifier = Modifier
-                                    .minimumInteractiveComponentSize() // nanoMuse: a 48dp target around the 38dp disc
                                     .size(38.dp)
                                     .background(ChatColors.sendButton, CircleShape)
                                     .clip(CircleShape)
@@ -7133,7 +7148,6 @@ fun ChatScreen(
                             }
                             Box(
                                 modifier = Modifier
-                                    .minimumInteractiveComponentSize() // nanoMuse: a 48dp target around the 38dp disc
                                     .size(38.dp)
                                     .background(nmSendBg, CircleShape)
                                     .clip(CircleShape)
