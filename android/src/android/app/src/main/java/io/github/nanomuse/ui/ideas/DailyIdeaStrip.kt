@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -36,6 +37,7 @@ import com.openminis.app.R
 import io.github.nanomuse.ideas.DailyIdeaCategory
 import io.github.nanomuse.ideas.DailyIdeaEdition
 import io.github.nanomuse.ideas.DailyHotTopicPrompt
+import io.github.nanomuse.ui.home.MuseTones
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -63,7 +65,7 @@ internal fun DailyIdeaStripContent(
         ?: DailyIdeaCategory.IDEAS
     val selected = edition.sections.firstOrNull { it.category.key == categoryKey }
         ?: edition.sections.firstOrNull()
-    val shouldShowBody = configuration.fontScale <= 1.3f
+    val shouldShowBody = density.fontScale <= 1.3f
     val typography = MaterialTheme.typography
     // 表情字体可能高于默认label行高，预留与实际文本相同的明确行高。
     val titleStyle = typography.labelLarge.copy(lineHeight = 24.sp)
@@ -86,6 +88,7 @@ internal fun DailyIdeaStripContent(
             } else {
                 Text(stringResource(R.string.nm_daily_ideas_title) + " · " + dailyIdeaDateLabel(edition.localDate),
                     modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             TextButton(onClick = onOpenIdeas, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -97,7 +100,12 @@ internal fun DailyIdeaStripContent(
             items(DailyIdeaCategory.entries, key = { it.key }) { category ->
                 FilterChip(selected = category.key == categoryKey,
                     onClick = { categoryKey = category.key },
-                    label = { Text(dailyIdeaCategoryTitle(category), maxLines = 1) })
+                    label = { Text(dailyIdeaCategoryTitle(category), maxLines = 1) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = MuseTones.surface2,
+                        selectedContainerColor = MuseTones.ink,
+                        selectedLabelColor = MuseTones.onInk),
+                    border = null)
             }
         }
         LazyRow(modifier = Modifier.heightIn(min = cardMinHeight),
@@ -109,7 +117,7 @@ internal fun DailyIdeaStripContent(
                 ?: listOf(DailyIdea("loading", "💡", "Ag中", "Ag中", ""))
             items(cards, key = { it.id }) { idea ->
                 Surface(shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    color = MuseTones.surface2,
                     modifier = Modifier.width(240.dp).heightIn(min = cardMinHeight)
                         .then(if (isLoading) Modifier.graphicsLayer { alpha = 0f }.clearAndSetSemantics { }
                             else Modifier.clickable { onPrefill(idea.prompt) })) {
@@ -118,7 +126,7 @@ internal fun DailyIdeaStripContent(
                             style = titleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (shouldShowBody) Text(idea.body,
                             style = bodyStyle,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = MuseTones.muted,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }

@@ -65,21 +65,6 @@ object HandsApps {
         else -> null
     }
 
-    /** Brings [app] to the front; false when Android refused (the model then finds the icon itself). */
-    fun open(context: Context, app: App): Boolean {
-        io.github.nanomuse.focus.lock.LockAutomation.requireAllowed(context)
-        val pm = context.packageManager
-        val intent = pm.getLaunchIntentForPackage(app.packageName) ?: return false
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-        return try {
-            context.startActivity(intent)
-            true
-        } catch (t: Throwable) {
-            AppLogger.warning(TAG, "open ${app.packageName} failed: ${t.message}")
-            false
-        }
-    }
-
     /** The label of the app that owns [packageName], or the package itself. */
     fun labelOf(context: Context, packageName: String?): String? {
         if (packageName.isNullOrBlank()) return null

@@ -171,6 +171,8 @@ class BrowserUseManager(
 
     /** Deferred for awaiting navigation completion. */
     private var navigationDeferred: CompletableDeferred<Unit>? = null
+    // nanoMuse: 后台网页的登录外跳只上报人工处理要求，不能突然打开用户主屏。
+    @Volatile private var pendingManualNavigation: String? = null
 
     /** Screenshots directory. */
     private val screenshotsDir: File by lazy {
@@ -352,9 +354,11 @@ class BrowserUseManager(
                 // Tab so the user can complete login in their real Chrome
                 // session instead of hitting 403 disallowed_useragent.
                 if (GoogleAuthRouter.shouldRouteExternally(urlStr)) {
-                    if (urlStr != null) {
-                        GoogleAuthRouter.openInCustomTab(view.context, urlStr)
-                    }
+                    // nanoMuse: 只有真实用户点击的浏览器入口可以打开Custom Tab，后台自动化不得代为外跳。
+                    pendingManualNavigation = "USER_ACTION_REQUIRED: Complete Google sign-in manually in the visible browser, then retry. URL: $urlStr"
+                    _isLoading.value = false
+                    navigationDeferred?.complete(Unit)
+                    navigationDeferred = null
                     return true
                 }
                 // T134: route intent://, market://, tel:, mailto:, … out
@@ -651,6 +655,8 @@ class BrowserUseManager(
     // -- Execute Action --
 
     suspend fun execute(input: BrowserActionInput): BrowserActionResult {
+        // nanoMuse: 异步重定向即使发生在上一条工具返回后，也要把阻塞原因交给下一条调用。
+        pendingManualNavigation?.let { pendingManualNavigation = null; return BrowserActionResult.error(it) }
         val prevUrl = withContext(Dispatchers.Main) { webView.url }
         val nmGate = nmGuard(input) // nanoMuse: secret fields refused, pay/send/delete taps approved first
         nmGate.blocked?.let { return it }
@@ -684,6 +690,8 @@ class BrowserUseManager(
                 return BrowserActionResult.error("hand_over is handled by the chat, not by a tab")
         }
 
+        // nanoMuse: 导航与点击期间被拦截的登录不会伪装为成功。
+        pendingManualNavigation?.let { pendingManualNavigation = null; return BrowserActionResult.error(it) }
         // Auto-capture screenshot after visual-change actions
         if (result.success && BrowserAction.visualChangeActions.contains(input.action)) {
             result = attachSnapshot(result)
@@ -725,6 +733,10 @@ class BrowserUseManager(
 
     private suspend fun navigate(urlString: String?): BrowserActionResult {
         if (urlString.isNullOrEmpty()) return BrowserActionResult.error("Missing 'url' parameter")
+        // nanoMuse: 显式导航到登录域也使用同一人工处理边界。
+        if (GoogleAuthRouter.shouldRouteExternally(urlString)) {
+            return BrowserActionResult.error("USER_ACTION_REQUIRED: Complete Google sign-in manually in the visible browser, then retry.")
+        }
 
         var normalized = urlString
         if (!normalized.contains("://")) normalized = "https://$normalized"

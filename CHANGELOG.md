@@ -4,6 +4,45 @@ All notable changes to nanoMuse. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-08 · Vista
+
+- Unified the mobile source version at2.1.0, build66. Removed the Android-only version override so later version generation keeps both platforms aligned. Kept existing app identities and signing configuration.
+
+- Refined the Android floating preview with a blue-grey frame, rounded screen, vector controls and visible state in the collapsed capsule. Added themed button feedback and kept the three main actions at least48dp wide, collapsing when space is insufficient.
+
+- Kept the floating preview's controls above the chat keyboard when enlarging or dragging it, including systems that omit keyboard insets for unfocused overlay windows.
+
+- Moved the Android secondary-screen preview from phone-operation settings into a draggable floating window owned by the existing foreground service. Added enlarge and collapse controls, kept chat keyboard focus, reused pause, takeover and stop controls, and removed preview images on lock, permission loss, account change and task completion.
+
+- Kept Android virtual-screen gesture checks from accumulating inside the requested press duration. Used a fixed monotonic schedule, preserved full checks before each input event and live lease checks during waits, and cancelled excessively late gestures without automatic retry.
+
+- Moved Android virtual-screen bitmap conversion off the main thread into a bounded worker. Preserved the capture deadline and released rejected, interrupted and late image buffers instead of accumulating work.
+
+- Stopped Android virtual-screen app launches from waiting for first-frame rendering inside the short input lease. Retained system acceptance, task-location verification and a fresh screenshot before input.
+
+- Fixed a reproduced Android virtual-screen service startup failure caused by redundant network domain rules during older Shizuku provider initialization, while preserving the existing HTTP policy and system certificate trust anchors.
+- Allowed Android11 and later to probe actual virtual-display capabilities without a brand allowlist. Continued to require independent focus, verified keyboard isolation and content destruction, including runtime checks, without falling back to primary-screen control.
+
+- Reduced Android virtual-screen screenshot and preview frequency at the system SEVERE thermal level, retained pauses at CRITICAL or above, and distinguished unavailable thermal readings from protection-triggered pauses without claiming a measured phone temperature.
+- Kept failed Android virtual-screen resume and takeover attempts paused, preventing later service heartbeats from silently completing a failed control change.
+
+- Gave Android virtual-screen service connections a fixed30-second startup budget and isolated each binding attempt. Detached stale callbacks before requesting service destruction, prevented cancelled queued starts and late callbacks from reviving a connection, and added actionable connection errors and content-free startup diagnostics.
+
+- Added search by app or package name to the Android virtual-screen app picker, with a clear action and an empty-result message. Kept app authorizations unchanged while filtering.
+
+- Prepared the Android-only 2.0.14 (65) build under the existing `io.github.nivo` identity. Kept completed Hands tasks from returning to a paused state after a late control error, dispatched legacy double taps as one continuous action, and limited temporary screenshot writes and cleanup to the original account and managed session files.
+
+- Moved Android phone operation into an authorized virtual display within the existing Hands page. Added preview, pause, manual takeover and same-task clarification, isolated legacy screen commands, and preserved versioned summary checkpoints without automatic replay after restart. Required verified independent display focus and Shizuku, and paused on screen-off, unavailable permissions or unsupported targets instead of operating the primary display. Device behaviour remains subject to target-device acceptance testing.
+- Cancelled Anthropic and Gemini network connections when their Android requests were stopped or timed out, including requests waiting for response headers or a stalled response body.
+- Verified the virtual display's hidden-keyboard policy before launching apps and before input, preventing an accepted fallback policy from opening the keyboard on the primary display. Added a service-owned monotonic resource deadline so a paused or frozen host cannot keep its display indefinitely. Actual vendor input and background behaviour still need device testing.
+
+- Matched Android daily idea categories to the ink selection style and gave idea cards a grey background in both themes. Used the displayed text scale to hide summaries at large sizes while keeping loading height and draft-only taps unchanged.
+- Made the Android Focus card grow with its content, kept long timer values on one line with bounded text sizing, separated the background action from the clock, and enlarged task selection to at least 48 dp without changing the timer lifecycle.
+
+- Fixed Android chat scrolling snapping back when the avatar folded or returned near the history boundary. Measured the header and its reserved space together so short overflowing conversations keep their scroll range.
+
+- Changed Android side-chat group headings to coloured capsules with stable colours, readable light and dark palettes, conversation counts, expand/collapse arrows and at least 48 dp touch targets. Kept search, group selection and conversation menus available, and kept the first group heading visible when its data loaded in a large-text list.
+
 - Brought the Android composer back to its earlier height and set the typed text and *Message* on the line of its buttons. Moved the reply actions close under the reply and in line with its text, with Copy, Read aloud and Answer again in view and the rest under More. Restored the extra large face as the default header size on Android and iPhone, made the Android name tag opaque over scrolling messages, removed the divider under the last row of each settings group, put Hands' On or Off back at the end of its row, and added an empty state to a drawer without side chats. Kept the empty main chat's greeting on screen while the composer has focus and lined it up with the messages, marked the main chat in the Android drawer after its first message, and gave Focus's durations the same grey and ink choice style as the Tasks filters.
 - Moved image handling notices above the measured chat controls, kept dragged speech controls clear of notices, separated tool-image limits from request size, attachment intake limits and read failures, and limited current-image notices to one per user turn. Saved handling details with real assistant replies in the thinking and execution record.
 - Simplified the mobile chat header to the current model and a short action, removed repeated assistant names, and linked the empty chat's lesson suggestion to the matching skill. Moved Android chat notices above the input area and added confirmed swipe deletion to iPhone drawer conversations.

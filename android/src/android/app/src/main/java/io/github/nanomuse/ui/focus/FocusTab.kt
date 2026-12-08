@@ -301,37 +301,11 @@ private fun defaultFocusTask(tasks:List<TodoTask>,rows:List<FocusSession>):Strin
 @Composable
 private fun FocusCard(active:FocusSession?,store:FocusStore,background:java.io.File?,idleMs:Long,title:String?,
     onPickTask:(()->Unit)?,onChangeBackground:()->Unit) {
-    val white=androidx.compose.ui.graphics.Color.White
-    val shade=androidx.compose.ui.graphics.Color.Black
-    Surface(shape=RoundedCornerShape(26.dp)) {
-        Box(Modifier.fillMaxWidth().height(220.dp)) {
-            FocusLandscape(Modifier.fillMaxSize())
-            background?.let { coil.compose.AsyncImage(it,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop) }
-            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(
-                androidx.compose.ui.graphics.Color.Transparent,shade.copy(alpha=.6f)))))
-            IconButton(onClick=onChangeBackground,modifier=Modifier.align(Alignment.TopEnd).padding(4.dp)) {
-                Icon(Icons.Outlined.Wallpaper,stringResource(R.string.nm_focus_change_background),tint=white,
-                    modifier=Modifier.background(shade.copy(alpha=.3f),androidx.compose.foundation.shape.CircleShape).padding(7.dp).size(20.dp))
-            }
-            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(20.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                if(active!=null) FocusCardClock(active,store)
-                else Text(formatFocusDuration(idleMs),style=focusFigures(),color=white)
-                val label=title ?: stringResource(R.string.nm_focus_choose_task)
-                if(onPickTask!=null) Row(Modifier.clip(RoundedCornerShape(8.dp))
-                    .clickable(onClickLabel=stringResource(R.string.nm_focus_choose_task),onClick=onPickTask)
-                    .heightIn(min=40.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Text(label,Modifier.weight(1f,fill=false),color=white,style=MaterialTheme.typography.titleMedium,
-                        fontWeight=FontWeight.SemiBold,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    Icon(Icons.Outlined.ExpandMore,null,Modifier.size(20.dp),tint=white)
-                } else Text(label,color=white,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold,
-                    maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            }
-        }
+    FocusTimerCard(background,title,onPickTask,onChangeBackground) {
+        if(active!=null) FocusCardClock(active,store)
+        else FocusTimerDigits(formatFocusDuration(idleMs))
     }
 }
-
-@Composable
-private fun focusFigures()=MaterialTheme.typography.displayMedium.copy(fontWeight=FontWeight.Medium,fontFeatureSettings="tnum")
 
 /** 秒表只重组自己的区域，到达目标才请求持久结算。 */
 @Composable
@@ -357,7 +331,7 @@ private fun FocusCardClock(row:FocusSession,store:FocusStore) {
     }
     val white=androidx.compose.ui.graphics.Color.White
     val shown=if(row.mode=="stopwatch") elapsed else (row.targetMs-elapsed).coerceAtLeast(0)
-    Text(formatFocusDuration(shown),style=focusFigures(),color=white)
+    FocusTimerDigits(formatFocusDuration(shown))
     // 正计时没有目标时长，进度条没有意义；改为显示开始时刻。
     Text(listOfNotNull(stringResource(modeLabel(row.mode)),
         if(row.status=="paused") stringResource(R.string.nm_focus_paused) else null,

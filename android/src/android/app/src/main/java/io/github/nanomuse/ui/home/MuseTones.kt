@@ -77,5 +77,30 @@ object MuseTones {
     val surface2: Color
         @Composable @ReadOnlyComposable get() = if (dark) Color(0xFF1C1C1E) else Color(0xFFF2F2F7)
 
+    /** Stable group identity, not its name or list position, chooses the drawer capsule's tint. */
+    internal fun groupHeaderColors(groupId: String?, dark: Boolean): MuseGroupColors {
+        if (groupId == null || groupId == io.github.nanomuse.chat.GroupNamePolicy.SYSTEM_ID) {
+            return if (dark) MuseGroupColors(Color(0xFF26262A), Color(0xFFD0D0D6))
+                else MuseGroupColors(Color(0xFFF2F2F7), Color(0xFF50505A))
+        }
+        val palette = if (dark) darkGroups else lightGroups
+        return palette[(groupId.hashCode().toLong() and 0xFFFFFFFFL).rem(palette.size).toInt()]
+    }
+
+    private val lightGroups = listOf(
+        MuseGroupColors(Color(0xFFE8EFF8), Color(0xFF344B6B)),
+        MuseGroupColors(Color(0xFFE7F2EB), Color(0xFF315C46)),
+        MuseGroupColors(Color(0xFFF1EBF6), Color(0xFF5D456D)),
+        MuseGroupColors(Color(0xFFF9EFE0), Color(0xFF6C522C)),
+    )
+    private val darkGroups = listOf(
+        MuseGroupColors(Color(0xFF1C2A3C), Color(0xFFBDD2EC)),
+        MuseGroupColors(Color(0xFF1B3027), Color(0xFFB5DCC6)),
+        MuseGroupColors(Color(0xFF2E2437), Color(0xFFD5C1E4)),
+        MuseGroupColors(Color(0xFF362B1D), Color(0xFFE7D1AE)),
+    )
+
     private fun Color.luminance(): Float = 0.2126f * red + 0.7152f * green + 0.0722f * blue
 }
+
+internal data class MuseGroupColors(val container: Color, val content: Color)

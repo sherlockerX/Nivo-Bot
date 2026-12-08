@@ -26,3 +26,6 @@
 # NOTE FOR VERIFICATION: debug builds don't minify, so this bug is invisible
 # there. Any change here must be checked against an assembleRelease APK.
 -keep class io.codeconcept.realtimecutvadlibrary.** { *; }
+
+# nanoMuse: Shizuku通过类名和公开构造器加载副屏Binder服务。
+-keep class io.github.nanomuse.hands.vscreen.platform.VirtualScreenUserService { *; }

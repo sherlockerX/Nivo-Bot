@@ -22,7 +22,7 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="GPL-3.0-or-later"></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B-green" alt="Android 8.0 or later">
-  <a href="docs/releases/v2.0.13.md"><img src="https://img.shields.io/badge/Android-v2.0.13-blue" alt="Android v2.0.13"></a>
+  <a href="docs/releases/v2.1.0.md"><img src="https://img.shields.io/badge/source-v2.1.0-blue" alt="Source version 2.1.0"></a>
   <br>
   <a href="https://nivo.8666886.xyz/">Website</a> · <a href="https://github.com/sherlockerX/Nivo-Bot/issues">Issues</a> · <a href="OPEN_SOURCE.md">Contribute</a>
 </p>

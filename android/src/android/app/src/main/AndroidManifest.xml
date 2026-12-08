@@ -490,6 +490,13 @@
             </intent-filter>
         </activity>
 
+        <!-- nanoMuse: 副屏任务沿用手机操作入口，前台通知支持本次任务暂停和停止。 -->
+        <service android:name="io.github.nanomuse.hands.vscreen.ScreenForegroundService"
+            android:exported="false" android:stopWithTask="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-initiated automation of authorized apps on an isolated virtual display" />
+        </service>
+
         <!-- Agent foreground service -->
         <!-- T-android-fgs-timeout-crash: type=mediaPlayback to escape the
              dataSync 6h cap. See FOREGROUND_SERVICE_MEDIA_PLAYBACK

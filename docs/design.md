@@ -119,12 +119,34 @@ complete, delete or move a task to tomorrow, and the field to add one at the bot
 on the timer with the task it will count for, a few durations and Custom, today's total and the
 last sessions; the records, history and statistics, are one tap away.
 
+On Android, daily ideas use ink for the selected category and `surface-2` for the other
+categories and idea cards. At a text-density scale above 1.3, a card keeps its title and omits
+its summary. Loading and loaded cards reserve the same height; tapping still only fills the
+draft, leaving the person to send it.
+
+The Android Focus card starts at 220 dp and grows with its content. Its time stays on one line,
+using a smaller size when necessary, down to 20 sp. Status and task text keep the theme's type
+scale. The background action has its own space above the clock, and task selection has a
+minimum height of 48 dp. This layout does not change how a session starts, pauses or finishes.
+
 Mosaic keeps one Add a piece action for camera, photos and reflections, with a shape capsule on
 the canvas. A new focus reflection gets a brief View action after saving. Coach cards prioritise
 the skill, current unit and status; detailed progress stays in the profile, whose training action
 remains at the bottom. A chat suggestion opens that profile and does not start training for the
 person. The chat's idle status can name the current model; running status names the action, while
 full tool arguments remain in the details. Android notices sit above the measured input area.
+
+On Android, folding the chat avatar keeps the conversation's scroll range unchanged. The
+header and its clear reserve are measured together, including the status bar and any topic
+row, so a chat just longer than the screen can still scroll to either end. Landscape keeps
+the compact header without the portrait reserve.
+
+On Android, side-chat group headings are rounded capsules with a quiet colour chosen from the
+stable group identity, so renaming or reordering a group keeps its colour. The heading retains
+its name, conversation count and expand/collapse arrow, with a touch target of at least 48 dp.
+Ungrouped and system conversations use a neutral capsule. Search still shows matching chats
+directly, and group selection and conversation menus keep their existing actions. The first
+group heading stays visible when opening a list with large text, while its saved groups load.
 
 Mobile settings use grouped rows. Only the model summary needs a separate card. On iPhone the
 system list supplies row spacing, separators and navigation; appearance choices share one page,

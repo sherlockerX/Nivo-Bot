@@ -1403,10 +1403,17 @@ fun ChatScreen(
     // contribute zero — that's a strict lower bound, so we can only
     // under-show the button, never flash it near an end.
     // nanoMuse: the face gives way to the name tag while the person reads back through the chat,
-    // and in landscape, where height is short (docs/design.md).
-    val nmHeaderCollapsed = nmHome != null && (
-        androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE ||
-            (contentOverflows.value && !isNearBottom.value))
+    // and in landscape, where height is short (docs/design.md). It comes back at the newest
+    // message and at the start of the chat. While it is away for reading, the list keeps the
+    // room of the full header: the fold must not shorten the list, or a
+    // chat a little taller than the screen lost its scroll range, fell back to the newest
+    // message and brought the face back, over and over, and the list felt stuck.
+    val nmLandscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
+        android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val nmReadingBack = nmHome != null && !nmLandscape &&
+        contentOverflows.value && !isNearBottom.value && listState.canScrollForward
+    val nmHeaderCollapsed = nmHome != null && (nmLandscape || nmReadingBack)
+    val nmFoldReserve = if (nmReadingBack) (nmAvatarSize.disc ?: 10.dp) - 10.dp else 0.dp
     val itemSizeByIndex = remember(listState) { mutableStateMapOf<Int, Int>() }
     LaunchedEffect(listState) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo }
@@ -2663,8 +2670,11 @@ fun ChatScreen(
         containerColor = ChatColors.background,
         contentWindowInsets = WindowInsets(0),
         topBar = {
-            // nanoMuse: 专题栏固定在标题下方，不占据回复末尾或影响消息锚点。
-            Column {
+            // nanoMuse: reserve belongs to the same measure pass as the folding header.
+            // Adding it to the list's Scaffold padding could mix old height with new reserve
+            // for one frame and clamp a short chat back to the bottom. The clear space stays
+            // outside the glass, and the topic row still participates in the measured inset.
+            Column(Modifier.padding(bottom = nmFoldReserve)) {
             // nanoMuse: the header is an overlay. The list slides underneath and
             // the scrim melts it away: a soft shade at the top edge dissolving
             // to clear, never a bar.
@@ -4207,7 +4217,7 @@ fun ChatScreen(
                     // measured height (status bar included), plus breathing room.
                     // The bottom clears the floating pill bar the same way.
                     contentPadding = PaddingValues(
-                        top = 8.dp + if (nmHome != null) padding.calculateTopPadding() else 0.dp, // nanoMuse: 首条消息能完整滚出标题。
+                        top = 8.dp + if (nmHome != null) padding.calculateTopPadding() else 0.dp, // nanoMuse: 标题与折叠留白在同次测量中共同确定边距。
                         // nanoMuse: use this layout pass's full footer height.
                         bottom = bottomChromeHeight + bottomReserve,
                     ),
