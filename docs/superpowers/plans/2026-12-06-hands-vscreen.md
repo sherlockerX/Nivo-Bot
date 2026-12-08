@@ -2,11 +2,11 @@
 
 > 执行方式：使用superpowers:subagent-driven-development分工实施，先验证逻辑，再接入系统，最后独立审查。开发阶段保留本地改动与既有应用身份。2026-12-08用户授权将当前版本更新为2.1.0并推送GitHub；应用身份保持不变。
 
-**目标：**将原Android手机操作原地升级为唯一使用虚拟副屏的控制链，保留原聊天、模型、任务和设置入口。
+**目标**：将原Android手机操作原地升级为唯一使用虚拟副屏的控制链，保留原聊天、模型、任务和设置入口。
 
-**架构：**原Hands负责模型与任务循环，统一控制器负责副屏观察、输入、应用打开和控制权。现有Shizuku授权启动受限UserService，App持续消费ImageReader；旧CLI只适配受控协议，失败不回退主屏。用户手动导航、强制专注守护及非UI工具保留各自职责。
+**架构**：原Hands负责模型与任务循环，统一控制器负责副屏观察、输入、应用打开和控制权。现有Shizuku授权启动受限UserService，App持续消费ImageReader；旧CLI只适配受控协议，失败不回退主屏。用户手动导航、强制专注守护及非UI工具保留各自职责。
 
-**技术栈：**现有Kotlin、Compose、协程、Shizuku13.1.5、Android原生VirtualDisplay/Binder/ImageReader，不新增Gradle模块或迁移数据库。
+**技术栈**：现有Kotlin、Compose、协程、Shizuku13.1.5、Android原生VirtualDisplay/Binder/ImageReader，不新增Gradle模块或迁移数据库。
 
 ## 基线与证据
 

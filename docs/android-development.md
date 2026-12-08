@@ -72,7 +72,7 @@ Nivo的Android和iOS发行版本为`2.0.10(61)`。Android包名为`io.github.niv
 
 脚本创建RSA3072签名密钥、公钥证书和Windows DPAPI加密凭据，目录只允许当前用户和SYSTEM访问。`android/keystore.properties`只保存证书路径和别名，不存口令。构建时临时注入口令环境变量，结束后恢复。不得将密钥目录、凭据XML或签名配置打进开源包。凭据XML只能在原Windows用户和机器解密：迁移电脑前需在本机将口令转存密码管理器，并单独备份密钥；不能只复制XML就认为完成备份。
 
-**包名与签名共同影响安装兼容性。**新包`io.github.nivo`有自己的私有目录、Keystore和权限。使用不同证书的同包名Debug和Release也不能直接互相覆盖。迁移仅使用[已支持的备份类别](releases/v2.0.9.md#moving-from-the-old-android-package)，保留旧应用查看心得、教练和专注历史等尚不能完整迁移的记录。
+**包名与签名共同影响安装兼容性**。新包`io.github.nivo`有自己的私有目录、Keystore和权限。使用不同证书的同包名Debug和Release也不能直接互相覆盖。迁移仅使用[已支持的备份类别](releases/v2.0.9.md#moving-from-the-old-android-package)，保留旧应用查看心得、教练和专注历史等尚不能完整迁移的记录。
 
 ## 必须保持的约束
 

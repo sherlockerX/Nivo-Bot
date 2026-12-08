@@ -6,7 +6,7 @@
 
 ## 2.0.5的构建记录
 
-**2.0.5(56)**的发布CI已通过，对应[运行44517545021](https://github.com/sherlockerX/Nivo-Bot/actions/runs/44517545021)和提交`4e473f9138afe84d38e0f62c113a3a5c2a1cf7d4`。691项便携测试全部通过，0失败；未签名设备构建、应用测试目标`build-for-testing`及`NanoMuse/`零警告检查也均通过。应用测试编译不会执行应用XCTest测试，也不等于iPhone真机验收。
+`2.0.5(56)`的发布CI已通过，对应[运行44517545021](https://github.com/sherlockerX/Nivo-Bot/actions/runs/44517545021)和提交`4e473f9138afe84d38e0f62c113a3a5c2a1cf7d4`。691项便携测试全部通过，0失败；未签名设备构建、应用测试目标`build-for-testing`及`NanoMuse/`零警告检查也均通过。应用测试编译不会执行应用XCTest测试，也不等于iPhone真机验收。
 
 已检查的[未签名IPA](https://nivo.8666886.xyz/downloads/Nivo-Bot-v2.0.5-unsigned.ipa)版本为**2.0.5(56)**，架构为arm64，最低要求iOS16。主应用与3个扩展的版本一致，均不含代码签名或描述文件。工作流在编译测试目标前保留未签名设备应用，使用独立副本生成供自行签名的IPA。iPhone通知、引导式访问、登录、真实模型回复、CloudKit、音频和页面切换仍未验收。iOS不提供Android的强制锁定计划与应用白名单。
 

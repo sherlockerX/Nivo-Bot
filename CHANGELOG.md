@@ -4,10 +4,10 @@ All notable changes to nanoMuse. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-08 · Vista
+
 - Fixed iOS Mosaic flower and star coordinate type inference so the portable Swift target can compile without changing saved layouts.
 - Fixed iOS header view returns and localized file-step labels that prevented the device Release build from compiling.
-
-## [2.1.0] - 2026-12-08 · Vista
 
 - Unified the mobile source version at2.1.0, build66. Removed the Android-only version override so later version generation keeps both platforms aligned. Kept existing app identities and signing configuration.
 
