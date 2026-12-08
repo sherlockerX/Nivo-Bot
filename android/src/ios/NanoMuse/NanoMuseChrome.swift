@@ -240,7 +240,7 @@ struct NanoMuseMuseHeader<Leading: View, Trailing: View>: View {
         // 把头像和胶囊整体下移到按钮下方，大号头像不受影响。
         let pillTop = disc.map { $0 - nmPillOverlap } ?? 10
         let clearance = max(0, 56 - pillTop)
-        ZStack(alignment: .top) {
+        return ZStack(alignment: .top) {
             VStack(spacing: 0) {
                 if clearance > 0 { Color.clear.frame(height: clearance) }
                 if let disc {

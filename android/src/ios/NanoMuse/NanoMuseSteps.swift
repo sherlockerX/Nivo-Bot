@@ -87,7 +87,11 @@ enum NanoMuseSteps {
     }
 
     /// 只展示文件名，完整路径和输出留在步骤详情中。
-    private static func fileAction(_ format: String, path: String, fallback: String) -> String {
+    private static func fileAction(
+        _ format: String.LocalizationValue,
+        path: String,
+        fallback: String.LocalizationValue
+    ) -> String {
         let name = (path as NSString).lastPathComponent
         guard !name.isEmpty, name != "/" else { return AppLocalized(fallback) }
         return String(format: AppLocalized(format), String(name.prefix(80)))
