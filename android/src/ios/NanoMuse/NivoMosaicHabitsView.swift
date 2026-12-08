@@ -13,7 +13,12 @@ struct NivoMosaicHabitsView: View {
             List {
                 Section(AppLocalized("Habits")) {
                     ForEach(model.habits.filter { $0.archivedDay == nil }) { habit in row(habit) }
-                    if model.habits.allSatisfy({ $0.archivedDay != nil }) { Text(AppLocalized("No habits yet")).foregroundStyle(.secondary) }
+                    if model.habits.allSatisfy({ $0.archivedDay != nil }) {
+                        // The one empty state (docs/design.md), not a grey line of its own.
+                        NanoMuseEmptyState(symbol: "repeat", title: AppLocalized("No habits yet"),
+                                           message: AppLocalized("Add one and it gets a slot on the days you choose."))
+                            .padding(.vertical, 12)
+                    }
                 }
                 let archived = model.habits.filter { $0.archivedDay != nil }
                 if !archived.isEmpty {
@@ -35,7 +40,8 @@ struct NivoMosaicHabitsView: View {
                 ToolbarItem(placement: .cancellationAction) { Button(AppLocalized("Close")) { dismiss() } }
                 ToolbarItem(placement: .primaryAction) {
                     Button {
-                        editing = NivoMosaicHabit(ownerKey: access.ownerKey, id: "", title: "", weekdays: Set(1...7), createdAt: NivoMosaicViewModel.now)
+                        editing = NivoMosaicHabit(ownerKey: access.ownerKey, id: "", title: "", weekdays: Set(1...7),
+                                                 createdAt: NivoMosaicViewModel.now, shape: NivoMosaicRules.newItemShape)
                     } label: { Image(systemName: "plus") }
                         .accessibilityLabel(AppLocalized("Add habit"))
                 }
@@ -98,7 +104,7 @@ private struct NivoMosaicHabitEditor: View {
                 Section(AppLocalized("Habit")) {
                     TextField(AppLocalized("Title"), text: $habit.title)
                     Picker(AppLocalized("Shape"), selection: Binding(get: { habit.shape ?? "rounded" }, set: { habit.shape = $0 })) {
-                        ForEach(["rounded", "circle", "hexagon", "triangle", "heart", "blob1"], id: \.self) { kind in
+                        ForEach(NivoMosaicDisplay.shapeChoices(current: habit.shape), id: \.self) { kind in
                             Text(NivoMosaicDisplay.shape(kind)).tag(kind)
                         }
                     }

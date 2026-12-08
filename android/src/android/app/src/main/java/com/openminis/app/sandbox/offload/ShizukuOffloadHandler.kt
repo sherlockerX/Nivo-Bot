@@ -70,6 +70,15 @@ class ShizukuOffloadHandler(private val context: Context) : NativeOffloadHandler
             )
         }
 
+        // nanoMuse: 屏幕命令收口副屏；任意exec及未审核特权变更一律拒绝，保留固定只读工具。
+        when (io.github.nanomuse.hands.vscreen.ScreenLegacyAccess.shizuku(group, rest.firstOrNull())) {
+            io.github.nanomuse.hands.vscreen.ScreenLegacyRoute.VIRTUAL_SCREEN ->
+                return io.github.nanomuse.hands.vscreen.ScreenOffloadRouter.shizuku(context, request)
+            io.github.nanomuse.hands.vscreen.ScreenLegacyRoute.REJECT ->
+                return io.github.nanomuse.hands.vscreen.ScreenOffloadRouter.unsupported(request)
+            io.github.nanomuse.hands.vscreen.ScreenLegacyRoute.UTILITY -> Unit
+        }
+
         // Every other group needs binder + permission.
         ShizukuManager.refresh()
         when (val st = ShizukuManager.snapshot.value.state) {
@@ -85,23 +94,8 @@ class ShizukuOffloadHandler(private val context: Context) : NativeOffloadHandler
         return try {
             when (group) {
                 "package" -> handlePackage(rest, args)
-                "permission" -> handlePermission(rest, args)
-                "activity" -> handleActivity(rest, args)
-                "display" -> handleDisplay(rest, args)
-                "settings" -> handleSettings(rest, args)
-                "user" -> handleUser(rest, args)
-                "network" -> handleNetwork(rest, args)
-                "input" -> handleInput(rest, args)
-                "notification" -> handleNotification(rest, args)
-                "file" -> handleFile(rest, args)
                 "device" -> handleDevice(rest, args)
-                "exec" -> handleExec(rest, args)
-                else -> NativeOffloadResult(
-                    2,
-                    "android-shizuku-cli: unknown subcommand '$group'.\n" +
-                        "  - Try `android-shizuku-cli exec $group ${rest.joinToString(" ")}`".trimEnd() + " to run as a raw shell command.\n" +
-                        "  - Run `android-shizuku-cli` with no args to see available subcommands.\n",
-                )
+                else -> io.github.nanomuse.hands.vscreen.ScreenOffloadRouter.unsupported(request) // nanoMuse: 清单外无隐式后备。
             }
         } catch (t: Throwable) {
             AppLogger.warning(TAG, "group=$group failed: ${t.message}")
@@ -1052,66 +1046,23 @@ class ShizukuOffloadHandler(private val context: Context) : NativeOffloadHandler
     companion object {
         private const val TAG = "ShizukuOffload"
 
-        private const val HELP = """android-shizuku-cli — privileged Android system control via Shizuku.
+        // nanoMuse: 帮助只公布审核过的只读工具及副屏操作，明确拒绝特权绕行。
+        private const val HELP = """android-shizuku-cli — read-only utilities and virtual-display control.
 
-Usage:
-  android-shizuku-cli <group> <subcommand> [flags]
-  android-shizuku-cli exec <any shell command>      ← fallback passthrough
+  service status | ping
+  package list [--filter X] | info <package> | path <package>
+  device info | battery | usage [--package P]
+  activity start --package <package> | top
+  input tap <x> <y> | swipe <x1> <y1> <x2> <y2>
+  input key BACK|ENTER | text <text>
 
-Fallback:
-  exec         Run an arbitrary shell command with Shizuku privilege.
-               Use this when no curated subcommand fits — `exec` accepts
-               any `adb shell`-style invocation (pm, am, cmd, dumpsys,
-               settings, wm, ime, appops, input, …) and returns
-               {stdout, stderr, exitCode}. Curated groups below are
-               convenience wrappers around `exec` that return structured
-               JSON for common operations.
-
-Groups:
-  package      list / info / install / uninstall / enable / disable / clear / path
-  permission   list / grant / revoke / appops
-  activity     start / force-stop / kill / broadcast / top
-  display      list / set / reset
-  settings     get / set / delete / list
-  user         list / create / remove / switch / start / stop
-  network      restrict / allow / stats
-  input        tap / swipe / key / text
-  notification list / dismiss / channel
-  file         ls / pull / push / rm
-  device       info / battery / usage
-  service      status / ping
-
-Common flags:
-  --format json|text|csv     output format (default text)
-  --compact                  single-line JSON
-  -q, --quiet                strip envelope (data only on success, error on failure)
-  --user <id>                target user ID
-  --help                     group / subcommand help
-
-Run `android-shizuku-cli <group> --help` for group-specific flags.
+Screen input uses the authorized virtual display and requires a fresh
+observation from android-a11y-cli. It cannot control the main screen.
+Arbitrary exec, global keys and other privileged mutations are unavailable.
+Unsupported requests return ACTION_UNSUPPORTED_ON_VIRTUAL_DISPLAY.
+Common output flags: --format json|text|csv, --compact, -q/--quiet.
 """
-
-        private const val EXEC_HELP = """exec — raw shell passthrough (T341).
-
-Usage:
-  android-shizuku-cli exec <shell command...>     [--timeout-ms N]
-
-Runs the joined argv via `sh -c` under the Shizuku service uid (same
-privilege as `adb shell`). Returns {ok, data:{command, exitCode, stdout,
-stderr, combined}}. On non-zero exit the stdout/stderr are still
-included in `data` so callers can diagnose without re-running.
-
-Examples:
-  android-shizuku-cli exec pm list packages -f
-  android-shizuku-cli exec dumpsys battery
-  android-shizuku-cli exec "settings get global airplane_mode_on"
-  android-shizuku-cli exec "logcat -d -t 200 | grep MyTag"
-
-Notes:
-  - Caller owns quoting/escaping. Metacharacters (; | > backticks) work.
-  - Default timeout 30s; override via --timeout-ms.
-  - Prefer curated subcommands when they exist — they emit structured JSON.
-"""
+        private const val EXEC_HELP = "ACTION_UNSUPPORTED_ON_VIRTUAL_DISPLAY: privileged exec is unavailable."
 
         private const val SERVICE_HELP = """service — Shizuku runtime status.
 

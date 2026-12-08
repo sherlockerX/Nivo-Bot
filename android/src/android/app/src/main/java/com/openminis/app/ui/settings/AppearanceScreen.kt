@@ -149,9 +149,9 @@ fun autoExpandThinkingEnabled(context: Context): Boolean =
 
 // nanoMuse: Muse's header shows only the agent's name; the model group and
 // provider · model under it are off by default and a Setting turns them on.
-const val KEY_NM_HEADER_MODEL = "nm.header_model"  // Boolean, default false
+const val KEY_NM_HEADER_MODEL = "nm.header_model"  // nanoMuse: 默认显示空闲模型，保留显式关闭设置。
 fun headerModelEnabled(context: Context): Boolean =
-    getAppearancePrefs(context).getBoolean(KEY_NM_HEADER_MODEL, false)
+    getAppearancePrefs(context).getBoolean(KEY_NM_HEADER_MODEL, true) // nanoMuse:
 
 // nanoMuse: the agent's steps in the chat — the tool pills, the reasoning
 // blocks, the bar over the composer that opens the Computer sheet — are on
@@ -292,7 +292,7 @@ fun AppearanceScreen(
     var appBaseLevel by remember { mutableIntStateOf(prefs.getInt(KEY_FONT_APP_BASE, 0)) }
     var selectedLanguage by remember { mutableStateOf(prefs.getString(KEY_LANGUAGE, "") ?: "") }
     var selectedAppIcon by remember { mutableStateOf(AppIconRepository.current(context)) }
-    var headerModel by remember { mutableStateOf(prefs.getBoolean(KEY_NM_HEADER_MODEL, false)) } // nanoMuse
+    var headerModel by remember { mutableStateOf(prefs.getBoolean(KEY_NM_HEADER_MODEL, true)) } // nanoMuse
     var showSteps by remember { mutableStateOf(prefs.getBoolean(KEY_NM_SHOW_STEPS, true)) } // nanoMuse: on by default
     var avatarSize by remember { mutableStateOf(io.github.nanomuse.ui.avatar.AvatarSize.current(context)) } // nanoMuse
 

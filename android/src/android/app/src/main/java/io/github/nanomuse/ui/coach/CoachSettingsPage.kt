@@ -14,6 +14,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -36,6 +37,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.openminis.app.R
@@ -76,12 +78,9 @@ private fun PrepAgentPanel(providers: ProviderRepository?) {
     val defaultEntry = remember(providers) { providers?.let { CoachLessonPrep.candidate(it) } }
     val chosen = choices.firstOrNull { it.id == settings.modelEntryId }
     var isChoosingModel by remember { mutableStateOf(false) }
+    var isExplanationExpanded by remember { mutableStateOf(false) }
     Panel {
         SectionTitle(stringResource(R.string.nm_coach_settings_prep))
-        Text(stringResource(R.string.nm_coach_settings_prep_body), style = MaterialTheme.typography.bodyMedium)
-        Text(stringResource(R.string.nm_coach_settings_prep_limits), style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        HorizontalDivider(color = io.github.nanomuse.ui.home.MuseTones.hairline)
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
             .toggleable(value = settings.isEnabled, role = Role.Switch) { CoachPrepSettings.setEnabled(context, it) },
             verticalAlignment = Alignment.CenterVertically) {
@@ -91,6 +90,25 @@ private fun PrepAgentPanel(providers: ProviderRepository?) {
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Switch(checked = settings.isEnabled, onCheckedChange = null)
+        }
+        val explanationState = stringResource(
+            if (isExplanationExpanded) R.string.nm_coach_explanation_expanded else R.string.nm_coach_explanation_collapsed,
+        )
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .clickable(role = Role.Button) { isExplanationExpanded = !isExplanationExpanded }
+                .semantics { stateDescription = explanationState },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(stringResource(R.string.nm_coach_how_it_works), modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium)
+            Icon(if (isExplanationExpanded) Icons.Filled.KeyboardArrowDown else Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                contentDescription = null)
+        }
+        if (isExplanationExpanded) {
+            Text(stringResource(R.string.nm_coach_settings_prep_body), style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.nm_coach_settings_prep_limits), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         HorizontalDivider(color = io.github.nanomuse.ui.home.MuseTones.hairline)
         Box {

@@ -42,6 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,10 +56,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
@@ -89,14 +91,27 @@ fun LibraryTab(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val accountEpoch by io.github.nanomuse.account.AccountData.epoch.collectAsState()
     var segment by rememberSaveable { mutableStateOf(0) }
-    var entries by remember { mutableStateOf<List<LibraryEntry>?>(null) }
+    var entries by remember(accountEpoch) { mutableStateOf<List<LibraryEntry>?>(null) }
+    var scanFailed by remember(accountEpoch) { mutableStateOf(false) }
+    var retry by remember { mutableStateOf(0) }
 
     // Rescan whenever the tab comes back to the foreground: the agent may have written
     // something while the user was in the chat.
-    LaunchedEffect(lifecycleOwner) {
+    LaunchedEffect(lifecycleOwner, accountEpoch, retry) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            entries = LibraryIndex.scan(context, chatRepository)
+            scanFailed = false
+            try {
+                val operation = io.github.nanomuse.account.AccountData.captureOperation()
+                val owner = io.github.nanomuse.account.AccountData.key(context)
+                val found = LibraryIndex.scan(context, chatRepository)
+                operation.requireCurrent()
+                entries = found
+                io.github.nanomuse.ui.home.LibrarySeen.mark(context, owner)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) { scanFailed = true }
         }
     }
 
@@ -105,12 +120,13 @@ fun LibraryTab(
         entries.orEmpty().filter { it.kind == kind }
     }
 
+    // The header stays put above the list; the list scrolls under it.
+    Column(Modifier.fillMaxSize().background(ChatColors.background)) {
+    header()
     LazyColumn(
-        modifier = Modifier.fillMaxSize().background(ChatColors.background),
-        // The last row ends above the floating pill, which overlays the page.
+        modifier = Modifier.weight(1f).fillMaxWidth(),
         contentPadding = PaddingValues(bottom = 24.dp + bottomInset),
     ) {
-        item(key = "header") { header() }
         item(key = "segments") {
             Segmented(
                 labels = listOf(stringResource(R.string.nm_library_artifacts), stringResource(R.string.nm_library_media)),
@@ -119,39 +135,27 @@ fun LibraryTab(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
             )
         }
-        if (entries != null && shown.isEmpty()) {
+        if (scanFailed) {
+            item(key = "error") {
+                io.github.nanomuse.ui.home.MuseErrorState(stringResource(R.string.nm_library_scan_failed), onRetry = { retry += 1 })
+            }
+        } else if (entries == null) {
+            // still scanning: grey rows where the files will be, not a blank page
+            item(key = "loading") { io.github.nanomuse.ui.home.MuseLoadingRows() }
+        } else if (shown.isEmpty()) {
             item(key = "empty") {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(top = 36.dp, start = 32.dp, end = 32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Outlined.LibraryBooks,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(34.dp),
-                    )
-                    Spacer(Modifier.height(14.dp))
-                    Text(
-                        stringResource(if (segment == 0) R.string.nm_library_empty_artifacts_title else R.string.nm_library_empty_media_title),
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        stringResource(if (segment == 0) R.string.nm_library_empty_artifacts_body else R.string.nm_library_empty_media_body),
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
-                }
+                io.github.nanomuse.ui.home.MuseEmptyState(
+                    Icons.AutoMirrored.Outlined.LibraryBooks,
+                    stringResource(if (segment == 0) R.string.nm_library_empty_artifacts_title else R.string.nm_library_empty_media_title),
+                    body = stringResource(if (segment == 0) R.string.nm_library_empty_artifacts_body else R.string.nm_library_empty_media_body),
+                )
             }
         } else {
             items(shown, key = { it.item.file.absolutePath }) { entry ->
                 LibraryRow(entry = entry, onClick = { onPreview(entry.item) }, onOpenSession = onOpenSession)
             }
         }
+    }
     }
 }
 
@@ -176,11 +180,14 @@ fun Segmented(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modi
                     .fillMaxSize()
                     .clip(CircleShape)
                     .background(if (active) io.github.nanomuse.ui.home.MuseTones.fill else io.github.nanomuse.ui.home.MuseTones.surface)
-                    .clickable { onSelect(i) },
+                    // a tab with its state for TalkBack, not a bare clickable box
+                    .semantics { this.selected = active }
+                    .clickable(role = androidx.compose.ui.semantics.Role.Tab) { onSelect(i) },
             ) {
                 Text(
                     label,
-                    fontSize = 14.sp,
+                    fontSize = MaterialTheme.typography.labelLarge.fontSize,
+                    maxLines = 1,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )

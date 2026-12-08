@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -125,6 +126,12 @@ fun CoachPage(header: @Composable () -> Unit, bottomInset: Dp, onChat: (String) 
         }
     }
     val selected = state.tracks.firstOrNull { it.course.id == selectedId } ?: state.tracks.firstOrNull()
+    val profileDay = io.github.nanomuse.coach.CoachDay.key(System.currentTimeMillis(), java.time.ZoneId.systemDefault())
+    val profilePlan = state.plans.lastOrNull { it.courseId == selected?.course?.id && it.localDate == profileDay && it.status == "adopted" }
+    var practiceMinutes by rememberSaveable(spaceEpoch, selected?.course?.id) {
+        mutableIntStateOf(profilePlan?.minutes ?: io.github.nanomuse.coach.CoachPrepSettings.read(context).defaultMinutes)
+    }
+    var practiceNeed by rememberSaveable(spaceEpoch, selected?.course?.id) { mutableStateOf(profilePlan?.need.orEmpty()) }
     // 标题栏在技能档案页显示这项技能的名字。
     LaunchedEffect(selected?.course?.title) { CoachUi.skillTitle.value = selected?.course?.title.orEmpty() }
     val visibleRequest = coachRequest?.takeIf { request ->
@@ -133,11 +140,11 @@ fun CoachPage(header: @Composable () -> Unit, bottomInset: Dp, onChat: (String) 
     }
     // 内部视图切换从顶部开始；进入专题后返回则恢复当前页面位置。
     val scrollState = rememberSaveable(view, selectedId, saver = LazyListState.Saver) { LazyListState() }
-    Column(Modifier.fillMaxSize().background(com.openminis.app.ui.theme.ChatColors.background), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().background(com.openminis.app.ui.theme.ChatColors.background).imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         header()
         LazyColumn(
             state = scrollState,
-            modifier = Modifier.fillMaxHeight().widthIn(max = 920.dp).fillMaxWidth().imePadding(),
+            modifier = Modifier.weight(1f).widthIn(max = 920.dp).fillMaxWidth(),
             contentPadding = PaddingValues(bottom = bottomInset + 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -170,10 +177,17 @@ fun CoachPage(header: @Composable () -> Unit, bottomInset: Dp, onChat: (String) 
             when (view) {
                 "skill" -> coachProfileItems(state, selected, isOpeningPractice, onOpenPractice, onOpenConversation,
                     onCourseAction = { action, courseId -> actions.run(action, courseId) },
-                    onReviewCourse = { courseId -> onChat(context.getString(R.string.nm_coach_prompt_review_course, courseId)) })
+                    onReviewCourse = { courseId -> onChat(context.getString(R.string.nm_coach_prompt_review_course, courseId)) },
+                    minutes = practiceMinutes, need = practiceNeed,
+                    onMinutes = { practiceMinutes = it }, onNeed = { practiceNeed = it })
                 "courses" -> item(key = "course_library") { LibraryPanel(state, selected, actions, onChat, onOpenPractice) }
                 "settings" -> item(key = "coach_settings") { CoachSettingsPage(state, providerRepository) }
                 else -> coachHomeItems(state, isOpeningPractice, onOpenPractice)
+            }
+        }
+        if (view == "skill" && selected != null) {
+            Box(Modifier.widthIn(max = 920.dp).fillMaxWidth().padding(bottom = bottomInset)) {
+                CoachPracticeFooter(state, selected, isOpeningPractice, practiceMinutes, practiceNeed, onOpenPractice)
             }
         }
     }

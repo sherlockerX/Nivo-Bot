@@ -18,6 +18,8 @@ import androidx.compose.material.icons.outlined.NorthWest
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ExposedDropdownMenu // nanoMuse: material3 1.5 moved it out of the box scope.
+import androidx.compose.material3.ExposedDropdownMenuAnchorType // nanoMuse: menuAnchor needs a type since material3 1.5.
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.DropdownMenuItem
@@ -210,7 +212,7 @@ internal fun AddServerForm(
                 readOnly = true,
                 label = { Text(stringResource(R.string.backup_dest_server_type)) },
                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(backendExpanded) },
-                modifier = Modifier.fillMaxWidth().menuAnchor(),
+                modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable), // nanoMuse: the old default, named.
             )
             ExposedDropdownMenu(
                 expanded = backendExpanded,

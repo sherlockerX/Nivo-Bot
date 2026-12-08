@@ -246,8 +246,9 @@ fun AppNavigation(
     // nanoMuse: whether SESSION_LIST renders the home shell (compact windows) — decided here,
     // ahead of the deep-link effects, and published for the non-composable entry points
     // (MainActivity's warm deep links). Written during composition on purpose so the effects
-    // below already see it. Wide windows keep the upstream list/detail behaviour.
-    val nmHomeActive = !shouldUseTwoPane()
+    // below already see it. Wide windows too: the shell trades its pill for a rail there
+    // (NanoMuseHome); the upstream list/detail stays behind Routes.chat(id) and All chats.
+    val nmHomeActive = true
     io.github.nanomuse.ui.home.HomeShell.active = nmHomeActive
     io.github.nanomuse.ui.focus.lock.LockNavigationGuard(navController) // nanoMuse: 强制期间遮住非聊天内容，保留导航图接收锁页请求。
     // nanoMuse: 专注心得跨窗口点击由主导航统一消费，并在打开前持久化草稿关联。
@@ -598,20 +599,9 @@ fun AppNavigation(
         // them keeps working unchanged. On a phone the scaffold resolves to a
         // single pane, so those pushes look and behave exactly as before.
         composable(Routes.SESSION_LIST) {
-            // nanoMuse: compact windows open on the home shell (main chat +
-            // bottom tabs); the upstream split keeps wide windows.
-            if (!shouldUseTwoPane()) {
-                io.github.nanomuse.ui.home.NanoMuseHome(
-                    navController = navController,
-                    chatRepository = chatRepository,
-                    providerRepository = providerRepository,
-                    memoryRepository = memoryRepository,
-                    skillRepository = skillRepository,
-                    mcpRepository = mcpRepository,
-                )
-            } else
-            ChatSplitScaffoldRoute(
-                initialSessionId = null,
+            // nanoMuse: every window opens on the home shell (main chat + tabs): a bottom pill
+            // when compact, a rail on the left from 840 dp, so each page has a way in.
+            io.github.nanomuse.ui.home.NanoMuseHome(
                 navController = navController,
                 chatRepository = chatRepository,
                 providerRepository = providerRepository,

@@ -34,10 +34,12 @@ class OpenOffloadHandler(private val context: Context) : NativeOffloadHandler {
             return NativeOffloadResult(2, "android-open: missing <url>\n$HELP")
         }
 
-        return tryOpen(url, args)
+        // nanoMuse: AI外链属于屏幕能力，先保留原集成权限门，再由副屏控制器验证调用身份。
+        OffloadGate.enforce("a11y_cli", "android-open", args, request)?.let { return it }
+        return tryOpen(url, args, request)
     }
 
-    private fun tryOpen(url: String, args: OffloadArgs): NativeOffloadResult {
+    private fun tryOpen(url: String, args: OffloadArgs, request: NativeOffloadRequest): NativeOffloadResult {
         return try {
             // T259: intent: / android-app: URIs encode action + categories +
             // extras + flags inline (e.g. ACTION_SET_ALARM with HOUR/MINUTES
@@ -63,11 +65,11 @@ class OpenOffloadHandler(private val context: Context) : NativeOffloadHandler {
             }
             val resolved = intent.resolveActivity(context.packageManager)
             Log.d(TAG, "startActivity url='$url' action=${intent.action} resolved=${resolved?.flattenToShortString()}")
-            context.startActivity(intent)
-            NativeOffloadResult(0, OffloadOutput.formatBody("Opened: $url", args) + "\n")
+            // nanoMuse: 只能启动授权副屏目标，需人工完成的Intent直接返回可处理错误。
+            io.github.nanomuse.hands.vscreen.ScreenOffloadRouter.open(context, request, intent)
         } catch (e: ActivityNotFoundException) {
             Log.w(TAG, "no handler for '$url'")
-            maybeFallback(url, e, args)
+            maybeFallback(url, e, args, request)
         } catch (e: SecurityException) {
             val body = JSONObject().put("error", "open_denied")
                 .put("message", "The system refused to open this URL: ${e.message}")
@@ -98,7 +100,7 @@ class OpenOffloadHandler(private val context: Context) : NativeOffloadHandler {
      * Fallback rules for URLs that couldn't be resolved. Returns a friendly
      * error message with a hint the model can relay to the user.
      */
-    private fun maybeFallback(url: String, original: ActivityNotFoundException, args: OffloadArgs): NativeOffloadResult {
+    private fun maybeFallback(url: String, original: ActivityNotFoundException, args: OffloadArgs, request: NativeOffloadRequest): NativeOffloadResult {
         // market: → Huawei AppGallery on HMS-only devices
         if (url.startsWith("market://") && OsCompat.isHuawei) {
             val pkg = Uri.parse(url).getQueryParameter("id")
@@ -106,7 +108,7 @@ class OpenOffloadHandler(private val context: Context) : NativeOffloadHandler {
             if (pkg.isNotBlank()) {
                 val ag = "https://appgallery.huawei.com/app/$pkg"
                 Log.d(TAG, "market: redirect → AppGallery $ag")
-                return tryOpen(ag, args)
+                return tryOpen(ag, args, request) // nanoMuse: OEM外链兼容仍走同一个副屏入口。
             }
         }
 

@@ -3,8 +3,8 @@
 //  nanoMuse
 //
 //  The Muse shell on iPhone and iPad: one main chat pinned to the Chat tab,
-//  a bottom bar for Chat / Feed / Ideas / Goals / Library, and a side
-//  drawer with the other chats. The upstream split layout (ContentView)
+//  a bottom bar for Chat / Tasks / Focus / Mosaic / Coach, and a side
+//  drawer with Goals, Library and Ideas (secondary pages) and the other chats. The upstream split layout (ContentView)
 //  stays reachable from the drawer and from the Settings switch. The first
 //  run (NanoMuseFirstRun) shows in front of it all until the account and a
 //  model are in. Android: ui/home/*.
@@ -38,8 +38,13 @@ enum NanoMuseTab: String, CaseIterable, Identifiable {
     case chat, mosaic, feed, ideas, todo, focus, goals, library
     var id: String { rawValue }
 
-    /// The bar's glyphs. Ideas opens from the drawer, as in the Android build, where Mosaic took its place in the bar.
-    static var bar: [NanoMuseTab] { [.chat, .mosaic, .feed, .goals, .library] }
+    /// The bar's glyphs, in the Android build's order (docs/design.md). Goals, Library and Ideas
+    /// are not in the bar: they open from the drawer as secondary pages.
+    static var bar: [NanoMuseTab] { [.chat, .todo, .focus, .mosaic, .feed] }
+
+    /// A page that opens from the drawer over the current tab: a back arrow, no bar, and back
+    /// returns to the tab that was showing before.
+    var isSecondary: Bool { !Self.bar.contains(self) }
 
     var title: String {
         switch self {
@@ -62,8 +67,8 @@ enum NanoMuseTab: String, CaseIterable, Identifiable {
         case .ideas: return "lightbulb"
         case .todo: return "checklist"
         case .focus: return "timer"
-        case .goals: return "checkmark.square"
-        case .library: return "square.grid.2x2"
+        case .goals: return "flag"
+        case .library: return "folder"
         }
     }
 
@@ -75,8 +80,8 @@ enum NanoMuseTab: String, CaseIterable, Identifiable {
         case .ideas: return "lightbulb.fill"
         case .todo: return "checklist"
         case .focus: return "timer"
-        case .goals: return "checkmark.square.fill"
-        case .library: return "square.grid.2x2.fill"
+        case .goals: return "flag.fill"
+        case .library: return "folder.fill"
         }
     }
 }
@@ -119,6 +124,9 @@ struct NanoMuseRoot: View {
                     onStart: { setupDone = true },
                     onSettings: { showSetupSettings = true }
                 )
+                .onAppear {
+                    if UserDefaults.standard.string(forKey: "pendingSettingsReopen") != nil { showSetupSettings = true }
+                }
                 // The gear opens Muse's settings page; the OpenMinis list is under "All settings".
                 .sheet(isPresented: $showSetupSettings, onDismiss: {
                     if opensClassicSettingsAfterSetup {
@@ -130,7 +138,7 @@ struct NanoMuseRoot: View {
                         NanoMuseSettingsHomeView(onAllSettings: {
                             opensClassicSettingsAfterSetup = true
                             showSetupSettings = false
-                        })
+                        }, showsCloseButton: true)
                     }
                 }
                 .sheet(isPresented: $showClassicSettings) {
@@ -154,6 +162,8 @@ struct NanoMuseRoot: View {
             if accountData.isChangingAccount { NivoAccountRecoveryOverlay() }
         }
         .task {
+            // The focus session on the Lock Screen follows the life model from launch on.
+            NivoFocusLiveActivity.shared.start()
             await accountData.start()
             await startAccountServices()
         }
@@ -395,6 +405,8 @@ struct NanoMuseHomeView: View {
     @StateObject private var rename = NanoMuseRenamePrompt()
 
     @State private var tab: NanoMuseTab = .chat
+    /// The bar tab a secondary page (Goals, Library, Ideas) returns to.
+    @State private var returnTab: NanoMuseTab = .chat
     @State private var drawerOpen = false
     @State private var chatPath: [String] = []
     @State private var thinkingAvailability: [String: Bool] = [:]
@@ -416,6 +428,8 @@ struct NanoMuseHomeView: View {
     @State private var agentName = NanoMuseHomeView.currentAgentName()
     /// Reduce Motion on: the bottom bar fades out for the keyboard instead of sliding down.
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Regular on an iPad: the five glyphs stand in a rail down the leading edge, not the pill.
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     /// The agent's name from SOUL.md, "nanoMuse" until it has one.
     static func currentAgentName() -> String {
@@ -427,7 +441,35 @@ struct NanoMuseHomeView: View {
     /// open: the panel's own row — keyboard button, read-aloud, send — would otherwise sit
     /// under the bar with no way back to typing.
     private var bottomBarHidden: Bool {
-        keyboard.visible || (tab == .chat && voiceMode.isVoiceActive)
+        usesRail || tab.isSecondary || keyboard.visible || (tab == .chat && voiceMode.isVoiceActive)
+            || (tab != .chat && roomHidesBar)
+    }
+
+    /// A room showing a page below its first screen (Focus records, a Coach page), as Android
+    /// hides the bar for FocusUi.view and CoachUi.view.
+    @State private var roomHidesBar = false
+
+    /// A regular width (an iPad, docs/design.md) keeps the bar's glyphs in a rail on the leading
+    /// edge, beside every page, secondary ones and the keyboard included.
+    private var usesRail: Bool { sizeClass == .regular }
+
+    /// A glyph of the bar or the rail tapped: another tab opens; the tab that shows goes back to
+    /// its start (Android: reselect).
+    private func pick(_ picked: NanoMuseTab) {
+        guard picked == tab else { tab = picked; return }
+        if picked == .chat { chatPath.removeAll() }
+        NotificationCenter.default.post(name: .nanoMuseReselectTab, object: picked.rawValue)
+    }
+
+    /// Show a page. A secondary page remembers the bar tab under it, so back returns there.
+    private func openPage(_ page: NanoMuseTab) {
+        if page.isSecondary && !tab.isSecondary { returnTab = tab }
+        tab = page
+    }
+
+    /// Back from a secondary page: the tab it was opened over.
+    private func leavePage() {
+        tab = returnTab
     }
 
     var body: some View {
@@ -449,12 +491,25 @@ struct NanoMuseHomeView: View {
         // NavigationStack, so they take the bar's height as a safe-area inset: their content
         // scrolls under the pill too. The pill itself lies over both, aligned to the bottom,
         // inside the safe area.
+        HStack(spacing: 0) {
+        if usesRail {
+            NanoMuseSideRail(selected: $tab, focus: life.activeFocus) { pick($0) }
+                .zIndex(1)
+        }
         ZStack(alignment: .bottom) {
             ZStack {
                 chatLayer
                     .environment(\.nmBottomOverlay, bottomBarHidden ? 0 : NanoMuseBottomBar.height)
                     .environment(\.nmRunLayerVisible, tab == .chat && !drawerOpen && !showClassic && !showNanoMuseSettings)
                     .onPreferenceChange(NanoMuseThinkingAvailabilityKey.self) { thinkingAvailability = $0 }
+                    // The main chat before its first message: a greeting and places to start,
+                    // under the header and clear of the composer (Android: ChatEmptyState).
+                    .overlay(alignment: .top) {
+                        if chatPath.isEmpty && !keyboard.visible {
+                            NanoMuseChatEmptyHost(liveId: main.liveId)
+                                .padding(.top, chatHeaderHeight + 8)
+                        }
+                    }
                     .background(ChatColors.background.ignoresSafeArea())
                     .opacity(tab == .chat ? 1 : 0)
                     .allowsHitTesting(tab == .chat)
@@ -466,18 +521,20 @@ struct NanoMuseHomeView: View {
                                 .frame(height: bottomBarHidden ? 0 : NanoMuseBottomBar.height)
                                 .allowsHitTesting(false)
                         }
+                        // A secondary page has no system bar to swipe back on: a swipe in from the
+                        // leading edge goes back, as a pushed page's would.
+                        .background(NanoMuseEdgeSwipe(enabled: tab.isSecondary && !drawerOpen) { leavePage() })
                         .transition(.opacity)
                 }
             }
             .animation(.easeInOut(duration: 0.15), value: tab)
+            .onPreferenceChange(NanoMuseHidesBarKey.self) { roomHidesBar = $0 }
             if !bottomBarHidden {
-                NanoMuseBottomBar(selected: $tab) { picked in
-                    if picked == tab, picked != .chat { return }
-                    tab = picked
-                }
-                .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                NanoMuseBottomBar(selected: $tab, focus: life.activeFocus) { pick($0) }
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
+        } // HStack: rail and page
         .animation(.easeOut(duration: 0.2), value: bottomBarHidden)
         .overlay {
             NanoMuseDrawer(
@@ -496,9 +553,10 @@ struct NanoMuseHomeView: View {
                     main.pin(id)
                     tab = .chat
                 },
-                onIdeas: { tab = .ideas },
-                onTodo: { tab = .todo },
-                onFocus: { tab = .focus },
+                currentTab: tab,
+                onGoals: { openPage(.goals) },
+                onLibrary: { openPage(.library) },
+                onIdeas: { openPage(.ideas) },
                 onSystemFiles: { showSystemFiles = true },
                 onAllChats: { showClassic = true },
                 onSettings: { showNanoMuseSettings = true }
@@ -548,11 +606,13 @@ struct NanoMuseHomeView: View {
                 NanoMuseSettingsHomeView(onAllSettings: {
                     opensClassicAfterSettings = true
                     showNanoMuseSettings = false
-                })
+                }, showsCloseButton: true)
             }
         }
         .onAppear {
             if main.chatId == nil { main.resolve() }
+            // 语言切换重建根视图后重新呈现设置，由设置页消费目的地。
+            if UserDefaults.standard.string(forKey: "pendingSettingsReopen") != nil { showNanoMuseSettings = true }
             restoreFocusRoom()
             // A notification tap that launched the app cold: the conversation it named.
             if let id = NotificationNavigationStore.shared.takePending() { openSideChat(id) }
@@ -590,17 +650,18 @@ struct NanoMuseHomeView: View {
         .onReceive(NotificationCenter.default.publisher(for: .nanoMuseOpenRoom)) { note in
             // A fence card's "See in Goals" / "Open the feed".
             switch note.object as? String {
-            case "goals": tab = .goals
-            case "feed": tab = .feed
-            case "ideas": tab = .ideas
-            case "todo": tab = .todo
-            case "focus": tab = .focus
-            case "library": tab = .library
+            case "goals": openPage(.goals)
+            case "feed": openPage(.feed)
+            case "ideas": openPage(.ideas)
+            case "todo": openPage(.todo)
+            case "focus": openPage(.focus)
+            case "library": openPage(.library)
+            case "mosaic": openPage(.mosaic)
             default: break
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .nanoMuseOpenRoutines)) { _ in
-            tab = .goals
+            openPage(.goals)
         }
         .onReceive(NotificationCenter.default.publisher(for: .openSessionFromIntent)) { note in
             // A notification tap ("Check-in: … — open to run it") or a Shortcut: show that conversation.
@@ -692,6 +753,7 @@ struct NanoMuseHomeView: View {
                         leading: { drawerDisc },
                         trailing: { chatMenu }
                     )
+                    .environment(\.nmHeaderCollapsible, true)
                     // 每日点子只在点子页显示；放在主聊天页头下方会压住消息列表。
                 }
                 .onGeometryChange(for: CGFloat.self) { proxy in
@@ -734,40 +796,49 @@ struct NanoMuseHomeView: View {
     /// only; Settings and System files are in the drawer, routines in the Goals room.
     private var chatMenu: some View {
         let vm = (main.liveId ?? main.chatId).flatMap { ViewModelCache.shared.get(for: $0) }
+        // Four groups (report 7.1): this conversation, what the agent can use, model and
+        // thinking, voice. The Library sits beside this chat's files.
         return Menu {
-            Button { chatAction(.newChat) } label: { Label(AppLocalized("New Chat"), systemImage: "square.and.pencil") }
-            // Android: rename from the room's menu; a chat that has not been sent yet has no row to name.
-            if let id = main.chatId, !main.isDraft {
-                Button { rename.open(id) } label: { Label(AppLocalized("Rename chat"), systemImage: "pencil") }
+            Section {
+                Button { chatAction(.newChat) } label: { Label(AppLocalized("New Chat"), systemImage: "square.and.pencil") }
+                // Android: rename from the room's menu; a chat that has not been sent yet has no row to name.
+                if let id = main.chatId, !main.isDraft {
+                    Button { rename.open(id) } label: { Label(AppLocalized("Rename chat"), systemImage: "pencil") }
+                }
+                Button { chatAction(.anchors) } label: { Label(AppLocalized("Conversation anchors"), systemImage: "bookmark") }
+                Button { chatAction(.files) } label: { Label(AppLocalized("Browse Chat Files"), systemImage: "doc.text") }
+                Button { openPage(.library) } label: { Label(NanoMuseTab.library.title, systemImage: NanoMuseTab.library.symbol) }
+                Button { chatAction(.tokenUsage) } label: { Label(AppLocalized("Token Usage"), systemImage: "chart.bar") }
+                Button(role: .destructive) { chatAction(.clearChat) } label: { Label(AppLocalized("Clear Chat"), systemImage: "trash") }
             }
-            Button { chatAction(.anchors) } label: { Label(AppLocalized("Conversation anchors"), systemImage: "bookmark") }
-            Button { chatAction(.voiceCall) } label: { Label(AppLocalized("Voice call"), systemImage: "phone") }
-            // Read replies aloud: one switch for every chat, as the side chat's menu has it.
-            Toggle(isOn: Binding(get: { voiceOutput.isEnabled }, set: { on in
-                voiceOutput.isEnabled = on
-                if on { vm?.speechPlayerExpanded = true }
-            })) {
-                Label(AppLocalized("Speak Responses"), systemImage: "speaker.wave.2")
+            Section {
+                Button { chatAction(.skills) } label: { Label(AppLocalized("Skills in Session"), systemImage: "puzzlepiece.extension") }
+                Button { chatAction(.mcps) } label: { Label(AppLocalized("MCPs in Session"), systemImage: "wrench.and.screwdriver") }
+                if vm?.memoryEnabled ?? true {
+                    Button { chatAction(.memories) } label: { Label(AppLocalized("Memories in Session"), systemImage: "brain.head.profile") }
+                }
+                Button { chatAction(.terminal) } label: { Label(AppLocalized("Open Terminal"), systemImage: "terminal") }
+                Button { chatAction(.browser) } label: { Label(AppLocalized("Open Browser"), systemImage: "safari") }
             }
-            if !NanoMuseAppearance.shared.headerModel {
-                Button { chatAction(.model) } label: { Label(AppLocalized("Model"), systemImage: "cpu") }
+            Section {
+                if !NanoMuseAppearance.shared.headerModel {
+                    Button { chatAction(.model) } label: { Label(AppLocalized("Model"), systemImage: "cpu") }
+                }
+                // 聊天视图直接上报能力，未发送的草稿也能选择思考强度。
+                if let key = main.liveId ?? main.chatId, thinkingAvailability[key] == true {
+                    Button { chatAction(.thinking) } label: { Label(AppLocalized("Thinking Intensity"), systemImage: "brain") }
+                }
             }
-            // 聊天视图直接上报能力，未发送的草稿也能选择思考强度。
-            if let key = main.liveId ?? main.chatId, thinkingAvailability[key] == true {
-                Button { chatAction(.thinking) } label: { Label(AppLocalized("Thinking Intensity"), systemImage: "brain") }
+            Section {
+                Button { chatAction(.voiceCall) } label: { Label(AppLocalized("Voice call"), systemImage: "phone") }
+                // Read replies aloud: one switch for every chat, as the side chat's menu has it.
+                Toggle(isOn: Binding(get: { voiceOutput.isEnabled }, set: { on in
+                    voiceOutput.isEnabled = on
+                    if on { vm?.speechPlayerExpanded = true }
+                })) {
+                    Label(AppLocalized("Speak Responses"), systemImage: "speaker.wave.2")
+                }
             }
-            Button(role: .destructive) { chatAction(.clearChat) } label: { Label(AppLocalized("Clear Chat"), systemImage: "trash") }
-            Divider()
-            Button { chatAction(.terminal) } label: { Label(AppLocalized("Open Terminal"), systemImage: "terminal") }
-            Button { chatAction(.browser) } label: { Label(AppLocalized("Open Browser"), systemImage: "safari") }
-            Button { chatAction(.files) } label: { Label(AppLocalized("Browse Chat Files"), systemImage: "folder") }
-            Divider()
-            Button { chatAction(.skills) } label: { Label(AppLocalized("Skills in Session"), systemImage: "puzzlepiece.extension") }
-            Button { chatAction(.mcps) } label: { Label(AppLocalized("MCPs in Session"), systemImage: "wrench.and.screwdriver") }
-            if vm?.memoryEnabled ?? true {
-                Button { chatAction(.memories) } label: { Label(AppLocalized("Memories in Session"), systemImage: "brain.head.profile") }
-            }
-            Button { chatAction(.tokenUsage) } label: { Label(AppLocalized("Token Usage"), systemImage: "chart.bar") }
         } label: {
             NanoMuseRoundDisc(symbol: "ellipsis")
         }
@@ -789,7 +860,7 @@ struct NanoMuseHomeView: View {
         if room == "routines" { drawerOpen = false; showRoutines = true; return }
         guard let selected = NanoMuseTab(rawValue: room == "coach" ? "feed" : room) else { return }
         drawerOpen = false
-        tab = selected
+        openPage(selected)
     }
 
     /// 只有上次留在全屏计时的会话才在冷启动恢复，不打断主动返回聊天的用户。
@@ -844,7 +915,8 @@ struct NanoMuseHomeView: View {
 
     /// What the rooms need for their Muse header.
     private var chrome: NanoMuseRoomChrome {
-        NanoMuseRoomChrome(liveId: main.liveId, name: agentName, hasMainSession: !main.isDraft && main.chatId != nil, onMenu: { drawerOpen = true })
+        NanoMuseRoomChrome(liveId: main.liveId, name: agentName, hasMainSession: !main.isDraft && main.chatId != nil, onMenu: { drawerOpen = true },
+                           onBack: tab.isSecondary ? { leavePage() } : nil, title: tab.title)
     }
 
     /// "Create a goal › Health": the opener goes to the main chat; the model takes it from there (GoalFlow).
@@ -960,11 +1032,17 @@ enum NanoMuseColumn {
 /// percent, with a 1 pt hairline; the current tab shows its filled glyph on a soft indicator
 /// capsule that springs across to the tab tapped next, the others stay outlined and muted. The
 /// pill is as wide as the composer above it (the same 16 pt margins): capped at 420 pt on a
-/// compact width, the column's width on a regular one (NanoMuseColumn).
+/// compact width, the column's width on a regular one (NanoMuseColumn). A long press shows the
+/// glyph's name over it (and the large content viewer at the accessibility text sizes); a running
+/// focus session draws its progress as a ring round the Focus glyph.
 struct NanoMuseBottomBar: View {
     @Binding var selected: NanoMuseTab
+    /// The running or paused focus session, for the ring round the Focus glyph.
+    var focus: NivoFocusSession? = nil
     var onPick: (NanoMuseTab) -> Void
     @Namespace private var indicator
+    /// The glyph whose name shows after a long press.
+    @State private var hint: NanoMuseTab?
     /// Reduce Motion on: the indicator moves to the tapped tab without the spring.
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Regular on an iPad: the pill takes the column's width, the composer's.
@@ -993,36 +1071,33 @@ struct NanoMuseBottomBar: View {
             ForEach(NanoMuseTab.bar) { tab in
                 let isSelected = selected == tab
                 Button {
+                    if !isSelected { UISelectionFeedbackGenerator().selectionChanged() }
                     onPick(tab)
                 } label: {
-                    Group {
-                        if tab == .library {
-                            NanoMuseCategoryShape(filled: isSelected)
-                                .fill(style: FillStyle(eoFill: true))
-                                .frame(width: 24, height: 24)
-                        } else {
-                            Image(systemName: isSelected ? tab.selectedSymbol : tab.symbol)
-                                .font(.system(size: 22, weight: isSelected ? .semibold : .regular))
-                        }
-                    }
-                    .foregroundStyle(isSelected ? NanoMuseTones.tabIndicatorGlyph : Color.secondary)
-                    // The capsule keeps its 60 by 46 (narrower only when the slot is).
-                    .frame(maxWidth: Self.tabSize.width)
-                    .frame(height: Self.tabSize.height)
-                    .background {
-                        if isSelected {
-                            Capsule()
-                                .fill(NanoMuseTones.tabIndicator)
-                                .matchedGeometryEffect(id: "indicator", in: indicator)
-                        }
-                    }
-                    // The slot: an equal share of the pill, all of it tappable.
-                    .frame(maxWidth: .infinity)
-                    .contentShape(Rectangle())
+                    NanoMuseTabGlyph(tab: tab, isSelected: isSelected, focus: focus, indicator: indicator)
+                        // The slot: an equal share of the pill, all of it tappable.
+                        .frame(maxWidth: .infinity)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in showHint(tab) })
+                .overlay(alignment: .top) {
+                    if hint == tab {
+                        Text(tab.title)
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(NanoMuseTones.onInk)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(NanoMuseTones.ink, in: Capsule())
+                            .fixedSize()
+                            .offset(y: -40)
+                            .transition(.opacity)
+                            .accessibilityHidden(true)
+                    }
+                }
                 .accessibilityLabel(Text(tab.title))
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
+                .accessibilityShowsLargeContentViewer { Label(tab.title, systemImage: tab.symbol) }
             }
         }
         .padding(.horizontal, 14)
@@ -1037,6 +1112,124 @@ struct NanoMuseBottomBar: View {
         .frame(maxWidth: .infinity)
         .padding(.horizontal, Self.inset)
         .padding(.bottom, Self.bottomGap)
+    }
+
+    /// The name over a long-pressed glyph, for a moment; a light tap of the haptics with it.
+    private func showHint(_ tab: NanoMuseTab) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        withAnimation(.easeOut(duration: 0.15)) { hint = tab }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
+            if hint == tab { withAnimation(.easeIn(duration: 0.2)) { hint = nil } }
+        }
+    }
+}
+
+/// One glyph of the bar or the rail: the filled glyph on the indicator capsule when it is the
+/// current tab, the outlined one otherwise, and the focus ring round the Focus glyph.
+private struct NanoMuseTabGlyph: View {
+    var tab: NanoMuseTab
+    var isSelected: Bool
+    var focus: NivoFocusSession?
+    var indicator: Namespace.ID
+
+    var body: some View {
+        Group {
+            if tab == .library {
+                NanoMuseCategoryShape(filled: isSelected)
+                    .fill(style: FillStyle(eoFill: true))
+                    .frame(width: 24, height: 24)
+            } else {
+                Image(systemName: isSelected ? tab.selectedSymbol : tab.symbol)
+                    .font(.system(size: 22, weight: isSelected ? .semibold : .regular))
+            }
+        }
+        .overlay { if tab == .focus { NanoMuseFocusRing(session: focus) } }
+        .foregroundStyle(isSelected ? NanoMuseTones.tabIndicatorGlyph : Color.secondary)
+        // The capsule keeps its 60 by 46 (narrower only when the slot is).
+        .frame(maxWidth: NanoMuseBottomBar.tabSize.width)
+        .frame(height: NanoMuseBottomBar.tabSize.height)
+        .background {
+            if isSelected {
+                Capsule()
+                    .fill(NanoMuseTones.tabIndicator)
+                    .matchedGeometryEffect(id: "indicator", in: indicator)
+            }
+        }
+    }
+}
+
+/// Set by a room on a page below its first screen: the shell hides the bar there.
+struct NanoMuseHidesBarKey: PreferenceKey {
+    static let defaultValue = false
+
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
+    }
+}
+
+/// The bar on a regular width (an iPad, docs/design.md): the same five glyphs down the leading
+/// edge on the page's canvas, a hairline between the rail and the page. A long press shows the
+/// glyph's name beside it. Android: MuseNavRail.
+struct NanoMuseSideRail: View {
+    @Binding var selected: NanoMuseTab
+    var focus: NivoFocusSession? = nil
+    var onPick: (NanoMuseTab) -> Void
+    @Namespace private var indicator
+    /// The glyph whose name shows after a long press.
+    @State private var hint: NanoMuseTab?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    static let width: CGFloat = 80
+
+    var body: some View {
+        VStack(spacing: 10) {
+            ForEach(NanoMuseTab.bar) { tab in
+                let isSelected = selected == tab
+                Button {
+                    if !isSelected { UISelectionFeedbackGenerator().selectionChanged() }
+                    onPick(tab)
+                } label: {
+                    NanoMuseTabGlyph(tab: tab, isSelected: isSelected, focus: focus, indicator: indicator)
+                        .frame(width: Self.width)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in showHint(tab) })
+                .overlay(alignment: .leading) {
+                    if hint == tab {
+                        Text(tab.title)
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(NanoMuseTones.onInk)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(NanoMuseTones.ink, in: Capsule())
+                            .fixedSize()
+                            .offset(x: Self.width - 4)
+                            .transition(.opacity)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .accessibilityLabel(Text(tab.title))
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                .accessibilityShowsLargeContentViewer { Label(tab.title, systemImage: tab.symbol) }
+            }
+        }
+        .frame(maxHeight: .infinity)
+        .frame(width: Self.width)
+        .background(alignment: .trailing) {
+            NanoMuseTones.hairline.frame(width: 1).ignoresSafeArea()
+        }
+        .background(ChatColors.background.ignoresSafeArea())
+        .animation(reduceMotion ? nil : Animation.spring(response: 0.35, dampingFraction: 0.8), value: selected)
+    }
+
+    /// The name beside a long-pressed glyph, for a moment; a light tap of the haptics with it.
+    private func showHint(_ tab: NanoMuseTab) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        withAnimation(.easeOut(duration: 0.15)) { hint = tab }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
+            if hint == tab { withAnimation(.easeIn(duration: 0.2)) { hint = nil } }
+        }
     }
 }
 
@@ -1098,6 +1291,10 @@ struct NanoMuseRoomChrome {
     /// The main chat is a real session (its files can be browsed).
     var hasMainSession: Bool
     var onMenu: () -> Void
+    /// Set on a secondary page (Goals, Library, Ideas): the header is a back arrow and the
+    /// page's title instead of the face, and back returns to the tab under it.
+    var onBack: (() -> Void)? = nil
+    var title: String = ""
 
     /// Ask the home to open one of its pages ("settings", "systemFiles", …).
     func open(_ page: String) {
@@ -1117,15 +1314,19 @@ struct NanoMuseRoomHeader<Trailing: View>: View {
     }
 
     var body: some View {
-        NanoMuseChatHeaderHost(
-            liveId: chrome.liveId,
-            name: chrome.name,
-            onFace: { NotificationCenter.default.post(name: .nanoMuseOpenAgentPage, object: chrome.liveId) },
-            leading: {
-                NanoMuseRoundButton(symbol: "line.3.horizontal", label: AppLocalized("Chats and settings"), action: chrome.onMenu)
-            },
-            trailing: trailing
-        )
+        if let onBack = chrome.onBack {
+            NanoMuseSecondaryBar(title: chrome.title, onBack: onBack, trailing: trailing)
+        } else {
+            NanoMuseChatHeaderHost(
+                liveId: chrome.liveId,
+                name: chrome.name,
+                onFace: { NotificationCenter.default.post(name: .nanoMuseOpenAgentPage, object: chrome.liveId) },
+                leading: {
+                    NanoMuseRoundButton(symbol: "line.3.horizontal", label: AppLocalized("Chats and settings"), action: chrome.onMenu)
+                },
+                trailing: trailing
+            )
+        }
     }
 }
 
@@ -1142,8 +1343,12 @@ struct NanoMuseRoomMenu<Items: View>: View {
     var body: some View {
         Menu {
             items()
-            Button { chrome.open("systemFiles") } label: { Label(AppLocalized("System files"), systemImage: "doc.text") }
-            Button { chrome.open("settings") } label: { Label(AppLocalized("Settings"), systemImage: "gearshape") }
+            // A secondary page's menu holds the page's own entries only; System files and
+            // Settings are in the drawer (report 7.6).
+            if chrome.onBack == nil {
+                Button { chrome.open("systemFiles") } label: { Label(AppLocalized("System files"), systemImage: "doc.text") }
+                Button { chrome.open("settings") } label: { Label(AppLocalized("Settings"), systemImage: "gearshape") }
+            }
         } label: {
             NanoMuseRoundDisc(symbol: "ellipsis")
         }
@@ -1209,11 +1414,12 @@ struct NanoMusePageSheet<Content: View>: View {
 
 // MARK: - Drawer
 
-/// The side drawer (Android: SideChatDrawer): the agent's name, the main
-/// chat, Ideas, the side chats under a header of search · new group · all
-/// chats · select (NanoMuseDrawerSessions), and a bottom strip: settings ·
-/// system files · new side chat. As in the Android build, Devices and Coding
-/// agents have no row here.
+/// The side drawer (Android: SideChatDrawer): the agent's name, New chat and search, the
+/// secondary pages with a one-line summary each (Goals "3 in progress", Library "2 new",
+/// Ideas), the main chat, the side chats under a header of new group · all chats · select
+/// (NanoMuseDrawerSessions), and a bottom strip: settings · system files. Tasks and Focus are
+/// in the bar and have no row here. As in the Android build, Devices and Coding agents have no
+/// row here either.
 struct NanoMuseDrawer: View {
     @Binding var isOpen: Bool
     var agentName: String
@@ -1223,21 +1429,27 @@ struct NanoMuseDrawer: View {
     var onOpenSession: (String) -> Void
     var onNewChat: () -> Void
     var onPinMain: (String) -> Void
-    /// Ideas, out of the bar since Mosaic took its place there.
+    /// The page on screen, so its row shows as the current one.
+    var currentTab: NanoMuseTab
+    var onGoals: () -> Void
+    var onLibrary: () -> Void
     var onIdeas: () -> Void
-    var onTodo: () -> Void
-    var onFocus: () -> Void
     var onSystemFiles: () -> Void
     var onAllChats: () -> Void
     var onSettings: () -> Void
 
+    @ObservedObject private var account = NanoMuseAccountData.shared
+    @ObservedObject private var librarySummary = NanoMuseLibrarySummary.shared
+    @State private var refreshID = UUID()
     @ObservedObject private var sync = NanoMuseSync.shared
+    @ObservedObject private var goals = NanoMuseGoalStore.shared
     @State private var sessions: [ChatSession] = []
+    private var libraryNew: Int { librarySummary.count }
+    @FocusState private var searchFocused: Bool
     @State private var query = ""
     @State private var searching = false
     @State private var selecting = false
     @State private var creatingGroup = false
-    @State private var dragOffset: CGFloat = 0
     /// Reduce Motion on: the panel fades in instead of sliding in from the edge.
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The agent's name follows Dynamic Type, capped as the header's lines are (NanoMuseHeaderMetrics).
@@ -1258,16 +1470,10 @@ struct NanoMuseDrawer: View {
                         .transition(.opacity)
                     panel(width: width(in: geo.size.width))
                         .frame(width: width(in: geo.size.width))
-                        .offset(x: min(0, dragOffset))
+                        // Modal: VoiceOver stays in the drawer and does not read the page under it.
+                        .accessibilityAddTraits(.isModal)
                         .transition(reduceMotion ? .opacity : .move(edge: .leading))
-                        .gesture(
-                            DragGesture()
-                                .onChanged { v in dragOffset = v.translation.width }
-                                .onEnded { v in
-                                    if v.translation.width < -60 { close() }
-                                    dragOffset = 0
-                                }
-                        )
+                        // 列表保留系统侧滑操作，点击遮罩关闭抽屉，避免父手势抢占会话行。
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -1276,6 +1482,14 @@ struct NanoMuseDrawer: View {
         .animation(.easeInOut(duration: 0.22), value: isOpen)
         .nmOnChange(of: isOpen) { open in
             if open { refresh() }
+        }
+        .nmOnChange(of: account.isChangingAccount) { changing in
+            refreshID = UUID(); sessions = []; librarySummary.clear()
+            if !changing && isOpen { refresh() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .nanoMuseAccountSwitched)) { _ in
+            refreshID = UUID(); sessions = []; librarySummary.clear()
+            if isOpen { refresh() }
         }
         .onReceive(NotificationCenter.default.publisher(for: .sessionDidUpdate).throttle(for: .seconds(1), scheduler: RunLoop.main, latest: true)) { _ in
             if isOpen { refresh() }
@@ -1292,6 +1506,12 @@ struct NanoMuseDrawer: View {
 
     private var mainSelected: Bool { currentId == nil || currentId == mainId }
 
+    /// "3 in progress": the goals not reached yet; nothing when there are none.
+    private var goalSummary: String? {
+        let count = goals.goals.filter { $0.status != .done }.count
+        return count > 0 ? String(format: AppLocalized("%d in progress"), count) : nil
+    }
+
     private func panel(width: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(agentName)
@@ -1301,24 +1521,54 @@ struct NanoMuseDrawer: View {
                 .padding(.top, 18)
                 .padding(.bottom, 14)
 
-            fixedRow(AppLocalized("Main chat"), symbol: "house", taskDot: mainId, selected: mainSelected) {
-                close()
-                onOpenMain()
+            // Android: New chat as the drawer's one primary button, search beside it.
+            HStack(spacing: 10) {
+                NanoMusePrimaryButton(title: AppLocalized("New Chat"), symbol: "square.and.pencil") {
+                    close()
+                    onNewChat()
+                }
+                Button {
+                    searching = true
+                    searchFocused = true
+                } label: {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .frame(width: 50, height: 50)
+                        .background(NanoMuseTones.surface2, in: Circle())
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(AppLocalized("Search")))
             }
-            fixedRow(AppLocalized("Ideas"), symbol: "lightbulb") {
+            .padding(.horizontal, 16)
+            .padding(.bottom, 12)
+
+            fixedRow(NanoMuseTab.goals.title, symbol: NanoMuseTab.goals.symbol, value: goalSummary, selected: currentTab == .goals) {
+                close()
+                onGoals()
+            }
+            fixedRow(NanoMuseTab.library.title, symbol: NanoMuseTab.library.symbol,
+                     value: libraryNew > 0 ? String(format: AppLocalized("%d new"), libraryNew) : nil,
+                     selected: currentTab == .library) {
+                close()
+                onLibrary()
+            }
+            fixedRow(NanoMuseTab.ideas.title, symbol: NanoMuseTab.ideas.symbol, selected: currentTab == .ideas) {
                 close()
                 onIdeas()
             }
-            fixedRow(AppLocalized("Tasks"), symbol: "checklist") {
+
+            Divider()
+                .padding(.horizontal, 20)
+                .padding(.vertical, 8)
+
+            fixedRow(AppLocalized("Main chat"), symbol: "house", taskDot: mainId, selected: mainSelected && currentTab == .chat) {
                 close()
-                onTodo()
-            }
-            fixedRow(AppLocalized("Focus"), symbol: "timer") {
-                close()
-                onFocus()
+                onOpenMain()
             }
 
-            // Android: "Side chats" (the search field while searching), then search, a new group,
+            // Android: "Side chats" (the search field while searching), then a new group,
             // all chats and selecting several.
             HStack(spacing: 0) {
                 if searching {
@@ -1326,26 +1576,37 @@ struct NanoMuseDrawer: View {
                         .font(.subheadline)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .focused($searchFocused)
+                    headerButton(symbol: "xmark", label: AppLocalized("Close")) {
+                        searching = false
+                        query = ""
+                    }
                 } else {
                     Text(AppLocalized("Side chats"))
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(NanoMuseTones.muted)
+                    Spacer(minLength: 4)
+                    // New group, all chats and select in one ••• (report 7.7); search is at the top.
+                    Menu {
+                        Button { creatingGroup = true } label: { Label(AppLocalized("New Group"), systemImage: "folder.badge.plus") }
+                        Button { selecting = true } label: { Label(AppLocalized("Select chats"), systemImage: "checkmark.circle") }
+                        Button {
+                            close()
+                            onAllChats()
+                        } label: { Label(AppLocalized("All chats"), systemImage: "archivebox") }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel(Text(AppLocalized("More")))
                 }
-                Spacer(minLength: 4)
-                headerButton(symbol: "magnifyingglass", label: AppLocalized("Search")) {
-                    searching.toggle()
-                    if !searching { query = "" }
-                }
-                headerButton(symbol: "folder.badge.plus", label: AppLocalized("New Group")) { creatingGroup = true }
-                headerButton(symbol: "archivebox", label: AppLocalized("All chats")) {
-                    close()
-                    onAllChats()
-                }
-                headerButton(symbol: "checklist", label: AppLocalized("Select chats")) { selecting = true }
             }
             .padding(.leading, 20)
             .padding(.trailing, 6)
-            .padding(.top, 14)
+            .padding(.top, 8)
 
             NanoMuseDrawerSessions(
                 sessions: filtered,
@@ -1377,10 +1638,6 @@ struct NanoMuseDrawer: View {
                     onSystemFiles()
                 }
                 Spacer(minLength: 0)
-                stripButton(symbol: "square.and.pencil", label: AppLocalized("New side chat")) {
-                    close()
-                    onNewChat()
-                }
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 8)
@@ -1393,7 +1650,7 @@ struct NanoMuseDrawer: View {
             Image(systemName: symbol)
                 .font(.system(size: 16, weight: .medium))
                 .foregroundStyle(.secondary)
-                .frame(width: 34, height: 32)
+                .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1432,7 +1689,7 @@ struct NanoMuseDrawer: View {
             Image(systemName: symbol)
                 .font(.system(size: 18))
                 .foregroundStyle(.primary)
-                .frame(width: 40, height: 36)
+                .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1444,10 +1701,19 @@ struct NanoMuseDrawer: View {
     }
 
     private func refresh() {
-        Task { @MainActor [self] in
-            // C10: the signed-in account's conversations and the unowned ones; another account's stay hidden
+        guard account.isReady, !account.isChangingAccount else { sessions = []; librarySummary.clear(); return }
+        let owner = account.current
+        let generation = account.generation
+        let token = UUID()
+        refreshID = token
+        Task { @MainActor in
             let list = NanoMuseSync.shared.visible(await ChatStore.shared.listSessions())
+            guard refreshID == token, account.current == owner, account.generation == generation,
+                  !account.isChangingAccount else { return }
             sessions = list.sorted { $0.updatedAt > $1.updatedAt }
+            var titles: [String: String] = [:]
+            for session in list { titles[session.id] = session.title ?? "" }
+            await librarySummary.refresh(titles: titles)
         }
     }
 

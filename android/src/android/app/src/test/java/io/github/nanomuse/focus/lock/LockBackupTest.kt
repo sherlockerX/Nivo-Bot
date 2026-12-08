@@ -122,7 +122,8 @@ class LockBackupTest {
     @Test
     fun should_exportOnlyConfigurationFields_when_snapshotIsSerialized() {
         val json = JSONObject(LockBackup.encode(sourceOwner, listOf(plan), whitelist))
-        assertEquals(setOf("format", "version", "plans", "whitelist"), json.keySet())
+        // keys(), not keySet(): the android-37 stub's JSONObject comes first on the classpath.
+        assertEquals(setOf("format", "version", "plans", "whitelist"), json.keys().asSequence().toSet())
         assertEquals("nanomuse-focus-lock", json.getString("format"))
         assertEquals(1, json.getInt("version"))
         assertFalse(json.toString().contains(sourceOwner))

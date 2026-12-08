@@ -71,13 +71,14 @@ fun IdeasTab(
     val evergreenNote = stringResource(R.string.nm_daily_ideas_evergreen)
     var selected by remember { mutableStateOf<Idea?>(null) }
 
+    // The header stays put above the list; the list scrolls under it.
+    Column(Modifier.fillMaxSize().background(ChatColors.background)) {
+    header()
     LazyColumn(
-        modifier = Modifier.fillMaxSize().background(ChatColors.background),
+        modifier = Modifier.weight(1f).fillMaxWidth(),
         // 最后一行避开覆盖在页面上方的底部导航。
         contentPadding = PaddingValues(bottom = 24.dp + bottomInset),
     ) {
-        item(key = "header") { header() }
-        item(key = "title") { io.github.nanomuse.ui.home.MusePageTitle(stringResource(R.string.nm_ideas_title)) }
         item(key = "daily-date") {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
                 Text(dailyIdeaDateLabel(edition.localDate), style = MaterialTheme.typography.labelMedium,
@@ -126,6 +127,7 @@ fun IdeasTab(
                 )
             }
         }
+    }
     }
 
     selected?.let { idea ->

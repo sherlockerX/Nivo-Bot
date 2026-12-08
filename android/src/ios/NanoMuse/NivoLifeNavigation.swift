@@ -6,6 +6,7 @@ import Combine
 final class NivoLifeNavigation: ObservableObject {
     static let shared = NivoLifeNavigation()
     @Published private(set) var pendingRoom: String?
+    @Published private(set) var coachTarget: NivoLifeItemTarget?
     @Published private(set) var focusTarget: String?
     @Published private(set) var focusTaskTarget: NivoLifeItemTarget?
     @Published private(set) var mosaicTarget: NivoLifeItemTarget?
@@ -15,12 +16,25 @@ final class NivoLifeNavigation: ObservableObject {
     @discardableResult
     func open(_ room: String, focusID: String? = nil) -> Bool {
         guard ["todo", "focus", "mosaic", "routines", "coach", "ideas"].contains(room) else { return false }
+        coachTarget = nil
         focusTaskTarget = nil
         mosaicTarget = nil
         mosaicReflectionTarget = nil
         focusTarget = room == "focus" ? focusID : nil
         pendingRoom = room
         return true
+    }
+
+    /// 只定位技能档案，开始课次仍由用户在档案内确认。
+    func openCoach(courseID: String, scope: NivoLifeScope) {
+        guard NivoLifeModel.shared.accessScope == scope else { return }
+        _ = open("coach")
+        coachTarget = NivoLifeItemTarget(id: courseID, scope: scope)
+    }
+
+    /// 只消费同一请求，旧页面不能清掉后来点选的技能。
+    func handledCoach(_ target: NivoLifeItemTarget) {
+        if coachTarget == target { coachTarget = nil }
     }
 
     /// 宿主消费后清空，避免返回聊天后被历史通知再次跳转。
@@ -37,6 +51,7 @@ final class NivoLifeNavigation: ObservableObject {
 
     /// 待办详情关闭后预选关联任务，由专注页面决定返回已有计时或显示开始表单。
     func openFocus(taskID: String, scope: NivoLifeScope) {
+        coachTarget = nil
         focusTarget = nil
         mosaicTarget = nil
         mosaicReflectionTarget = nil
@@ -46,6 +61,7 @@ final class NivoLifeNavigation: ObservableObject {
 
     /// 碎片只由显式点击打开，链接自身不读取照片或修改执行状态。
     func openMosaic(entryID: String, scope: NivoLifeScope) {
+        coachTarget = nil
         focusTarget = nil
         focusTaskTarget = nil
         mosaicReflectionTarget = nil
@@ -55,6 +71,7 @@ final class NivoLifeNavigation: ObservableObject {
 
     /// 全屏关闭后排队心得定位，宿主仍通过已有pendingRoom打开两种布局的碎片页。
     func openReflection(sessionID: String, scope: NivoLifeScope) {
+        coachTarget = nil
         let target = NivoLifeItemTarget(id: sessionID, scope: scope)
         guard mosaicReflectionTarget != target else { return }
         focusTarget = nil

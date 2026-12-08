@@ -87,4 +87,17 @@
     <string name="nm_external_prompt_review_draft">Your current draft or edit is kept. Review it in chat before starting this request.</string>
     <string name="nm_todo_added">Added “%1$s”</string>
     <string name="nm_todo_start_focus">Start focus</string>
+    <string name="nm_todo_filter_all">All</string>
+    <string name="nm_todo_section_overdue">Overdue</string>
+    <string name="nm_todo_section_today">Today</string>
+    <string name="nm_todo_section_later">Later</string>
+    <string name="nm_todo_section_no_date">No date</string>
+    <string name="nm_todo_section_done">Completed</string>
+    <string name="nm_todo_postpone">Tomorrow</string>
+    <string name="nm_todo_search_open">Search</string>
+    <string name="nm_todo_search_close">Close search</string>
+    <string name="nm_todo_views">Views</string>
+    <string name="nm_todo_menu_look">See tasks</string>
+    <string name="nm_todo_menu_organize">Organize</string>
+    <string name="nm_todo_menu_data">Data</string>
 </resources>

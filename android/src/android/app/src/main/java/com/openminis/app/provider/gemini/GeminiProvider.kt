@@ -15,11 +15,15 @@ import com.openminis.app.data.model.LLMUsage
 import com.openminis.app.data.model.ThinkingLevel
 import com.openminis.app.provider.LLMProvider
 import com.openminis.app.provider.safeOptString
+import io.github.nanomuse.net.await
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -70,19 +74,21 @@ class GeminiProvider(
             .applyUserAgentOverride(null)
             .build()
 
-        val response = client.newCall(request).execute()
-        val responseBody = response.body?.string() ?: ""
+        // nanoMuse: 响应体读取也留在可取消请求内，暂停和超时能立即关闭连接。
+        client.newCall(request).await { response ->
+            val responseBody = response.body?.string() ?: ""
 
-        if (!response.isSuccessful) {
-            throw mapHttpError(response.code, responseBody)
+            if (!response.isSuccessful) {
+                throw mapHttpError(response.code, responseBody)
+            }
+
+            val json = JSONObject(responseBody)
+            val text = extractText(json)
+            val finishReason = extractFinishReason(json)
+            val usage = extractUsage(json)
+            val mediaAttachments = extractInlineMedia(json)
+            LLMResponse(text, finishReason ?: "end_turn", usage, mediaAttachments)
         }
-
-        val json = JSONObject(responseBody)
-        val text = extractText(json)
-        val finishReason = extractFinishReason(json)
-        val usage = extractUsage(json)
-        val mediaAttachments = extractInlineMedia(json)
-        LLMResponse(text, finishReason ?: "end_turn", usage, mediaAttachments)
     }
 
     override fun streamMessageClamped(
@@ -116,66 +122,83 @@ class GeminiProvider(
             .applyUserAgentOverride(null)
             .build()
 
-        val response = client.newCall(request).execute()
-        if (!response.isSuccessful) {
-            val errorBody = response.body?.string() ?: ""
-            response.close()
-            throw mapHttpError(response.code, errorBody)
-        }
-
-        val reader = BufferedReader(InputStreamReader(response.body!!.byteStream()))
-        try {
-            var started = false
-            var lastFinishReason: String? = null
-            var line: String?
-            while (reader.readLine().also { line = it } != null) {
-                val l = line ?: continue
-                if (!l.startsWith("data: ")) continue
-                val payload = l.removePrefix("data: ")
-
-                val json = try { JSONObject(payload) } catch (_: Exception) { continue }
-
-                if (!started) {
-                    send(LLMStreamChunk.Started)
-                    started = true
-                }
-
-                // Separate thought parts from text parts
-                val (text, thinking) = extractTextAndThinking(json)
-                if (thinking.isNotEmpty()) {
-                    send(LLMStreamChunk.ThinkingDelta(thinking))
-                }
-                if (text.isNotEmpty()) {
-                    send(LLMStreamChunk.Text(text))
-                }
-
-                // Extract function calls from streaming response
-                val functionCalls = extractFunctionCalls(json)
-                for ((fcName, fcArgs, fcSig) in functionCalls) {
-                    val toolId = "gemini_${System.nanoTime()}"
-                    send(LLMStreamChunk.ToolUseStart(toolId, fcName))
-                    // [T-android-gemini3-thoughtsig / #179] Carry the part's
-                    // thoughtSignature through so it can be persisted and replayed
-                    // on the historical functionCall (gemini-3.x requires it).
-                    send(LLMStreamChunk.ToolCallComplete(toolId, fcName, fcArgs, thoughtSignature = fcSig))
-                }
-
-                extractUsage(json)?.let { usage ->
-                    send(LLMStreamChunk.Usage(usage))
-                }
-
-                extractFinishReason(json)?.let { reason ->
-                    lastFinishReason = reason
-                }
+        val call = client.newCall(request)
+        // nanoMuse: 先绑定取消，再阻塞读取响应头或响应体，暂停无需等待读超时。
+        val cancellation = launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
+            try {
+                awaitCancellation()
+            } finally {
+                call.cancel()
             }
-            send(LLMStreamChunk.Finished(lastFinishReason)) // nanoMuse: 缺少结束原因保持未知，不能伪装正常完成。
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e // nanoMuse: 收集方已取消，不当成传输错误
-        } catch (e: Exception) {
-            close(mapError(e)) // nanoMuse: 直接交出原始错误，不包成取消
+        }
+        try {
+            val response = call.execute()
+            if (!response.isSuccessful) {
+                val errorBody = response.body?.string() ?: ""
+                response.close()
+                throw mapHttpError(response.code, errorBody)
+            }
+
+            val reader = BufferedReader(InputStreamReader(response.body!!.byteStream()))
+            try {
+                var started = false
+                var lastFinishReason: String? = null
+                var line: String?
+                while (reader.readLine().also { line = it } != null) {
+                    val l = line ?: continue
+                    if (!l.startsWith("data: ")) continue
+                    val payload = l.removePrefix("data: ")
+
+                    val json = try { JSONObject(payload) } catch (_: Exception) { continue }
+
+                    if (!started) {
+                        send(LLMStreamChunk.Started)
+                        started = true
+                    }
+
+                    // Separate thought parts from text parts
+                    val (text, thinking) = extractTextAndThinking(json)
+                    if (thinking.isNotEmpty()) {
+                        send(LLMStreamChunk.ThinkingDelta(thinking))
+                    }
+                    if (text.isNotEmpty()) {
+                        send(LLMStreamChunk.Text(text))
+                    }
+
+                    // Extract function calls from streaming response
+                    val functionCalls = extractFunctionCalls(json)
+                    for ((fcName, fcArgs, fcSig) in functionCalls) {
+                        val toolId = "gemini_${System.nanoTime()}"
+                        send(LLMStreamChunk.ToolUseStart(toolId, fcName))
+                        // [T-android-gemini3-thoughtsig / #179] Carry the part's
+                        // thoughtSignature through so it can be persisted and replayed
+                        // on the historical functionCall (gemini-3.x requires it).
+                        send(LLMStreamChunk.ToolCallComplete(toolId, fcName, fcArgs, thoughtSignature = fcSig))
+                    }
+
+                    extractUsage(json)?.let { usage ->
+                        send(LLMStreamChunk.Usage(usage))
+                    }
+
+                    extractFinishReason(json)?.let { reason ->
+                        lastFinishReason = reason
+                    }
+                }
+                send(LLMStreamChunk.Finished(lastFinishReason)) // nanoMuse: 缺少结束原因保持未知，不能伪装正常完成。
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e // nanoMuse: 收集方已取消，不当成传输错误
+            } catch (e: Exception) {
+                close(mapError(e)) // nanoMuse: 直接交出原始错误，不包成取消
+            } finally {
+                reader.close()
+                response.close()
+            }
+        } catch (failure: Exception) {
+            // nanoMuse: 取消关闭连接会抛出IO异常，此时保留协程取消语义，避免冒充网络故障。
+            coroutineContext.ensureActive()
+            throw failure
         } finally {
-            reader.close()
-            response.close()
+            cancellation.cancel()
         }
         channel.close()
         awaitClose()

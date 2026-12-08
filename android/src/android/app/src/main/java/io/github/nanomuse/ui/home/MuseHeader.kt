@@ -125,13 +125,16 @@ fun MuseNamePill(
     statusLine: String? = null,
     statusColor: Color = ChatColors.secondaryText,
     onClick: (() -> Unit)? = null,
+    onStatusClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(14.dp)
     val base = modifier
         .shadow(2.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = 0.16f), spotColor = Color.Black.copy(alpha = 0.16f))
         .clip(shape)
-        .background(MuseTones.surface.copy(alpha = if (MuseTones.isDark) 0.58f else 0.5f))
+        // Nearly opaque: the tag sits over scrolling text, and with the model line under the name a
+        // see-through tag mixed both lines with the message behind it.
+        .background(MuseTones.surface.copy(alpha = if (MuseTones.isDark) 0.9f else 0.94f))
         .border(0.5.dp, MuseTones.hairline.copy(alpha = 0.35f), shape)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -140,7 +143,7 @@ fun MuseNamePill(
     ) {
         Text(
             text = name,
-            fontSize = 14.sp,
+            fontSize = MaterialTheme.typography.bodyMedium.fontSize,
             lineHeight = 18.sp,
             fontWeight = FontWeight.Normal,
             color = MaterialTheme.colorScheme.onSurface,
@@ -152,7 +155,8 @@ fun MuseNamePill(
             Spacer(Modifier.height(2.dp))
             Text(
                 text = statusLine,
-                fontSize = 11.5.sp,
+                modifier = if (onStatusClick == null) Modifier else Modifier.clickable(onClick = onStatusClick),
+                fontSize = MaterialTheme.typography.labelSmall.fontSize,
                 lineHeight = 14.sp,
                 fontWeight = FontWeight.Normal,
                 color = statusColor,
@@ -212,7 +216,7 @@ fun MuseRoundButton(
 fun MusePageTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
-        fontSize = 26.sp,
+        fontSize = MaterialTheme.typography.headlineSmall.fontSize,
         lineHeight = 32.sp,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.onSurface,

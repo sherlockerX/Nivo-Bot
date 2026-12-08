@@ -42,9 +42,11 @@ object LibraryIndex {
     )
 
     suspend fun scan(context: Context, chatRepository: ChatRepository): List<LibraryEntry> = withContext(Dispatchers.IO) {
-        val titles = runCatching { chatRepository.dao.listSessions().associate { it.id to (it.title ?: "") } }
-            .getOrDefault(emptyMap())
-        val hidden = runCatching { AccountData.reconcile(context) }.getOrDefault(emptySet())
+        val operation = AccountData.captureOperation()
+        val titles = chatRepository.dao.listSessions().associate { it.id to (it.title ?: "") }
+        // 归属查询失败必须停止，不能把失败当作所有会话均可见。
+        val hidden = AccountData.reconcile(context)
+        operation.requireCurrent()
         val out = ArrayList<LibraryEntry>()
         val sessionsRoot = File(context.filesDir, "minis-sessions")
         sessionsRoot.listFiles()?.forEach { sessionDir ->
@@ -61,6 +63,7 @@ object LibraryIndex {
             walk(shared, 0) { f -> out += entry(f, shared, "/var/minis/shared", null, null) }
         }
         out.sortByDescending { it.item.modifiedMs }
+        operation.requireCurrent()
         out.take(MAX_ENTRIES)
     }
 

@@ -24,12 +24,11 @@ struct NanoMuseModelsView: View {
     @State private var cloudRefused = false
 
     var body: some View {
-        NanoMusePage(title: AppLocalized("Models")) {
+        List {
             NivoProviderMigrationNotice()
             NivoProviderDeletionNotice()
-            NanoMuseCard {
-                ForEach(Array(NanoMuseSlot.allCases.enumerated()), id: \.element) { index, slot in
-                    if index > 0 { NanoMuseRowDivider() }
+            Section {
+                ForEach(NanoMuseSlot.allCases, id: \.self) { slot in
                     row(slot)
                 }
             }
@@ -40,7 +39,7 @@ struct NanoMuseModelsView: View {
             // The account's models as a source. Off, nanoMuse Cloud leaves the pickers and the
             // automatic order; the sign-in stays. Not a delete: the Cloud instance is the account.
             if NanoMuseCloud.isSignedIn {
-                NanoMuseCard {
+                Section {
                     NanoMuseToggleRow(title: AppLocalized("Use nanoMuse Cloud models"), isOn: Binding(
                         get: { cloudOn },
                         set: { on in
@@ -58,7 +57,6 @@ struct NanoMuseModelsView: View {
                             .font(.footnote)
                             .foregroundStyle(.red)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 16)
                             .padding(.bottom, 12)
                     }
                 }
@@ -66,10 +64,13 @@ struct NanoMuseModelsView: View {
                     ? "nanoMuse Cloud"
                     : AppLocalized("Off: nothing runs on nanoMuse Cloud unless you choose it yourself. You stay signed in for sync and your devices."))
             }
-            NanoMuseCard {
+            Section {
                 NanoMuseActionRow(title: AppLocalized("Add a provider"), titleColor: NanoMuseTones.action, chevron: false) { adding = true }
             }
         }
+        .listStyle(.insetGrouped)
+        .navigationTitle(AppLocalized("Models"))
+        .navigationBarTitleDisplayMode(.inline)
         .task {
             reload()
             if NanoMuseCloud.isSignedIn, await NanoMuseRelayMenu.refresh() != nil { reload() }
@@ -95,7 +96,7 @@ struct NanoMuseModelsView: View {
                     reload()
                 }
             } label: {
-                NanoMuseSlotRow(slot: slot, value: value(slot), chevron: true)
+                NanoMuseSlotRow(slot: slot, value: value(slot), chevron: false)
             }
             .buttonStyle(.plain)
         }
@@ -154,8 +155,7 @@ private struct NanoMuseSlotRow: View {
                     .foregroundStyle(.tertiary)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 13)
+        .frame(minHeight: 44)
         .contentShape(Rectangle())
     }
 }
@@ -201,16 +201,15 @@ struct NanoMuseSlotPickerView: View {
     }
 
     var body: some View {
-        NanoMusePage(title: slot.title) {
+        List {
             if offersAutomatic {
-                NanoMuseCard {
+                Section {
                     NanoMuseChoiceRow(
                         title: AppLocalized("Automatic"),
                         subtitle: automaticLine.map { String(format: AppLocalized("Currently %@"), $0) } ?? (able.isEmpty ? emptyLine : nil),
                         selected: !chosen
                     ) { pickAutomatic() }
                     if slot == .video {
-                        NanoMuseRowDivider()
                         NanoMuseChoiceRow(title: AppLocalized("Off"), subtitle: nil, selected: videoOff) { pickOff() }
                     }
                 }
@@ -225,11 +224,7 @@ struct NanoMuseSlotPickerView: View {
             }
             ForEach(visible, id: \.id) { provider in
                 let group = rows(provider)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(provider.label)
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 32)
+                Section(provider.label) {
                     NanoMuseModelList(
                         provider: provider, slot: slot, current: chosen ? current : nil,
                         models: group.shown, hidden: group.hidden,
@@ -241,10 +236,13 @@ struct NanoMuseSlotPickerView: View {
             if needle.isEmpty, !notDriven.isEmpty {
                 NanoMuseCaption(text: String(format: notDrivenLine, notDriven.joined(separator: ", ")))
             }
-            NanoMuseCard {
+            Section {
                 NanoMuseActionRow(title: AppLocalized("Add a provider"), titleColor: NanoMuseTones.action, chevron: false) { adding = true }
             }
         }
+        .listStyle(.insetGrouped)
+        .navigationTitle(slot.title)
+        .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
         .onReceive(NotificationCenter.default.publisher(for: NanoMuseMediaModels.changed)) { _ in reload() }
         .sheet(isPresented: $adding) {
@@ -372,8 +370,7 @@ private struct NanoMuseChoiceRow: View {
                         .accessibilityHidden(true)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 13)
+            .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -388,7 +385,7 @@ private struct NanoMuseSearchField: View {
     let placeholder: String
 
     var body: some View {
-        NanoMuseCard {
+        Group {
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 15))
@@ -407,7 +404,6 @@ private struct NanoMuseSearchField: View {
                     .accessibilityLabel(Text(AppLocalized("Clear")))
                 }
             }
-            .padding(.horizontal, 16)
             .padding(.vertical, 11)
         }
     }
@@ -430,9 +426,8 @@ private struct NanoMuseModelList: View {
     }
 
     var body: some View {
-        NanoMuseCard {
-            ForEach(Array(models.enumerated()), id: \.offset) { index, model in
-                if index > 0 { NanoMuseRowDivider() }
+        Group {
+            ForEach(models, id: \.self) { model in
                 Button { onPick(model) } label: {
                     HStack(spacing: 12) {
                         Text(model.isEmpty ? provider.label : model)
@@ -453,16 +448,14 @@ private struct NanoMuseModelList: View {
                                 .accessibilityHidden(true)
                         }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 13)
+                    .frame(minHeight: 44)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(isChosen(model) ? [.isSelected] : [])
             }
             if hidden > 0 {
-                if !models.isEmpty { NanoMuseRowDivider() }
-                NanoMuseActionRow(title: String(format: AppLocalized("Show %lld more"), hidden), titleColor: NanoMuseTones.action, chevron: false, action: onMore)
+                Button(String(format: AppLocalized("Show %lld more"), hidden), action: onMore)
             }
         }
     }

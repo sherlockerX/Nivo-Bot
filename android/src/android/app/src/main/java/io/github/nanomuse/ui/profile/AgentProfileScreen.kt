@@ -49,7 +49,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -289,10 +288,10 @@ private fun ActivityPane(chatRepository: ChatRepository, onOpenSession: (String)
                         verticalAlignment = Alignment.Top,
                     ) {
                         Box(
-                            modifier = Modifier.size(36.dp).clip(CircleShape).background(Color(0xFFE6E3F2)),
+                            modifier = Modifier.size(36.dp).clip(CircleShape).background(io.github.nanomuse.ui.home.MuseTones.surface2),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(Icons.Outlined.Widgets, contentDescription = null, tint = Color(0xFF6B5FA5), modifier = Modifier.size(18.dp))
+                            Icon(Icons.Outlined.Widgets, contentDescription = null, tint = io.github.nanomuse.ui.home.MuseTones.muted, modifier = Modifier.size(18.dp))
                         }
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
@@ -429,12 +428,12 @@ private fun GrantRow(g: Grant) {
         verticalAlignment = Alignment.Top,
     ) {
         Box(
-            modifier = Modifier.size(36.dp).clip(CircleShape).background(Color(0xFFDDEBFA)),
+            modifier = Modifier.size(36.dp).clip(CircleShape).background(io.github.nanomuse.ui.home.MuseTones.surface2),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 if (g.riskClass == RiskClass.MONEY) Icons.Outlined.Payments else Icons.Outlined.VerifiedUser,
-                contentDescription = null, tint = Color(0xFF2F5FA8), modifier = Modifier.size(18.dp),
+                contentDescription = null, tint = io.github.nanomuse.ui.home.MuseTones.muted, modifier = Modifier.size(18.dp),
             )
         }
         Spacer(Modifier.width(14.dp))
@@ -493,10 +492,10 @@ private fun RoutineRow(t: ScheduledTask, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFFFBEFC7)),
+            modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(io.github.nanomuse.ui.home.MuseTones.surface2),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Outlined.Schedule, contentDescription = null, tint = Color(0xFF9A6B12), modifier = Modifier.size(18.dp))
+            Icon(Icons.Outlined.Schedule, contentDescription = null, tint = io.github.nanomuse.ui.home.MuseTones.muted, modifier = Modifier.size(18.dp))
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
@@ -536,35 +535,34 @@ private fun SoulPane(name: String, onEditName: () -> Unit, onOpenSystemFile: (Sy
         FileCard(
             title = stringResource(R.string.nm_profile_card_soul),
             date = SystemFiles.SOUL.lastModified(context)?.let { fmt.format(Date(it)) } ?: "",
-            colors = listOf(Color(0xFF7D6BC7), Color(0xFF574494)),
             modifier = Modifier.weight(1f),
             onClick = { onOpenSystemFile(SystemFiles.SOUL) },
         )
         FileCard(
             title = stringResource(R.string.nm_profile_card_memory),
             date = SystemFiles.MEMORY.lastModified(context)?.let { fmt.format(Date(it)) } ?: "",
-            colors = listOf(Color(0xFFB0413E), Color(0xFF7A1F1F)),
             modifier = Modifier.weight(1f),
             onClick = { onOpenSystemFile(SystemFiles.MEMORY) },
         )
     }
 }
 
+/** A filled card (surface-2) with the page's text colours: no gradient, one accent (docs/design.md). */
 @Composable
-private fun FileCard(title: String, date: String, colors: List<Color>, modifier: Modifier, onClick: () -> Unit) {
+private fun FileCard(title: String, date: String, modifier: Modifier, onClick: () -> Unit) {
     Box(
         modifier = modifier
             .height(130.dp)
             .clip(RoundedCornerShape(18.dp))
-            .background(Brush.verticalGradient(colors))
+            .background(io.github.nanomuse.ui.home.MuseTones.surface2)
             .clickable(onClick = onClick)
             .padding(14.dp),
     ) {
         Column {
-            Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.height(2.dp))
-            Text(stringResource(R.string.nm_profile_handle_with_care), fontSize = 11.sp, color = Color.White.copy(alpha = 0.85f))
+            Text(stringResource(R.string.nm_profile_handle_with_care), fontSize = 11.sp, color = io.github.nanomuse.ui.home.MuseTones.muted)
         }
-        Text(date, fontSize = 12.sp, color = Color.White.copy(alpha = 0.9f), modifier = Modifier.align(Alignment.BottomStart))
+        Text(date, fontSize = 12.sp, color = io.github.nanomuse.ui.home.MuseTones.muted, modifier = Modifier.align(Alignment.BottomStart))
     }
 }

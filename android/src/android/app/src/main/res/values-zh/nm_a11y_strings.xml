@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 对话页的读屏标签和播报（docs/design.md，无障碍）。 -->
+<resources>
+    <string name="nm_a11y_attach">添加附件</string>
+    <string name="nm_a11y_send">发送</string>
+    <string name="nm_a11y_stop">停止回复</string>
+    <string name="nm_a11y_voice_input">语音输入</string>
+    <string name="nm_a11y_stop_recording">停止录音</string>
+    <string name="nm_a11y_switch_keyboard">切换到键盘</string>
+    <string name="nm_a11y_speech_language">更改语音识别语言</string>
+    <string name="nm_a11y_scroll_previous">滚动到上一条消息</string>
+    <string name="nm_a11y_scroll_bottom">滚动到最新消息</string>
+    <string name="nm_a11y_turn_started">%1$s 正在处理</string>
+    <string name="nm_a11y_turn_finished">%1$s 已回复</string>
+</resources>

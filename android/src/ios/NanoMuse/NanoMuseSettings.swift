@@ -13,32 +13,82 @@ import UIKit
 
 // MARK: - Settings home
 
+/// 设置首页采用系统分组列表，模型摘要保留独立卡片。
 struct NanoMuseSettingsHomeView: View {
-    /// Open the upstream Settings sheet (every OpenMinis page is there); nil when already inside it.
     var onAllSettings: (() -> Void)? = nil
-
+    var showsCloseButton = false
+    @Environment(\.dismiss) private var dismiss
     @ObservedObject private var store = ProviderConfigStore.shared
+    @State private var showsAppearance = false
 
-    // 个人构建只提供本机功能、用户自己的API和MCP；内置账号、中继与iCloud入口已移除。
     var body: some View {
-        NanoMusePage(title: AppLocalized("Settings")) {
-            modelCard
-            agentCard
-            phoneCard
-            appCard
-            aboutCard
-            if let onAllSettings {
-                NanoMuseCard {
-                    NanoMuseActionRow(title: AppLocalized("All settings"), action: onAllSettings)
-                }
-                NanoMuseCaption(text: AppLocalized("Providers, model groups, skills, appearance and the rest of the OpenMinis settings."))
+        List {
+            Section {
+                modelCard
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                NavigationLink(AppLocalized("Manage Providers")) { ProviderInstancesView() }
+                NavigationLink(AppLocalized("Token Usage")) { UsageStatsView() }
             }
+            Section {
+                NavigationLink(AppLocalized("Soul")) { SoulSettingsView() }
+                NavigationLink(AppLocalized("Avatar")) { NanoMuseAvatarStudioView(embedded: true) }
+                NavigationLink(AppLocalized("Memory")) { MemoryManagementView() }
+                NavigationLink(AppLocalized("System files")) { NanoMuseSystemFilesView() }
+                NavigationLink(AppLocalized("Skills")) { SkillsManagementView() }
+                NavigationLink(AppLocalized("Connectors")) { NanoMuseConnectorsView() }
+                NavigationLink { NanoMuseHandsView() } label: {
+                    HStack {
+                        Text(AppLocalized("Hands"))
+                        Spacer()
+                        Text(AppLocalized("Not on iPhone")).foregroundStyle(.secondary)
+                    }
+                }
+                NavigationLink(AppLocalized("Environment Variables")) { EnvironmentVariablesView() }
+            }
+            Section {
+                NavigationLink(AppLocalized("Permissions")) { OffloadPermissionSettingsView() }
+                NavigationLink(AppLocalized("Background & notifications")) { NanoMuseBackgroundView() }
+                NavigationLink(AppLocalized("Storage")) { StorageManagementView() }
+                NavigationLink(AppLocalized("Shared Folders")) { SharedFoldersSettingsView() }
+                NavigationLink(AppLocalized("Mount External Folders")) { MountedFoldersSettingsView() }
+                NavigationLink(AppLocalized("Backup & Restore")) { BackupAndRestoreView() }
+            }
+            Section {
+                Button { showsAppearance = true } label: {
+                    HStack {
+                        Text(AppLocalized("Appearance")).foregroundStyle(.primary)
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    }
+                }
+                NavigationLink(AppLocalized("Network")) { NanoMuseNetworkView() }
+                NavigationLink(AppLocalized("Logs")) { LogManagementView() }
+                NavigationLink(AppLocalized("Developer options")) { NanoMuseDeveloperSettingsView() }
+            }
+            Section {
+                NavigationLink(AppLocalized("About Nivo Bot")) { AboutView() }
+                if let onAllSettings { Button(AppLocalized("All settings"), action: onAllSettings) }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle(AppLocalized("Settings"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if showsCloseButton {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(AppLocalized("Done")) { dismiss() }
+                }
+            }
+        }
+        .navigationDestination(isPresented: $showsAppearance) { AppearanceSettingsView() }
+        .onAppear {
+            guard UserDefaults.standard.string(forKey: "pendingSettingsReopen") == "appearance" else { return }
+            UserDefaults.standard.removeObject(forKey: "pendingSettingsReopen")
+            showsAppearance = true
         }
     }
 
-    // MARK: Card 1 — the model
-
-    /// The chat slot's line, `<provider> · <model>`, under the card's title.
     private var chatLine: String? {
         _ = store.modelGroups
         _ = store.instances
@@ -47,109 +97,34 @@ struct NanoMuseSettingsHomeView: View {
 
     private var modelCard: some View {
         NanoMuseCard {
-            NavigationLink {
-                NanoMuseModelsView()
-            } label: {
+            NavigationLink { NanoMuseModelsView() } label: {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(AppLocalized("Models"))
-                            .font(.headline)
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
+                        Text(AppLocalized("Models")).font(.headline).foregroundStyle(.primary)
                         Text(chatLine ?? AppLocalized("Add a provider and pick its models"))
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
+                            .font(.footnote).foregroundStyle(.secondary).lineLimit(2)
                     }
                     Spacer(minLength: 8)
-                    Text(AppLocalized("Change"))
-                        .font(.subheadline.weight(.semibold))
+                    Text(AppLocalized("Change")).font(.subheadline.weight(.semibold))
                         .foregroundStyle(NanoMuseTones.action)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 14)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            NanoMuseRowDivider()
-            NanoMuseLinkRow(title: AppLocalized("Manage Providers")) { ProviderInstancesView() }
-            // Android: Models, Manage providers, Token usage. Pictures and clips are two rows of the Models page.
-            NanoMuseRowDivider()
-            NanoMuseLinkRow(title: AppLocalized("Token Usage")) { UsageStatsView() }
+                .padding(16).contentShape(Rectangle())
+            }.buttonStyle(.plain)
         }
     }
+}
 
-    // MARK: Card 2 — the agent
-
-    private var agentCard: some View {
-        NanoMuseCard {
-            Group {
-                NanoMuseLinkRow(title: AppLocalized("Soul")) { SoulSettingsView() }
-                NanoMuseRowDivider()
-                // 设置页本身在sheet里，外层无法再弹出形象工作室，所以在设置的导航栈里直接进入。
-                NanoMuseLinkRow(title: AppLocalized("Avatar")) { NanoMuseAvatarStudioView(embedded: true) }
-                NanoMuseRowDivider()
-                NanoMuseLinkRow(title: AppLocalized("Memory")) { MemoryManagementView() }
-                NanoMuseRowDivider()
-                NanoMuseLinkRow(title: AppLocalized("System files")) { NanoMuseSystemFilesView() }
-                NanoMuseRowDivider()
-                NanoMuseLinkRow(title: AppLocalized("Skills")) { SkillsManagementView() }
-                NanoMuseRowDivider()
-            }
-            Group {
-                NanoMuseLinkRow(title: AppLocalized("Connectors")) { NanoMuseConnectorsView() }
-                NanoMuseRowDivider()
-                // Android's Hands row; on iPhone the page explains why the switch is not here.
-                NanoMuseLinkRow(title: AppLocalized("Hands"), value: AppLocalized("Not on iPhone")) { NanoMuseHandsView() }
-                NanoMuseRowDivider()
-                NanoMuseLinkRow(title: AppLocalized("Environment Variables")) { EnvironmentVariablesView() }
+/// 布局诊断单独收在开发者选项，普通外观设置不展示调试工具。
+struct NanoMuseDeveloperSettingsView: View {
+    var body: some View {
+        List {
+            Section {
+                NavigationLink(AppLocalized("Composer check")) { NanoMuseComposerCheckView() }
             }
         }
-    }
-
-    // MARK: Card 3 — the phone
-
-    private var phoneCard: some View {
-        NanoMuseCard {
-            Group {
-                NanoMuseLinkRow(title: AppLocalized("Permissions")) { OffloadPermissionSettingsView() }
-                NanoMuseRowDivider()
-                // Android: "Background & notifications" — what the phone lets the agent do while the app is away.
-                NanoMuseLinkRow(title: AppLocalized("Background & notifications")) { NanoMuseBackgroundView() }
-                NanoMuseRowDivider()
-                NanoMuseLinkRow(title: AppLocalized("Storage")) { StorageManagementView() }
-                NanoMuseRowDivider()
-                NanoMuseLinkRow(title: AppLocalized("Shared Folders")) { SharedFoldersSettingsView() }
-            }
-            Group {
-                NanoMuseRowDivider()
-                NanoMuseLinkRow(title: AppLocalized("Mount External Folders")) { MountedFoldersSettingsView() }
-                // 内置iCloud已移除，本地备份和用户文件夹继续保留。
-                NanoMuseRowDivider()
-                NanoMuseLinkRow(title: AppLocalized("Backup & Restore")) { BackupAndRestoreView() }
-            }
-        }
-    }
-
-    // MARK: Card 4 — the app
-
-    private var appCard: some View {
-        NanoMuseCard {
-            NanoMuseLinkRow(title: AppLocalized("Appearance")) { NanoMuseAppearanceView() }
-            NanoMuseRowDivider()
-            NanoMuseLinkRow(title: AppLocalized("Network")) { NanoMuseNetworkView() }
-            NanoMuseRowDivider()
-            NanoMuseLinkRow(title: AppLocalized("Logs")) { LogManagementView() }
-        }
-    }
-
-    // MARK: Card 5 — about
-
-    private var aboutCard: some View {
-        NanoMuseCard {
-            NanoMuseLinkRow(title: AppLocalized("About Nivo Bot")) { AboutView() }
-        }
+        .listStyle(.insetGrouped)
+        .navigationTitle(AppLocalized("Developer options"))
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -250,7 +225,7 @@ struct NanoMuseRoutinesView: View {
                 Text(label(for: routine)).font(.body.weight(.medium))
                 Text(routine.enabled ? routine.cadence : AppLocalized("Off")).font(.caption).foregroundStyle(.secondary)
                 if let next = routine.nextDue(after: Date()), routine.enabled {
-                    Text(String(format: AppLocalized("next %@"), NanoMuseDay.relative(next))).font(.caption2).foregroundStyle(.tertiary)
+                    Text(String(format: AppLocalized("next %@"), NanoMuseDay.relative(next))).font(.caption2).foregroundStyle(NanoMuseTones.muted)
                 }
                 if routine.pendingRun != nil {
                     Text(AppLocalized("Queued")).font(.caption).foregroundStyle(NanoMuseTones.action)
@@ -259,7 +234,7 @@ struct NanoMuseRoutinesView: View {
                         .font(.caption2).foregroundStyle(.secondary)
                 } else if let last = routine.runs.first {
                     Text(String(format: last.ok ? AppLocalized("last run %@") : AppLocalized("last run %@, failed"), NanoMuseDay.relative(last.at)))
-                        .font(.caption2).foregroundStyle(.tertiary)
+                        .font(.caption2).foregroundStyle(NanoMuseTones.muted)
                 }
             }
             Spacer()

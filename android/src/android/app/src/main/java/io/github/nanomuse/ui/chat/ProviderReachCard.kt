@@ -94,7 +94,7 @@ fun CloudThisTimeButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     TextButton(onClick = onClick, modifier = modifier) {
         Icon(Icons.Outlined.CloudQueue, contentDescription = null, modifier = Modifier.size(15.dp), tint = MuseTones.action)
         Spacer(Modifier.width(5.dp))
-        Text(stringResource(R.string.nm_retry_on_cloud), fontSize = 13.sp, color = MuseTones.action)
+        Text(stringResource(R.string.nm_retry_on_cloud), fontSize = MaterialTheme.typography.bodySmall.fontSize, color = MuseTones.action)
     }
 }
 
@@ -151,12 +151,12 @@ fun ProviderReachCard(reach: ProviderReach.Reach, onRetry: () -> Unit, modifier:
                 Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.padding(top = 2.dp).size(18.dp))
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, lineHeight = 20.sp, color = MaterialTheme.colorScheme.onSurface)
-                    Text(body, fontSize = 13.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
+                    Text(title, fontSize = MaterialTheme.typography.labelLarge.fontSize, fontWeight = FontWeight.SemiBold, lineHeight = 20.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Text(body, fontSize = MaterialTheme.typography.bodySmall.fontSize, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
                     if (reach.detail.isNotBlank() && reach.kind != ProviderReach.Kind.UNREACHABLE) {
                         Text(
                             stringResource(R.string.nm_reach_vendor_said, reach.detail),
-                            fontSize = 13.sp,
+                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
                             lineHeight = 18.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 4.dp),
@@ -165,7 +165,7 @@ fun ProviderReachCard(reach: ProviderReach.Reach, onRetry: () -> Unit, modifier:
                     reach.retryAfterS?.takeIf { it > 0 }?.let { s ->
                         Text(
                             stringResource(R.string.nm_reach_resets_in, duration(context, s)),
-                            fontSize = 13.sp,
+                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
                             lineHeight = 18.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 4.dp),
@@ -187,12 +187,12 @@ fun ProviderReachCard(reach: ProviderReach.Reach, onRetry: () -> Unit, modifier:
             }
             if (helps.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
-                Text(stringResource(R.string.nm_reach_helps), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.nm_reach_helps), fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 helps.forEach { res ->
                     Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.Top) {
-                        Text("·", fontSize = 13.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("·", fontSize = MaterialTheme.typography.bodySmall.fontSize, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.width(6.dp))
-                        Text(stringResource(res), fontSize = 13.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurface)
+                        Text(stringResource(res), fontSize = MaterialTheme.typography.bodySmall.fontSize, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurface)
                     }
                 }
             }
@@ -207,10 +207,10 @@ fun ProviderReachCard(reach: ProviderReach.Reach, onRetry: () -> Unit, modifier:
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = MuseTones.action, contentColor = Color.White),
                         ) {
-                            Text(stringResource(if (plan) R.string.nm_reach_sign_in else R.string.nm_reach_open_provider), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            Text(stringResource(if (plan) R.string.nm_reach_sign_in else R.string.nm_reach_open_provider), fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.Medium)
                         }
                         Spacer(Modifier.width(6.dp))
-                        TextButton(onClick = onRetry) { Text(stringResource(R.string.nm_reach_try_again), fontSize = 13.sp, color = MuseTones.action) }
+                        TextButton(onClick = onRetry) { Text(stringResource(R.string.nm_reach_try_again), fontSize = MaterialTheme.typography.bodySmall.fontSize, color = MuseTones.action) }
                     }
                     else -> {
                         Button(
@@ -219,21 +219,21 @@ fun ProviderReachCard(reach: ProviderReach.Reach, onRetry: () -> Unit, modifier:
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = MuseTones.action, contentColor = Color.White),
                         ) {
-                            Text(stringResource(R.string.nm_reach_try_again), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            Text(stringResource(R.string.nm_reach_try_again), fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.Medium)
                         }
                         Spacer(Modifier.width(6.dp))
                         if (reach.kind == ProviderReach.Kind.UNREACHABLE || reach.kind == ProviderReach.Kind.REGION_BLOCKED) {
                             TextButton(onClick = { ChatLinkResolver.dispatchDeepLink(context, NETWORK_DEEP_LINK) }) {
                                 Icon(Icons.Outlined.Settings, contentDescription = null, modifier = Modifier.size(15.dp), tint = MuseTones.action)
                                 Spacer(Modifier.width(5.dp))
-                                Text(stringResource(R.string.nm_reach_network), fontSize = 13.sp, color = MuseTones.action)
+                                Text(stringResource(R.string.nm_reach_network), fontSize = MaterialTheme.typography.bodySmall.fontSize, color = MuseTones.action)
                             }
                         }
                         if (reach.kind != ProviderReach.Kind.RATE_LIMITED) {
                             TextButton(onClick = { ChatLinkResolver.dispatchDeepLink(context, OwnKeyPresets.deepLink(firstKeyVendor(context))) }) {
                                 Icon(Icons.Outlined.Key, contentDescription = null, modifier = Modifier.size(15.dp), tint = MuseTones.action)
                                 Spacer(Modifier.width(5.dp))
-                                Text(stringResource(R.string.nm_reach_own_key), fontSize = 13.sp, color = MuseTones.action)
+                                Text(stringResource(R.string.nm_reach_own_key), fontSize = MaterialTheme.typography.bodySmall.fontSize, color = MuseTones.action)
                             }
                         }
                     }
@@ -246,14 +246,14 @@ fun ProviderReachCard(reach: ProviderReach.Reach, onRetry: () -> Unit, modifier:
             if (reach.detail.isNotBlank() && reach.kind == ProviderReach.Kind.UNREACHABLE) {
                 Text(
                     stringResource(if (details) R.string.nm_reach_details_hide else R.string.nm_reach_details),
-                    fontSize = 12.sp,
+                    fontSize = MaterialTheme.typography.labelSmall.fontSize,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.combinedClickable(onClick = { details = !details }).padding(top = 6.dp, end = 8.dp),
                 )
                 if (details) {
                     Text(
                         reach.detail,
-                        fontSize = 11.sp,
+                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
                         lineHeight = 15.sp,
                         fontFamily = FontFamily.Monospace,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

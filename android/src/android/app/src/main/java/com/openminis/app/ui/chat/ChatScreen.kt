@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.FolderZip
+import androidx.compose.material.icons.filled.Folder // nanoMuse: the menu's Library entry
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.VideoFile
 import androidx.compose.material.icons.automirrored.filled.Article
@@ -152,6 +153,7 @@ import androidx.compose.material3.Switch
 import com.openminis.app.ui.settings.SettingsSwitch
 import com.openminis.app.BuildConfig
 import com.openminis.app.R
+import androidx.compose.ui.semantics.Role // nanoMuse
 import com.openminis.app.data.FileMentionIndex
 import com.openminis.app.logging.AppLogger
 import com.openminis.app.ui.components.MinisAlertDialog
@@ -171,6 +173,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Snackbar // nanoMuse: 实色提示跟随主题，保持文字对比度。
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -200,6 +203,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged // nanoMuse: 朗读悬浮层避让提示实际高度。
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.positionInWindow
@@ -576,6 +580,16 @@ fun ChatScreen(
     val isStreaming by viewModel.isStreaming.collectAsState()
     // nanoMuse: 专题身份来自领域绑定，普通讲解不依赖是否调用教练工具。
     val nmCoachPractice = io.github.nanomuse.ui.coach.rememberCoachPracticeConversation(viewModel.currentSessionId)
+    // nanoMuse: 回复行、语音面板和胶囊共用会话级朗读控制器。
+    val nmReplySpeech = io.github.nanomuse.ui.chat.rememberNmReplySpeech(
+        sessionId = viewModel.currentSessionId,
+        systemOnlyConversation = nmCoachPractice,
+    )
+    io.github.nanomuse.ui.chat.NmReadRepliesAloud(
+        nmReplySpeech, viewModel, messages,
+        isVisible = nmPresentationVisible,
+        systemOnlyConversation = nmCoachPractice,
+    )
     val nmCoachArchiveError by viewModel.nmCoachArchiveError.collectAsState() // nanoMuse: 正文和档案失败分别呈现。
     val nmHeaderHaze = rememberHazeState() // nanoMuse: 与底栏分离，避免顶部磨砂采样自身。
     io.github.nanomuse.ui.chat.ConversationReadEffect(viewModel.currentSessionId, nmHome?.isVisible != false) // nanoMuse: 可见且已恢复的会话消费完成标记。
@@ -585,12 +599,9 @@ fun ChatScreen(
     // nanoMuse: the rows the account's other devices wrote — never this phone's turn to resume (C9)
     val nmRemoteRows by io.github.nanomuse.sync.ConversationSync.remoteRows.collectAsState()
     val nmContinueAsk by viewModel.nmContinueAsk.collectAsState() // nanoMuse: "continue?" card replaces the banner while shown
-    // nanoMuse: Muse's header carries only the name; the model rows under it are a
-    // Setting (Appearance → Home), off by default in the home shell. Mosaic: one switch for
-    // the main chat and the side chats alike; with the rows off, the ⋯ menu holds model and
-    // thinking in both.
+    // nanoMuse: 主聊天和侧聊共用空闲模型开关；外壳只在名称胶囊内显示模型短名。
     val nmHeaderModelShown by io.github.nanomuse.ui.chat.rememberHeaderModelShown()
-    val nmHideModelRows = nmHome != null && !nmHeaderModelShown
+    val nmHideModelRows = nmHome != null // nanoMuse: 外壳以名称胶囊中的模型短名代替重复模型行。
     val nmAvatarSize by io.github.nanomuse.ui.avatar.rememberAvatarSize() // nanoMuse: Settings → Appearance → Avatar size
     // nanoMuse: the agent's steps (tool pills, reasoning, the bar over the
     // composer) are a Setting (Appearance → Conversation), off by default;
@@ -661,7 +672,8 @@ fun ChatScreen(
     val memoryToolRecords by viewModel.memoryToolRecords.collectAsState()
     val selectedGroupName by viewModel.selectedGroupName.collectAsState()
     val providerName by viewModel.providerName.collectAsState()
-    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarHostState = remember(viewModel) { SnackbarHostState() } // nanoMuse: 切换会话不沿用旧提示队列。
+    var nmSnackbarHeightPx by remember(viewModel) { mutableIntStateOf(0) } // nanoMuse
 
     // [T-android-voice-panel] Shared 3-stage RECORD_AUDIO permission flow
     // (system dialog → post-DENY poll → in-app settings gate). Extracted from
@@ -1390,6 +1402,18 @@ fun ChatScreen(
     // visible items' real partial overhang. Indices we've never seen still
     // contribute zero — that's a strict lower bound, so we can only
     // under-show the button, never flash it near an end.
+    // nanoMuse: the face gives way to the name tag while the person reads back through the chat,
+    // and in landscape, where height is short (docs/design.md). It comes back at the newest
+    // message and at the start of the chat. While it is away for reading, the list keeps the
+    // room of the full header: the fold must not shorten the list, or a
+    // chat a little taller than the screen lost its scroll range, fell back to the newest
+    // message and brought the face back, over and over, and the list felt stuck.
+    val nmLandscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
+        android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val nmReadingBack = nmHome != null && !nmLandscape &&
+        contentOverflows.value && !isNearBottom.value && listState.canScrollForward
+    val nmHeaderCollapsed = nmHome != null && (nmLandscape || nmReadingBack)
+    val nmFoldReserve = if (nmReadingBack) (nmAvatarSize.disc ?: 10.dp) - 10.dp else 0.dp
     val itemSizeByIndex = remember(listState) { mutableStateMapOf<Int, Int>() }
     LaunchedEffect(listState) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo }
@@ -2382,49 +2406,23 @@ fun ChatScreen(
         }
     }
 
-    // Show top-level error in snackbar (only for errors without an assistant message)
-    LaunchedEffect(error) {
+    // nanoMuse: 错误优先显示，图片提醒为它让位；旧错误结束不清除后来到达的错误。
+    LaunchedEffect(viewModel, error, nmHome?.isVisible) {
+        if (nmHome?.isVisible == false) return@LaunchedEffect
         error?.let {
-            snackbarHostState.showSnackbar(it)
-            viewModel.clearError()
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(it, withDismissAction = true, duration = androidx.compose.material3.SnackbarDuration.Long)
+            if (viewModel.error.value == it) viewModel.clearError()
         }
     }
 
-    // T-imgsize: surface composer-side image-budget actions (compress / drop)
-    // via Snackbar. Each event is one user send; we emit at most two short
-    // notices (compressed count + dropped count) so the user understands
-    // why we touched their attachments before the provider would 413.
-    LaunchedEffect(Unit) {
-        viewModel.imageBudgetEvent.collect { ev ->
-            if (ev.compressedCount > 0) {
-                snackbarHostState.showSnackbar(
-                    context.getString(R.string.image_budget_compressed, ev.compressedCount),
-                )
-            }
-            if (ev.droppedCount > 0) {
-                snackbarHostState.showSnackbar(
-                    context.getString(R.string.image_budget_total_exceeded),
-                )
-            }
-        }
-    }
-
-    // T-request-imgsize: surface request-level image-budget elisions
-    // (older images compacted into text placeholders to fit the 25MB
-    // request cap). Independent flow from the composer-side budget so
-    // both can fire on the same turn without racing.
-    LaunchedEffect(Unit) {
-        viewModel.requestBudgetEvent.collect { plan ->
-            if (plan.droppedCount > 0) {
-                snackbarHostState.showSnackbar(
-                    context.getString(
-                        R.string.image_budget_request_elided,
-                        plan.droppedCount,
-                    ),
-                )
-            }
-        }
-    }
+    // nanoMuse: 仅当前输入的图片受影响时弹一次，历史整理和压缩记录在思考与执行详情中。
+    io.github.nanomuse.ui.chat.ImageProcessingNoticeEffect(
+        viewModel = viewModel,
+        snackbarHostState = snackbarHostState,
+        isVisible = nmHome?.isVisible != false,
+        hasError = error != null,
+    )
 
     val appearancePrefs = remember { com.openminis.app.ui.settings.getAppearancePrefs(context) }
     var messageFontLevel by remember { mutableStateOf(appearancePrefs.getInt(com.openminis.app.ui.settings.KEY_FONT_MESSAGE, 0)) }
@@ -2672,8 +2670,11 @@ fun ChatScreen(
         containerColor = ChatColors.background,
         contentWindowInsets = WindowInsets(0),
         topBar = {
-            // nanoMuse: 专题栏固定在标题下方，不占据回复末尾或影响消息锚点。
-            Column {
+            // nanoMuse: reserve belongs to the same measure pass as the folding header.
+            // Adding it to the list's Scaffold padding could mix old height with new reserve
+            // for one frame and clamp a short chat back to the bottom. The clear space stays
+            // outside the glass, and the topic row still participates in the measured inset.
+            Column(Modifier.padding(bottom = nmFoldReserve)) {
             // nanoMuse: the header is an overlay. The list slides underneath and
             // the scrim melts it away: a soft shade at the top edge dissolving
             // to clear, never a bar.
@@ -2743,7 +2744,7 @@ fun ChatScreen(
                                 // nanoMuse: the disc follows Settings → Appearance → Avatar size;
                                 // "hidden" leaves the name tag alone. Tapping the face opens the
                                 // agent's profile page, as in Muse.
-                                val nmDisc = nmAvatarSize.disc
+                                val nmDisc = nmAvatarSize.disc?.takeIf { !nmHeaderCollapsed } // nanoMuse: collapsed while reading back
                                 if (nmDisc != null) {
                                     io.github.nanomuse.ui.avatar.AgentAvatarDisc(
                                         mood = nmMood,
@@ -2796,14 +2797,15 @@ fun ChatScreen(
                                 Box(
                                     modifier = Modifier
                                         .heightIn(min = io.github.nanomuse.ui.home.PILL_AREA_HEIGHT) // nanoMuse: 双行名称随系统字号撑高。
-                                        .then(io.github.nanomuse.ui.home.pullUp(if (nmAvatarSize.shown) io.github.nanomuse.ui.home.PILL_OVERLAP else 0.dp)),
+                                        .then(io.github.nanomuse.ui.home.pullUp(if (nmAvatarSize.shown && !nmHeaderCollapsed) io.github.nanomuse.ui.home.PILL_OVERLAP else 0.dp)), // nanoMuse: no overlap without the face
                                     contentAlignment = Alignment.TopCenter,
                                 ) {
                                     io.github.nanomuse.ui.home.MuseNamePill(
                                         name = nmElapsed?.let { stringResource(R.string.nm_header_elapsed, it) } ?: displayTitle,
-                                        statusLine = nmStatusLine ?: nmSideTitle,
+                                        statusLine = nmStatusLine ?: modelName.takeIf { nmHeaderModelShown && it.isNotBlank() } ?: nmSideTitle, // nanoMuse: 空闲时显示实际模型。
                                         statusColor = if (nmStatusLine != null && nmMood == io.github.nanomuse.ui.avatar.AgentMood.WAITING) ChatColors.sendButton else ChatColors.secondaryText,
                                         onClick = { io.github.nanomuse.ui.header.openAgentProfile(context) },
+                                        onStatusClick = if (nmHeaderModelShown && nmStatusLine == null && modelName.isNotBlank()) ({ showModelPicker = true }) else null, // nanoMuse: 模型与资料各有入口。
                                     )
                                 }
                             } else Text(
@@ -2829,7 +2831,7 @@ fun ChatScreen(
                             // takes the model rows' slot; in the home shell it
                             // is inside the name tag, so the rows stay put.
                             if (nmStatusLine != null && nmHome == null) io.github.nanomuse.ui.header.NanoMuseStatusLine(nmStatusLine, nmMood)
-                            // nanoMuse: no model rows under the name unless the Setting asks for them.
+                            // nanoMuse: 经典布局保留模型行，外壳由上方名称胶囊承担切换入口。
                             else if (!nmHideModelRows)
                             // Model picker subtitle: green dot + group +
                             // provider/model. Tap opens the model picker —
@@ -3038,7 +3040,7 @@ fun ChatScreen(
                     // [T-android-tablet-split] See `isTwoPane`.
                     if (!isTwoPane) {
                         IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.nm_back)) // nanoMuse: localised label
                         }
                     } else if (onToggleSidebar != null) {
                         // [T-android-tablet-sidebar-collapse] The slot the back
@@ -3125,7 +3127,7 @@ fun ChatScreen(
                             )
                         } else
                         IconButton(onClick = { showChatMenu = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "More")
+                            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.nm_more)) // nanoMuse: localised label
                         }
                         MinisMenu(
                             expanded = showChatMenu,
@@ -3314,6 +3316,13 @@ fun ChatScreen(
                                     Icon(Icons.Default.Description, contentDescription = null)
                                 },
                             )
+                            nmHome?.onOpenLibrary?.let { openLibrary -> // nanoMuse: every chat's files, beside this chat's
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.nm_tab_library)) },
+                                    onClick = { showChatMenu = false; openLibrary() },
+                                    leadingIcon = { Icon(Icons.Default.Folder, contentDescription = null) },
+                                )
+                            }
                             MinisMenuDivider()
                             // Session Skills (iOS parity)
                             if (skillRepository != null) {
@@ -3513,7 +3522,7 @@ fun ChatScreen(
                     nmHome == null -> 108.dp
                     // nanoMuse: disc (per the Avatar size setting; 10dp spacer when hidden)
                     // + the two-line name tag area, + the model rows when on.
-                    else -> (nmAvatarSize.disc ?: 10.dp) + 55.dp + (if (nmHideModelRows) 0.dp else 20.dp)
+                    else -> (nmAvatarSize.disc?.takeIf { !nmHeaderCollapsed } ?: 10.dp) + 55.dp + (if (nmHideModelRows) 0.dp else 20.dp) // nanoMuse: the collapsed header has no disc
                 },
             )
             } // nanoMuse: close the header-fade wrapper
@@ -3523,7 +3532,7 @@ fun ChatScreen(
             }
             } // nanoMuse: 标题与专题上下文共同参与顶部测量。
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        // nanoMuse: 提示移到下方实测输入区之上，避让悬浮导航与键盘。
     ) { padding ->
         // [T-android-scroll-fab-content-inset] The chat pane's own width, used
         // below to inset the scroll buttons to the capped content column.
@@ -3893,7 +3902,9 @@ fun ChatScreen(
                 val nmRemoteTail = nmLastId != null && nmLastId.substringBefore('#') in nmRemoteRows
                 val nmResumeShown = canResume && !isStreaming && error == null && !lastAssistantHasError && nmContinueAsk == null && !nmRemoteTail
                 // nanoMuse: 输入和生成时收起点子，额外行计数与实际声明保持一致。
-                val nmDailyIdeasShown = nmHome?.isMainChat == true && !isStreaming && !inputFocused && inputText.isBlank()
+                // nanoMuse: the empty chat's greeting stays while the composer has focus, which it takes on
+                // opening; it gives way once something is typed.
+                val nmDailyIdeasShown = nmHome?.isMainChat == true && !isStreaming && (messages.isEmpty() || !inputFocused) && inputText.isBlank()
                 val nmExtraRows = listOf(nmDailyIdeasShown, compactProgress != null,
                     nmRemoteTail, nmResumeShown, nmStarNudge != null && !isStreaming).count { it }
                 // Mosaic: the reply whose steps are open in the sheet; the row is looked up live so it follows streaming.
@@ -4079,12 +4090,7 @@ fun ChatScreen(
                 // scrolling back in re-registers the shard and the highlight
                 // redraws automatically.
                 val selectionController = remember { SelectionController() }
-                // [T-android-selection-readaloud] Player backing the selection
-                // toolbar's "Read Aloud". Screen-scoped and independent of the
-                // voice panel's own player (that one only exists while voice
-                // mode is active), so reading a selection works any time. Built
-                // lazily on first use — an unused ChatScreen never binds a TTS
-                // engine — and shut down with the screen.
+                // nanoMuse: 选区朗读独立于会话回复，首次使用时绑定引擎，切换会话时释放。
                 val selectionReader = remember { LazyReadAloudPlayer(context) }
                 DisposableEffect(viewModel, selectionReader) { // nanoMuse: 切换聊天也释放选区语音。
                     onDispose { selectionReader.shutdown() }
@@ -4101,11 +4107,6 @@ fun ChatScreen(
                 LaunchedEffect(viewModel, selectionReader) {
                     viewModel.stopStaleReadAloud.collect { selectionReader.stop() }
                 }
-                // Mosaic: replies read aloud, as they are written ("Read replies
-                // aloud" in the ⋯ menu) or from a reply's action row.
-                val nmReplySpeech = io.github.nanomuse.ui.chat.rememberNmReplySpeech(systemOnlyConversation = nmCoachPractice) // nanoMuse: 专题历史正文同样只用系统语音。
-                io.github.nanomuse.ui.chat.NmReadRepliesAloud(nmReplySpeech, viewModel, messages,
-                    isVisible = nmHome?.isVisible != false, systemOnlyConversation = nmCoachPractice)
                 val nmMessagesById = remember(messages) { messages.associateBy { it.id } }
                 // nanoMuse: 两套选区工具栏和整条答复共用同一消息策略索引。
                 val readSelectedText: (String, List<String>) -> Unit = remember(viewModel, nmReplySpeech, selectionReader) {
@@ -4216,7 +4217,7 @@ fun ChatScreen(
                     // measured height (status bar included), plus breathing room.
                     // The bottom clears the floating pill bar the same way.
                     contentPadding = PaddingValues(
-                        top = 8.dp + if (nmHome != null) padding.calculateTopPadding() else 0.dp, // nanoMuse: 首条消息能完整滚出标题。
+                        top = 8.dp + if (nmHome != null) padding.calculateTopPadding() else 0.dp, // nanoMuse: 标题与折叠留白在同次测量中共同确定边距。
                         // nanoMuse: use this layout pass's full footer height.
                         bottom = bottomChromeHeight + bottomReserve,
                     ),
@@ -4300,7 +4301,11 @@ fun ChatScreen(
                 ) {
                     // nanoMuse: 点子按当地日期轮换，点击只追加草稿，不覆盖正在输入的内容。
                     if (nmDailyIdeasShown) item(key = "__nm_daily_ideas__") {
-                        io.github.nanomuse.ui.ideas.DailyIdeaStrip(
+                        // nanoMuse: an empty main chat greets and offers three places to start; the
+                        // idea strip stays for a chat that already has messages (docs/design.md).
+                        if (messages.isEmpty()) io.github.nanomuse.ui.chat.ChatEmptyState(
+                            onOpenIdeas = { nmHome?.onOpenIdeas?.invoke() },
+                        ) else io.github.nanomuse.ui.ideas.DailyIdeaStrip(
                             onPrefill = { idea ->
                                 viewModel.nmAppendComposerIdea(idea)
                             },
@@ -4777,6 +4782,7 @@ fun ChatScreen(
                                     busy = isStreaming,
                                     onMutate = safeMutate,
                                     onOpenSession = { onMoveToSession(it) },
+                                    bubbled = nmHome != null, // nanoMuse: icons line up with the text inside the grey bubble
                                 )
                             }
                             is FlatChatItem.AssistantTyping -> TypingIndicator(nmPresentationVisible) // nanoMuse: 隐藏聊天不绘制动态帧。
@@ -4950,18 +4956,22 @@ fun ChatScreen(
                 // scope is the Android first pass).
                 // nanoMuse: speech controls and scroll buttons share the same
                 // measured footer obstruction, even when no tools are shown.
-                val upFabVisible = messages.isNotEmpty() && !isNearBottom.value
+                // nanoMuse: 提示期间两颗滚动按钮暂时让位，朗读控制继续可用。
+                val nmNoticeVisible = snackbarHostState.currentSnackbarData != null
+                val upFabVisible = messages.isNotEmpty() && !isNearBottom.value && !nmNoticeVisible
                 val downFabVisible =
-                    userScrolledAway && contentOverflows.value && messages.isNotEmpty()
+                    userScrolledAway && contentOverflows.value && messages.isNotEmpty() && !nmNoticeVisible
                 val fabBaseDp = bottomChromeHeight + 8.dp
                 val fabStackTopDp = when {
                     upFabVisible -> fabBaseDp + 46.dp + 36.dp
                     downFabVisible -> fabBaseDp + 36.dp
                     else -> 0.dp
                 }
+                val nmNoticeTopDp = if (nmNoticeVisible) bottomChromeHeight + 8.dp +
+                    with(LocalDensity.current) { nmSnackbarHeightPx.toDp() } else 0.dp // nanoMuse
                 com.openminis.app.ui.chat.voice.SpeechPlayerCapsule(
                     bottomObstructionPx = with(LocalDensity.current) { bottomChromeHeight.roundToPx() },
-                    additionalObstructionDp = fabStackTopDp,
+                    additionalObstructionDp = maxOf(fabStackTopDp, nmNoticeTopDp), // nanoMuse: 长文字、大字号按实测高度上移。
                 )
 
                 // T261: tool-detail sheet hoisted out of LazyColumn item
@@ -5098,7 +5108,7 @@ fun ChatScreen(
                 // anchor, extra bottom padding = down-button height 36dp + 10dp
                 // spacing). Tapping walks BACK one user turn at a time rather
                 // than jumping to the oldest message.
-                if (messages.isNotEmpty() && !isNearBottom.value) {
+                if (upFabVisible) { // nanoMuse: 与朗读悬浮层使用相同可见条件。
                     // nanoMuse: clear every visible part of the measured footer.
                     val upBaseBottom = bottomChromeHeight + 8.dp
                     androidx.compose.material3.FilledIconButton(
@@ -5135,13 +5145,14 @@ fun ChatScreen(
                             // anchor" for the turn-walk, and keeps this button visually
                             // distinct from the down button's plain chevron.
                             imageVector = Icons.Default.VerticalAlignTop,
-                            contentDescription = "Scroll to previous message",
+                            contentDescription = stringResource(R.string.nm_a11y_scroll_previous), // nanoMuse: localised label
                             modifier = Modifier.size(20.dp),
                         )
                     }
                 }
 
-                if (userScrolledAway && contentOverflows.value && messages.isNotEmpty()) {
+                // nanoMuse: 提示和返回最新按钮共用底部位置，提示显示时让出空间。
+                if (downFabVisible) { // nanoMuse
                     // nanoMuse: clear every visible part of the measured footer.
                     val fabBottomPadding = bottomChromeHeight + 8.dp
                     androidx.compose.material3.FilledIconButton(
@@ -5187,10 +5198,30 @@ fun ChatScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.KeyboardArrowDown,
-                            contentDescription = "Scroll to bottom",
+                            contentDescription = stringResource(R.string.nm_a11y_scroll_bottom), // nanoMuse: localised label
                             modifier = Modifier.size(20.dp),
                         )
                     }
+                }
+
+                // nanoMuse: 由底部操作区实际高度定位，提示使用实色背景，不采样磨砂导航。
+                SnackbarHost(
+                    snackbarHostState,
+                    Modifier.align(Alignment.BottomCenter)
+                        .widthIn(max = CHAT_MAX_CONTENT_WIDTH)
+                        .padding(bottom = bottomChromeHeight + 8.dp)
+                        .onSizeChanged { nmSnackbarHeightPx = it.height },
+                ) { data ->
+                    Snackbar(
+                        snackbarData = data,
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        actionOnNewLine = data.visuals.actionLabel != null,
+                        shape = RoundedCornerShape(16.dp),
+                        containerColor = MaterialTheme.colorScheme.inverseSurface,
+                        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                        actionColor = MaterialTheme.colorScheme.inversePrimary,
+                        dismissActionContentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                    )
                 }
 
                 // T51 / T185: the "Move to…" capsule was previously rendered
@@ -6179,7 +6210,7 @@ fun ChatScreen(
                         val mergedTextStyle = MaterialTheme.typography.bodyMedium.copy(
                             fontSize = 16.5.sp * chatInputFontScale,
                             color = MaterialTheme.colorScheme.onSurface,
-                        )
+                        ).let { if (nmPill) io.github.nanomuse.ui.chat.nmPillTextStyle(it, chatInputFontScale) else it } // nanoMuse: one line box for text and placeholder
                         // [T-android-enter-to-send-broken] Live read of the
                         // "Return key sends" preference. Bound here (not
                         // captured at BasicTextField construction) so a
@@ -6524,6 +6555,21 @@ fun ChatScreen(
                             ),
                             interactionSource = interactionSource,
                             decorationBox = { innerTextField ->
+                                // nanoMuse: in the pill the text and "Message" share one box
+                                // centred on the buttons' line; M3's box put the placeholder on a
+                                // taller line and the field low in a bottom-aligned row.
+                                if (nmPill) {
+                                    val nmNamingCard by viewModel.nmNamingCard.collectAsState()
+                                    io.github.nanomuse.ui.chat.NmPillFieldDecoration(
+                                        showPlaceholder = inputText.isEmpty(),
+                                        placeholder = stringResource(
+                                            if (nmNamingCard != null && nmNamingCard?.chosen == null) R.string.nm_naming_placeholder
+                                            else R.string.nm_composer_placeholder,
+                                        ),
+                                        textStyle = mergedTextStyle,
+                                        innerTextField = innerTextField,
+                                    )
+                                } else
                                 OutlinedTextFieldDefaults.DecorationBox(
                                     value = inputText,
                                     innerTextField = innerTextField,
@@ -6675,7 +6721,7 @@ fun ChatScreen(
                             ) {
                                 Icon(
                                     Icons.Default.Add,
-                                    contentDescription = "Attach",
+                                    contentDescription = stringResource(R.string.nm_a11y_attach), // nanoMuse: localised label
                                     tint = if (nmPill) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(if (nmPill) 24.dp else 20.dp),
                                 )
@@ -6807,13 +6853,15 @@ fun ChatScreen(
                             (sttState == com.openminis.app.speech.RecognitionState.RECORDING ||
                                 sttState == com.openminis.app.speech.RecognitionState.STARTING)
                         ) {
+                            val nmLangLabel = stringResource(R.string.nm_a11y_speech_language)
                             Box(
                                 modifier = Modifier
                                     .size(38.dp)
                                     .background(ChatColors.inputIconBg, CircleShape)
                                     .border(0.5.dp, ChatColors.inputIconBorder, CircleShape)
                                     .clip(CircleShape)
-                                    .clickable { showLangSheet = true },
+                                    // nanoMuse: a named button rather than bare letters
+                                    .clickable(onClickLabel = nmLangLabel, role = Role.Button) { showLangSheet = true },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
@@ -6921,23 +6969,7 @@ fun ChatScreen(
                             val ttsMuted by com.openminis.app.speech.VoiceOutputState
                                 .isMuted.collectAsState()
                             val readReplies = ttsEnabled && !ttsMuted && nmHome?.isVisible != false
-                            // [T-android-provider-tts-readaloud] Routes each
-                            // utterance through the resolved Voice Output
-                            // selection (provider TTS, system engine as
-                            // fallback) instead of always using the on-device
-                            // engine, and sanitizes Markdown before speaking.
-                            val replyTts = remember {
-                                io.github.nanomuse.ui.chat.NmReplySpeech(context) // nanoMuse: 语音面板也按最终答复的教练标记路由。
-                            }
-                            // The previous bare TextToSpeechManager() was never
-                            // shut down, leaking an engine binding on every
-                            // entry into the voice panel.
-                            DisposableEffect(viewModel, replyTts) { // nanoMuse: 更换聊天释放原来的语音所有者。
-                                onDispose { replyTts.shutdown() }
-                            }
-                            // nanoMuse: 新输入、新回合和静音立即停止当前最终答复朗读。
-                            LaunchedEffect(replyTts, inputText) { replyTts.stop() }
-                            LaunchedEffect(replyTts, isStreaming) { if (isStreaming) replyTts.stop() }
+                            val replyTts = nmReplySpeech // nanoMuse: 语音面板共用当前回复的音频、书签和教练路由。
                             // [T-android-read-replies-pill-metrics] Sizing mirrors
                             // iOS readAloudToolbarToggle: 10/6 padding around a
                             // 5pt-spaced icon+label, on a capsule that HUGS its
@@ -7015,11 +7047,16 @@ fun ChatScreen(
                                 )
                             }
                             // nanoMuse: 语音面板与普通聊天共用最终答复信号，过程说明不播报。
-                            LaunchedEffect(viewModel, ttsEnabled, ttsMuted, nmHome?.isVisible) {
-                                if (!ttsEnabled || ttsMuted || nmHome?.isVisible == false) { replyTts.stop(); return@LaunchedEffect }
+                            LaunchedEffect(viewModel, replyTts, ttsEnabled, ttsMuted, nmPresentationVisible) {
+                                if (!ttsEnabled || ttsMuted || !nmPresentationVisible) return@LaunchedEffect
                                 viewModel.finalReplies.collect { answer ->
                                     com.openminis.app.ui.chat.voice.VoiceModePrefs.lastSpokenAssistantKey = answer.messageId.hashCode()
-                                    replyTts.read(answer.messageId, answer.text, systemOnly = answer.systemOnly || viewModel.nmIsCoachPractice()) // nanoMuse: 禁止教练回答泄漏到服务商TTS。
+                                    replyTts.read(
+                                        answer.messageId,
+                                        answer.text,
+                                        systemOnly = answer.systemOnly || viewModel.nmIsCoachPractice(),
+                                        bookmarkMessageId = answer.persistedMessageId ?: answer.messageId,
+                                    )
                                 }
                             }
                             // [T-android-read-replies-pill-metrics] Balancing
@@ -7092,12 +7129,12 @@ fun ChatScreen(
                                     .size(38.dp)
                                     .background(ChatColors.sendButton, CircleShape)
                                     .clip(CircleShape)
-                                    .clickable { viewModel.cancelStream() },
+                                    .clickable(role = Role.Button) { viewModel.cancelStream() }, // nanoMuse: read as a button
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     Icons.Default.Stop,
-                                    contentDescription = "Stop",
+                                    contentDescription = stringResource(R.string.nm_a11y_stop), // nanoMuse: localised label
                                     tint = ChatColors.background,
                                     modifier = Modifier.size(20.dp),
                                 )
@@ -7124,7 +7161,7 @@ fun ChatScreen(
                                     .size(38.dp)
                                     .background(nmSendBg, CircleShape)
                                     .clip(CircleShape)
-                                    .clickable(enabled = canActivate) {
+                                    .clickable(enabled = canActivate, role = Role.Button) { // nanoMuse: read as a button
                                         // T-drag-send-queue: route through the
                                         // shared send-or-enqueue handler. Same
                                         // semantics as before: slash short-
@@ -7141,7 +7178,7 @@ fun ChatScreen(
                             ) {
                                 Icon(
                                     Icons.Default.ArrowUpward,
-                                    contentDescription = "Send",
+                                    contentDescription = stringResource(R.string.nm_a11y_send), // nanoMuse: localised label
                                     tint = nmSendFg,
                                     modifier = Modifier.size(20.dp),
                                 )

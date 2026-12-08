@@ -60,7 +60,7 @@ The web console's tokens (`web/src/index.css`):
 
 The chat's header is a scrim rather than a bar: `bg` at 80 percent at its top edge, 35 percent past the middle, clear at the bottom, with the conversation scrolling under it; while older messages are being read the top 80 px fade fully into `bg`. The bottom edge works the same way: the conversation scrolls under the composer and under the pill bar, the pill bar blurs what passes behind it, and while older messages are being read a 90 fade of `bg` rises above the composer so the rows dissolve into it instead of running into the field; at the latest message nothing lies behind the composer but the list's own padding. Android has this as `NmChatBottomLayout` and `nmBottomFade` in `ChatScreen.kt`, iOS as `NanoMuseComposerHost` (since 1.0.4; up to 1.0.3 the iOS list ended above the composer and the pill bar sat over a plain canvas, so its glass read as a white pill). A link inside your pill keeps the pill's text colour, underlined. In the dark theme the agent's pill is the same step off `#181819` that the phone's `#1c1c1e` is off black.
 
-On a wide screen the conversation is one centred column of 760, the width the web console gives its chat below the sidebar breakpoint (`max-w-[760px]`): the messages, the composer and the pill bar share it, and the composer and the pill bar are exactly as wide as each other, the column less the 16 margins on each side. The agent's reply pill grows from 340 to 600 inside it, the web's `wide:max-w-[600px]`. On the iPad this is the regular width size class (`NanoMuseColumn` in `NanoMuseShell.swift`); a phone, or a narrow pane, keeps the window's width and the pill bar's 420 cap, which no phone reaches.
+On a wide screen the conversation is one centred column of 760, the width the web console gives its chat below the sidebar breakpoint (`max-w-[760px]`): the messages, the composer and the pill bar share it, and the composer and the pill bar are exactly as wide as each other, the column less the 16 margins on each side. The agent's reply pill grows from 340 to 600 inside it, the web's `wide:max-w-[600px]`. On the iPad this is the regular width size class (`NanoMuseColumn` in `NanoMuseShell.swift`), where a rail on the leading edge takes the pill bar's place (below); a phone, or a narrow pane, keeps the window's width and the pill bar's 420 cap, which no phone reaches.
 
 The Android app's chat palette is `ChatColors.kt`, written by `scripts/rebrand.py`:
 
@@ -71,15 +71,110 @@ The Android app's chat palette is `ChatColors.kt`, written by `scripts/rebrand.p
 | the agent's pill (`assistantBubble`) | `#F2F2F7` | `#1C1C1E` |
 | send and stop buttons (`sendButton`), glyph in the canvas colour | `#000000` | `#FFFFFF` |
 | links, status line (`link`, `thinking`) | `#015CFB` | `#58A6FF` |
+| secondary and tertiary text (`secondaryText`, `tertiaryText`) | `#6B6B71` | `#9D9DA4` |
 
 The iOS app's chat uses the same values: `NanoMuseTones.ink` and `onInk` for your pill, the
 send disc and the scroll-to-latest disc, `agentPill` for the agent's, in `NanoMuseFaces.swift`;
 the canvas is the system background, white and black. The pill bar's indicator disc is the same
 ink with the glyph in `onInk` (`tabIndicator`, `tabIndicatorGlyph`), see [ios.md](ios.md).
 
+Outside the chat, both phone apps take their colours from one table: `MuseTones` on Android
+(`ui/home/MuseTones.kt`) and `NanoMuseTones` on iOS (`NanoMuseFaces.swift`). A new colour is added
+here first; a screen does not write its own hex value.
+
+| Token | Light | Dark | Used for |
+|---|---|---|---|
+| `action` | `#015CFB` | `#58A6FF` | links, the status line, progress, switches, small selected marks |
+| `muted` | `#6B6B71` | `#9D9DA4` | secondary text and timestamps, 4.5:1 or better on the canvas |
+| `danger` | `#D70015` | `#FF453A` | errors, destructive actions, hanging up; Android's Material `error` too |
+| `success` | `#1F7A3D` | `#30D158` | done, connected, a finished run |
+| `warning` | `#B25000` | `#FFD60A` | waiting, running, needs a look |
+| `surface-2` (`surface2` on iOS) | `#F2F2F7` | `#1C1C1E` | a filled card on a white page, the agent's pill's shade |
+
+Both phone apps keep the same rules for access. Anything you tap is at least 48 dp on Android and
+44 pt on iOS, even where the drawn disc is smaller: the composer's buttons, the reply actions, the
+round header buttons, the "…" menus and the scroll buttons. With animations off on Android, or
+Reduce Motion on iOS, the avatar shows its still picture, and the pulsing task dot, the loading
+dots and the tool shimmer stop. The iOS chat body follows the system text size (Dynamic Type),
+with the in-app size as a step on top; Android's chat page and drawer take their sizes from the
+theme's type scale, so the in-app size reaches them. A screen reader hears when a turn starts and
+when it ends: a polite live region on Android, an announcement on iOS. The composer's labels are
+string resources in English and Simplified Chinese.
+
+The bar on both phones holds Chat, Tasks, Focus, Mosaic and Coach. Tapping the tab that already
+shows takes it back to its start: the main chat from a side chat, the top of a list, the Tasks
+list from one of its views, the Focus timer, the Coach map. A long press shows the tab's name over
+its glyph for a moment. While a focus session runs behind another tab, a thin ring round the Focus
+glyph shows how far it has come. Goals, Library and Ideas open from the drawer, each with a line
+of what is in it (goals in progress, new files), as secondary pages: a back arrow and the page's
+title at the top, no bar at the bottom, and back returns to the tab that was showing.
+
+A page has one of three headers: the chat's face, which shrinks to one row while older messages
+are read and in landscape; a compact row with the page's title and its actions on the other tabs;
+and the back arrow of a secondary page. Before its first message the main chat greets by the time
+of day and offers up to three places to start (today's tasks, the goals in progress, today's
+lesson, a fragment for the Mosaic page), with All ideas under them. Tasks open on one list grouped
+into Overdue, Today, Later, No date and Completed, with filters, a pinned search, swipes to
+complete, delete or move a task to tomorrow, and the field to add one at the bottom. Focus opens
+on the timer with the task it will count for, a few durations and Custom, today's total and the
+last sessions; the records, history and statistics, are one tap away.
+
+On Android, daily ideas use ink for the selected category and `surface-2` for the other
+categories and idea cards. At a text-density scale above 1.3, a card keeps its title and omits
+its summary. Loading and loaded cards reserve the same height; tapping still only fills the
+draft, leaving the person to send it.
+
+The Android Focus card starts at 220 dp and grows with its content. Its time stays on one line,
+using a smaller size when necessary, down to 20 sp. Status and task text keep the theme's type
+scale. The background action has its own space above the clock, and task selection has a
+minimum height of 48 dp. This layout does not change how a session starts, pauses or finishes.
+
+Mosaic keeps one Add a piece action for camera, photos and reflections, with a shape capsule on
+the canvas. A new focus reflection gets a brief View action after saving. Coach cards prioritise
+the skill, current unit and status; detailed progress stays in the profile, whose training action
+remains at the bottom. A chat suggestion opens that profile and does not start training for the
+person. The chat's idle status can name the current model; running status names the action, while
+full tool arguments remain in the details. Android notices sit above the measured input area.
+
+On Android, folding the chat avatar keeps the conversation's scroll range unchanged. The
+header and its clear reserve are measured together, including the status bar and any topic
+row, so a chat just longer than the screen can still scroll to either end. Landscape keeps
+the compact header without the portrait reserve.
+
+On Android, side-chat group headings are rounded capsules with a quiet colour chosen from the
+stable group identity, so renaming or reordering a group keeps its colour. The heading retains
+its name, conversation count and expand/collapse arrow, with a touch target of at least 48 dp.
+Ungrouped and system conversations use a neutral capsule. Search still shows matching chats
+directly, and group selection and conversation menus keep their existing actions. The first
+group heading stays visible when opening a list with large text, while its saved groups load.
+
+Mobile settings use grouped rows. Only the model summary needs a separate card. On iPhone the
+system list supplies row spacing, separators and navigation; appearance choices share one page,
+and layout diagnostics live under Developer options. Conversation swipes require confirmation
+before deletion. These local interface changes still need compilation and device checks before
+release; the archive action from the design proposal has no backing API and is not exposed.
+
+Every page shares one set of states. An empty page has a muted icon, a title, a line about what
+fills it and at most one action; a page on its way shows grey rows in the shape of its list rather
+than a spinner; an error is one sentence and Try again, read out by the screen reader. A screen
+has at most one primary button, ink on the canvas; the blue stays with links, progress and
+switches.
+
+From 840 dp wide on Android, and at the regular width on the iPad, the bar's glyphs stand in a rail
+down the left edge beside every page, so each page has a way in on a wide window as well; the full
+chat list stays behind All chats in the drawer. Android's Material parts move with the Material 3
+Expressive motion scheme.
+
+A running focus session shows outside the app: on Android 16 as a Live Update with the system's
+own clock in the status bar and on the lock screen, where the system allows promotion, and on the
+iPhone as a Live Activity on the Lock Screen and in the Dynamic Island. Both show the mode and the
+time, never the task's text, and go away as soon as the session ends. A countdown stops at zero
+by itself: Android removes the Live Update at the planned end, and the Live Activity reads
+Finished until the app next runs and ends it.
+
 The panda: fur `#d8632e` lit to `#ee8a4c` and shaded to `#9e3f18`, deep fur `#bf4f23` (ears, tail rings, paws), cream `#fff4e6` from `#fffaf2` to `#f3dfc6` at the cheeks, markings `#2a1a14` with an eye highlight `#4a302a`, blush `#f4a0a0`; the plate behind it in the app `#dcebdc`, the logo plate `#2f7a5a`. The `mark` level uses only the base colours.
 
-Figtree throughout, set with Tailwind's scale: 15 px in bubbles, 12–13 px for status lines and captions, 17–20 px semibold for titles.
+Figtree throughout, set with Tailwind's scale: 15 px in bubbles, 12–13 px for status lines and captions, 17–20 px semibold for titles. The phone apps use the system font.
 
 ## Identity: the name comes first
 

@@ -3,6 +3,7 @@ package io.github.nanomuse.ui.focus
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -26,11 +27,13 @@ import com.openminis.app.ui.theme.ChatColors
 import io.github.nanomuse.account.AccountData
 import io.github.nanomuse.focus.*
 import io.github.nanomuse.todo.*
+import io.github.nanomuse.ui.home.MusePrimaryButton
+import io.github.nanomuse.ui.home.MuseSecondaryButton
 import io.github.nanomuse.ui.home.MuseTones
+import io.github.nanomuse.ui.library.Segmented
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.catch
 import java.time.*
-import java.time.format.DateTimeFormatter
 import java.util.UUID
 
 /** 计时显示局部刷新，完整历史用稳定ID惰性加载。 */
@@ -163,59 +166,73 @@ private fun FocusPage(store:FocusStore,todo:TodoStore,header:@Composable ()->Uni
         }
     }
     LaunchedEffect(permissionAnswers) { if(permissionAnswers>0 && startAfterPermission) { startAfterPermission=false;perform("start",null) } }
+    // 进入页面时预选一件任务（最近专注过的未完成任务，其次今天的第一件）；用户选过的不替换，已完成的才换。
+    LaunchedEffect(tasks,rows) {
+        val chosen=tasks.firstOrNull { it.id==chosenTask }
+        if(chosenTask==null || chosen?.status=="done") defaultFocusTask(tasks,rows)?.let { chosenTask=it }
+    }
+    val recordsSegment by FocusUi.recordsSegment.collectAsState()
+    val helpOpen by FocusUi.helpOpen.collectAsState()
+    var customOpen by remember { mutableStateOf(false) }
+    val modes=listOf("pomodoro","stopwatch","break")
     Column(Modifier.fillMaxSize().background(ChatColors.background).imePadding()) {
         header()
-        LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(start=20.dp,end=20.dp,top=14.dp,bottom=bottomInset+24.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
-            if(failed || error) item { Text(stringResource(R.string.nm_focus_error),color=MaterialTheme.colorScheme.error)
-                TextButton(onClick={failed=false;error=false;reload++}) { Text(stringResource(R.string.nm_focus_retry)) } }
+        val listState=androidx.compose.foundation.lazy.rememberLazyListState()
+        io.github.nanomuse.ui.home.ScrollToTopOnReselect(listState)
+        LazyColumn(Modifier.weight(1f),state=listState,contentPadding=PaddingValues(start=20.dp,end=20.dp,top=8.dp,bottom=bottomInset+24.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+            if(failed || error) item(key="error") {
+                io.github.nanomuse.ui.home.MuseErrorState(stringResource(R.string.nm_focus_error)) { failed=false;error=false;reload++ }
+            }
             if(view=="timer") {
-                item {
-                    Surface(onClick={showBackgrounds=true},shape=RoundedCornerShape(26.dp)) {
-                        Box(Modifier.fillMaxWidth().height(186.dp)) {
-                            FocusLandscape(Modifier.fillMaxSize())
-                            selectedBackground?.let { coil.compose.AsyncImage(it,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop) }
-                            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(
-                                androidx.compose.ui.graphics.Color.Transparent,androidx.compose.ui.graphics.Color.Black.copy(alpha=.55f)))))
-                            Column(Modifier.align(Alignment.BottomStart).padding(22.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                                Text(stringResource(R.string.nm_focus_intro),style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.SemiBold,color=androidx.compose.ui.graphics.Color.White)
-                                Text(stringResource(R.string.nm_focus_choose_background),style=MaterialTheme.typography.labelLarge,color=androidx.compose.ui.graphics.Color.White)
-                            }
+                // 准备和进行中是同一张卡：进行中数字走动，按钮换成全屏、暂停和结束。
+                item(key="card") {
+                    FocusCard(active,store,selectedBackground,
+                        idleMs=if(mode=="stopwatch") 0L else (minutes.toLongOrNull() ?: 0L)*60_000L,
+                        title=active?.title ?: task?.title ?: if(mode=="break") stringResource(modeLabel("break")) else null,
+                        onPickTask=if(active==null && mode!="break") ({ picker=true }) else null,
+                        onChangeBackground={ showBackgrounds=true })
+                }
+                if(active!=null) {
+                    item(key="fullscreen") {
+                        MusePrimaryButton(stringResource(R.string.nm_focus_enter_fullscreen),{ FocusImmersiveActivity.open(context,store.ownerKey,active.id) },
+                            Modifier.fillMaxWidth(),icon=Icons.Outlined.Fullscreen)
+                    }
+                    item(key="controls") { Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                        MuseSecondaryButton(stringResource(if(active.status=="paused") R.string.nm_focus_resume else R.string.nm_focus_pause),
+                            { perform(if(active.status=="paused") "resume" else "pause") },Modifier.weight(1f),enabled=!busy)
+                        MuseSecondaryButton(stringResource(R.string.nm_focus_finish),{ perform("finish") },Modifier.weight(1f),enabled=!busy)
+                    } }
+                } else {
+                    item(key="mode") {
+                        Segmented(labels=modes.map { stringResource(modeLabel(it)) },selected=modes.indexOf(mode).coerceAtLeast(0),
+                            onSelect={ val choice=modes[it];mode=choice;minutes=if(choice=="break") "5" else "25" })
+                    }
+                    if(mode!="stopwatch") item(key="minutes") {
+                        val presets=if(mode=="break") listOf(5,10,15,20) else listOf(5,25,45,60)
+                        val custom=minutes.toIntOrNull()?.takeIf { it !in presets }
+                        // The same choice style as the Tasks filters next door: grey when off, ink when on.
+                        val chipColors=FilterChipDefaults.filterChipColors(containerColor=MuseTones.surface2,
+                            selectedContainerColor=MuseTones.ink,selectedLabelColor=MuseTones.onInk)
+                        FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                            presets.forEach { value -> FilterChip(selected=minutes==value.toString(),onClick={ minutes=value.toString() },
+                                label={ Text(stringResource(R.string.nm_focus_minutes,value)) },colors=chipColors,border=null) }
+                            FilterChip(selected=custom!=null,onClick={ customOpen=true },
+                                label={ Text(if(custom!=null) stringResource(R.string.nm_focus_minutes,custom) else stringResource(R.string.nm_focus_custom)) },
+                                colors=chipColors,border=null)
                         }
+                    }
+                    item(key="lock") { io.github.nanomuse.ui.focus.lock.LockManualControls(isForced,true,{ isForced=it }) }
+                    item(key="start") {
+                        MusePrimaryButton(stringResource(R.string.nm_focus_start),{ perform("start",null) },Modifier.fillMaxWidth(),
+                            enabled=!busy && !failed && (task!=null || mode=="break"),icon=Icons.Outlined.PlayArrow)
                     }
                 }
-                item { FocusPanel {
-                    if(active!=null) {
-                        Text(active.title,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold)
-                        Text(stringResource(modeLabel(active.mode)),color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        FocusClock(active,store)
-                        Button(onClick={FocusImmersiveActivity.open(context,store.ownerKey,active.id)},modifier=Modifier.fillMaxWidth()) {
-                            Icon(Icons.Outlined.Fullscreen,null);Spacer(Modifier.width(8.dp));Text(stringResource(R.string.nm_focus_enter_fullscreen))
-                        }
-                        FlowRow(horizontalArrangement=Arrangement.spacedBy(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                            FilledTonalButton(enabled=!busy,onClick={perform(if(active.status=="paused") "resume" else "pause")}) {
-                                Text(stringResource(if(active.status=="paused") R.string.nm_focus_resume else R.string.nm_focus_pause)) }
-                            OutlinedButton(enabled=!busy,onClick={perform("finish")}) { Text(stringResource(R.string.nm_focus_finish)) }
-                        }
-                    } else {
-                        FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            listOf("pomodoro","stopwatch","break").forEach { choice -> FilterChip(selected=mode==choice,onClick={mode=choice;minutes=if(choice=="break") "5" else "25"},label={Text(stringResource(modeLabel(choice)))}) }
-                        }
-                        OutlinedButton(onClick={picker=true},modifier=Modifier.fillMaxWidth()) { Icon(Icons.Outlined.Checklist,null);Spacer(Modifier.width(8.dp));Text(task?.title ?: stringResource(R.string.nm_focus_choose_task)) }
-                        if(mode!="stopwatch") {
-                            FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) { (if(mode=="break") listOf(5,10,15,20) else listOf(5,25,45,60)).forEach { value -> FilterChip(selected=minutes==value.toString(),onClick={minutes=value.toString()},label={Text(stringResource(R.string.nm_focus_minutes,value))}) } }
-                            OutlinedTextField(minutes,{minutes=it.filter(Char::isDigit).take(3)},label={Text(stringResource(R.string.nm_focus_custom_minutes))},singleLine=true,modifier=Modifier.fillMaxWidth())
-                        }
-                        io.github.nanomuse.ui.focus.lock.LockManualControls(isForced,true,{isForced=it})
-                        Button(enabled=!busy && !failed && (task!=null || mode=="break"),onClick={perform("start",null)},modifier=Modifier.fillMaxWidth().heightIn(min=52.dp),shape=RoundedCornerShape(18.dp)) {
-                            Icon(Icons.Outlined.PlayArrow,null);Spacer(Modifier.width(8.dp));Text(stringResource(R.string.nm_focus_start)) }
-                    }
-                    if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if(busy) item(key="busy") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                item(key="today") { Row(verticalAlignment=Alignment.CenterVertically) {
+                    Text(stringResource(R.string.nm_focus_today_line,formatFocusSpoken(FocusStatistics.duration(spans,LocalDate.now(),LocalDate.now().plusDays(1)))),
+                        Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium,color=MuseTones.muted)
+                    TextButton(onClick={ FocusUi.recordsSegment.value=0;FocusUi.view.value="records" }) { Text(stringResource(R.string.nm_focus_all_records)+" \u203A") }
                 } }
-                item { Text(stringResource(R.string.nm_focus_timer_hint),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant) }
-                item { FocusPanel { Text(stringResource(R.string.nm_focus_today),style=MaterialTheme.typography.titleMedium)
-                    Text(formatFocusDuration(FocusStatistics.duration(spans,LocalDate.now(),LocalDate.now().plusDays(1))),style=MaterialTheme.typography.headlineMedium)
-                    TextButton(onClick={FocusUi.view.value="history"}) { Text(stringResource(R.string.nm_focus_history)) } } }
-                item { Text(stringResource(R.string.nm_focus_recent),style=MaterialTheme.typography.titleMedium) }
                 items(rows.filter { it.status=="finished" }.take(3),key={it.id}) { row ->
                     FocusRecord(row,lockBySession[row.id],isOpening=pendingReflection?.sessionId==row.id,
                         canOpen=!busy && pendingReflection==null,onDelete={
@@ -224,22 +241,41 @@ private fun FocusPage(store:FocusStore,todo:TodoStore,header:@Composable ()->Uni
                         if(!busy) io.github.nanomuse.ui.home.HomeBus.showFocusReflection(FocusReflectionRequest(store.ownerKey,store.ownerEpoch,row.id))
                     })
                 }
-            } else if(view=="history") {
-                item { Text(stringResource(R.string.nm_focus_history_hint),color=MaterialTheme.colorScheme.onSurfaceVariant) }
-                if(rows.none { it.status=="finished" }) item { Text(stringResource(R.string.nm_focus_empty)) }
-                items(rows.filter { it.status=="finished" },key={it.id}) { row ->
-                    FocusRecord(row,lockBySession[row.id],isOpening=pendingReflection?.sessionId==row.id,
-                        canOpen=!busy && pendingReflection==null,onDelete={
-                        if(!busy && io.github.nanomuse.ui.home.HomeBus.focusReflection.value==null) deleting=row
-                    },onReflect={
-                        if(!busy) io.github.nanomuse.ui.home.HomeBus.showFocusReflection(FocusReflectionRequest(store.ownerKey,store.ownerEpoch,row.id))
-                    })
-                }
             } else {
-                item { FocusStats(rows,spans,lockRuns,tasks) }
+                // 记录页：历史和统计合并，用分段控件切换。
+                item(key="segments") {
+                    Segmented(labels=listOf(stringResource(R.string.nm_focus_seg_history),stringResource(R.string.nm_focus_seg_stats)),
+                        selected=recordsSegment,onSelect={ FocusUi.recordsSegment.value=it })
+                }
+                if(recordsSegment==0) {
+                    item(key="hint") { Text(stringResource(R.string.nm_focus_history_hint),style=MaterialTheme.typography.bodySmall,color=MuseTones.muted) }
+                    if(rows.none { it.status=="finished" }) item(key="empty") { Text(stringResource(R.string.nm_focus_empty),color=MuseTones.muted) }
+                    items(rows.filter { it.status=="finished" },key={it.id}) { row ->
+                        FocusRecord(row,lockBySession[row.id],isOpening=pendingReflection?.sessionId==row.id,
+                            canOpen=!busy && pendingReflection==null,onDelete={
+                            if(!busy && io.github.nanomuse.ui.home.HomeBus.focusReflection.value==null) deleting=row
+                        },onReflect={
+                            if(!busy) io.github.nanomuse.ui.home.HomeBus.showFocusReflection(FocusReflectionRequest(store.ownerKey,store.ownerEpoch,row.id))
+                        })
+                    }
+                } else {
+                    item(key="stats") { FocusStats(rows,spans,lockRuns,tasks) }
+                }
             }
         }
     }
+    if(customOpen) {
+        var draft by remember { mutableStateOf(minutes) }
+        val valid=draft.toIntOrNull()?.let { it in 1..180 } == true
+        AlertDialog(onDismissRequest={ customOpen=false },title={ Text(stringResource(R.string.nm_focus_custom_title)) },
+            text={ OutlinedTextField(draft,{ draft=it.filter(Char::isDigit).take(3) },label={ Text(stringResource(R.string.nm_focus_custom_minutes)) },
+                singleLine=true,keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Number)) },
+            confirmButton={ TextButton(enabled=valid,onClick={ minutes=draft;customOpen=false }) { Text(stringResource(R.string.nm_focus_ok)) } },
+            dismissButton={ TextButton(onClick={ customOpen=false }) { Text(stringResource(R.string.nm_todo_close)) } })
+    }
+    if(helpOpen) AlertDialog(onDismissRequest={ FocusUi.helpOpen.value=false },title={ Text(stringResource(R.string.nm_focus_how_it_works)) },
+        text={ Text(stringResource(R.string.nm_focus_timer_hint)) },
+        confirmButton={ TextButton(onClick={ FocusUi.helpOpen.value=false }) { Text(stringResource(R.string.nm_focus_ok)) } })
     if(showBackgrounds) FocusBackdropPicker(backgrounds,{showBackgrounds=false},{backgroundRevision++})
     // 选择器里可以就地新建待办，新建的待办直接选中，并出现在待办列表里。
     if(picker) FocusTaskPicker(tasks,todo,onPick={chosenTask=it;picker=false},onDismiss={picker=false})
@@ -248,9 +284,32 @@ private fun FocusPage(store:FocusStore,todo:TodoStore,header:@Composable ()->Uni
         dismissButton={TextButton(enabled=!busy,onClick={deleting=null}){Text(stringResource(R.string.nm_todo_close))}}) }
 }
 
+/** Most recently focused open task, else the first open task planned or due today. */
+private fun defaultFocusTask(tasks:List<TodoTask>,rows:List<FocusSession>):String? {
+    val open=tasks.filter { it.status!="done" }.associateBy { it.id }
+    if(open.isEmpty()) return null
+    rows.firstNotNullOfOrNull { row -> row.taskId?.let(open::get) }?.let { return it.id }
+    val today=LocalDate.now().toEpochDay()
+    return open.values.firstOrNull { it.scheduledDay==today || it.dueDay==today }?.id
+}
+
+/**
+ * The focus card (docs/design.md): the chosen landscape or picture, the time in large tabular
+ * figures and the task. Ready and running are the same card; only the figures start to move.
+ * The small button in the corner is the only way to change the background.
+ */
+@Composable
+private fun FocusCard(active:FocusSession?,store:FocusStore,background:java.io.File?,idleMs:Long,title:String?,
+    onPickTask:(()->Unit)?,onChangeBackground:()->Unit) {
+    FocusTimerCard(background,title,onPickTask,onChangeBackground) {
+        if(active!=null) FocusCardClock(active,store)
+        else FocusTimerDigits(formatFocusDuration(idleMs))
+    }
+}
+
 /** 秒表只重组自己的区域，到达目标才请求持久结算。 */
 @Composable
-private fun FocusClock(row:FocusSession,store:FocusStore) {
+private fun FocusCardClock(row:FocusSession,store:FocusStore) {
     val context=LocalContext.current
     var elapsed by remember(row) { mutableLongStateOf(FocusStore.elapsed(row,context)) }
     val lifecycleOwner=androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -270,16 +329,27 @@ private fun FocusClock(row:FocusSession,store:FocusStore) {
             }
         }
     }
+    val white=androidx.compose.ui.graphics.Color.White
     val shown=if(row.mode=="stopwatch") elapsed else (row.targetMs-elapsed).coerceAtLeast(0)
-    Column(Modifier.fillMaxWidth().padding(vertical=24.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-        Text(formatFocusDuration(shown),fontSize=44.sp,fontWeight=FontWeight.Medium)
-        // 正计时没有目标时长，进度条没有意义；改为显示开始时刻。
-        if(row.mode=="stopwatch") Text(stringResource(R.string.nm_focus_started_at,
-            java.time.Instant.ofEpochMilli(row.startedAt).atZone(java.time.ZoneId.systemDefault()).toLocalTime().withNano(0).toString().take(5)),
-            Modifier.padding(top=12.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)
-        else LinearProgressIndicator(progress={ (elapsed.toFloat()/row.targetMs).coerceIn(0f,1f) },modifier=Modifier.fillMaxWidth().padding(top=20.dp))
-        if(row.status=="paused") Text(stringResource(R.string.nm_focus_paused),Modifier.padding(top=12.dp))
-    }
+    FocusTimerDigits(formatFocusDuration(shown))
+    // 正计时没有目标时长，进度条没有意义；改为显示开始时刻。
+    Text(listOfNotNull(stringResource(modeLabel(row.mode)),
+        if(row.status=="paused") stringResource(R.string.nm_focus_paused) else null,
+        // the phone's own 12- or 24-hour clock, like every other time in the app
+        if(row.mode=="stopwatch") stringResource(R.string.nm_focus_started_at,
+            android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(row.startedAt))) else null,
+    ).joinToString(" \u00B7 "),style=MaterialTheme.typography.labelLarge,color=white.copy(alpha=.85f))
+    if(row.mode!="stopwatch") LinearProgressIndicator(progress={ (elapsed.toFloat()/row.targetMs).coerceIn(0f,1f) },
+        modifier=Modifier.fillMaxWidth(),color=white,trackColor=white.copy(alpha=.3f),
+        drawStopIndicator={}) // no end dot: at 0 it reads as a stray point
+}
+
+/** "8 min", "1 h 5 min": the day's total in words, not a clock reading. */
+@Composable
+private fun formatFocusSpoken(ms:Long):String {
+    val minutes=(ms.coerceAtLeast(0)/60_000).toInt()
+    return if(minutes>=60) stringResource(R.string.nm_focus_hours_minutes,minutes/60,minutes%60)
+    else stringResource(R.string.nm_focus_minutes,minutes)
 }
 
 /** 卡片采用App相同圆角与留白。 */
@@ -308,4 +378,8 @@ private fun FocusRecord(row:FocusSession,lock:io.github.nanomuse.focus.lock.Lock
 
 internal fun modeLabel(mode:String):Int=when(mode){"stopwatch"->R.string.nm_focus_stopwatch;"break"->R.string.nm_focus_break;else->R.string.nm_focus_pomodoro}
 internal fun formatFocusDuration(ms:Long):String { val seconds=ms.coerceAtLeast(0)/1000;return if(seconds>=3600) "%d:%02d:%02d".format(seconds/3600,seconds/60%60,seconds%60) else "%02d:%02d".format(seconds/60,seconds%60) }
-internal fun formatFocusRange(start:Long,end:Long):String { val format=DateTimeFormatter.ofPattern("MM-dd HH:mm");val zone=ZoneId.systemDefault();return Instant.ofEpochMilli(start).atZone(zone).format(format)+" → "+Instant.ofEpochMilli(end).atZone(zone).format(format) }
+/** A record's span in the phone's own date order and 12- or 24-hour clock ("Nov 18, 12:46 – 1:12 AM"). */
+@Composable
+internal fun formatFocusRange(start:Long,end:Long):String =
+    android.text.format.DateUtils.formatDateRange(LocalContext.current, start, end,
+        android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_SHOW_TIME or android.text.format.DateUtils.FORMAT_ABBREV_MONTH)

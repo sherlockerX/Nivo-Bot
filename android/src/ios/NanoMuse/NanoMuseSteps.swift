@@ -73,10 +73,28 @@ enum NanoMuseSteps {
 
     /// 仅取最后一个步骤的简短说明，不在聊天中重复整段工具输出。
     static func currentStep(_ block: AssistantBlock) -> String? {
-        let source = block.kind == .thinking ? block.content : (block.toolSummary ?? block.toolDescription)
-        let line = source.split(whereSeparator: \.isNewline).last.map(String.init)?
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return line.isEmpty ? nil : String(line.prefix(120))
+        switch block.kind {
+        case .thinking: return AppLocalized("Thinking now")
+        case .fileReadTool(let path): return fileAction("Reading %@", path: path, fallback: "Read file")
+        case .fileWriteTool(let path): return fileAction("Writing %@", path: path, fallback: "Write file")
+        case .fileEditTool(let path): return fileAction("Editing %@", path: path, fallback: "Edit file")
+        case .readImageTool(let path): return fileAction("Viewing %@", path: path, fallback: "Read image")
+        case .shellTool: return AppLocalized("Running a command")
+        case .browserTool: return AppLocalized("Using the browser")
+        case .memoryTool: return AppLocalized("Using memory")
+        case .text, .info: return nil
+        }
+    }
+
+    /// 只展示文件名，完整路径和输出留在步骤详情中。
+    private static func fileAction(
+        _ format: String.LocalizationValue,
+        path: String,
+        fallback: String.LocalizationValue
+    ) -> String {
+        let name = (path as NSString).lastPathComponent
+        guard !name.isEmpty, name != "/" else { return AppLocalized(fallback) }
+        return String(format: AppLocalized(format), String(name.prefix(80)))
     }
 }
 

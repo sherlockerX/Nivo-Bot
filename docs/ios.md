@@ -21,6 +21,29 @@ runtime model authorization, personal-record recovery, map commands and CLI resp
 The audit distinguishes confirmed code defects from observations that still need the original
 device and service. It does not change the published iOS download or grant additional access.
 
+## Mobile interface update
+
+These changes describe the local UI working tree. They have not been compiled with Xcode or
+checked on an iPhone; a published IPA keeps the interface described by its release notes.
+
+When idle, the chat header can show the current model and open its picker. The conversation does
+not repeat assistant headers, and running steps use short action labels while preserving their
+full details. A lesson suggestion in the empty main chat opens the matching skill profile. The
+drawer supports swipe-to-delete with confirmation, without full-swipe deletion. There is no
+conversation archive operation. Library counts are cached for up to thirty seconds, with seen
+markers and visible conversation files scoped to the current account.
+
+Mosaic uses one **Add a piece** menu for camera, photos and reflections, with shape selection on
+the canvas. Saving a new focus reflection offers **View** for six seconds to open that saved
+record. Account changes and leaving the page clear this notice. Coach skill cards show a scene,
+skill, current unit and status; profile training actions stay at the bottom. Continuing a lesson
+uses the existing course and current-unit checks rather than directly opening an old chat.
+
+Settings, Models, Background and Developer options use native grouped lists. Appearance keeps
+the existing theme, language, text size and keyboard options alongside avatar and home layout
+choices. **Composer check** is under **Developer options**. Changing the language returns to
+Appearance; root settings sheets also have a **Done** button.
+
 ## Unsigned CI builds
 
 In **System files**, **Sort By** offers **Default** (the standard file order) and
@@ -537,7 +560,7 @@ Ours, in `NanoMuse/`:
   switch to. The watch stays as the last net (a column that detaches or measures 0
   while the chat is on screen is rebuilt through `.id(rebuildTick)`, at most twice per appearance so
   a mis-measured healthy composer cannot take the keyboard away repeatedly), and it keeps what it
-  sees: **Settings → Appearance → Composer check** draws a red frame around the column (the probe
+  sees: **Settings → Developer options → Composer check** draws a red frame around the column (the probe
   view in its background) and writes a report (the window and its safe area, the column's frame,
   every UIKit ancestor of the probe with its frame, hidden flag and alpha, the text fields and
   collection views in the window, the watch's events) with a *Copy* row for a bug report. That
@@ -730,6 +753,11 @@ Ours, in `NanoMuse/`:
   *Not set* state is no longer reachable through this switch. A provider of your own switched off
   on its page keeps upstream's path: the chat re-resolves through the default group and, when
   nothing is left, says *No model configured. Add a provider in Settings.*
+- **On a regular width the bar is a rail** (`NanoMuseSideRail` in `NanoMuseShell.swift`; Android's
+  `MuseNavRail` from 840 dp): on the iPad the five glyphs stand in an 80 pt column on the leading
+  edge beside every page, secondary pages and the keyboard included, with the pill's indicator,
+  focus ring and long-press name; the pill is not drawn there. A compact width, a narrow Split
+  View pane for one, keeps the pill.
 - **The bottom bar is a floating pill** (`NanoMuseShell.swift` → `NanoMuseBottomBar`,
   `NanoMuseTones.tabIndicator` / `tabIndicatorGlyph` in `NanoMuseFaces.swift`; Android's
   `MuseBottomBar`, #329 by @Ichiro786): the five tabs sit in a `Capsule` 12 pt above the bottom
@@ -1061,7 +1089,7 @@ what became of it here:
 | `coding`: the computers' coding agents over the hub | Done (0.1.34): `NanoMuseCoding.swift`; the computer must run nanoMuse signed in with the same account |
 | `reach`: the phone drives the computer | Done: `NanoMuseReach.swift` over the hub |
 | `hands`: the phone's own screen | No equivalent: iOS does not let an app drive another. App Intents / Shortcuts are the door there |
-| Widgets | Upstream's `AgentWidget` as it is |
+| Widgets | Upstream's `AgentWidget`, plus the focus Live Activity: `NivoFocusLiveActivityWidget.swift` in the extension, `NivoFocusActivityAttributes.swift` shared with the app, `NivoFocusLiveActivity.swift` in the app (Android: `FocusLiveUpdate.kt`) |
 
 Still to check on a device, in order: the first run end to end with a fresh account; confirm the
 hosted account's media entry points ask for an own provider, then make a chat-driven avatar change

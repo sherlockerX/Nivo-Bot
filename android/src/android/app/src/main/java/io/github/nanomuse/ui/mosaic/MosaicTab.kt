@@ -3,9 +3,11 @@ package io.github.nanomuse.ui.mosaic
 import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -60,7 +62,7 @@ import java.time.temporal.IsoFields
  */
 @Composable
 fun MosaicTab(
-    header: @Composable () -> Unit,
+    onOpenDrawer: () -> Unit,
     onOpenEditor: (String) -> Unit,
     bottomInset: Dp = 0.dp,
 ) {
@@ -69,6 +71,19 @@ fun MosaicTab(
     val formats = rememberMosaicFormats()
     val today = rememberToday()
     val coroutines = rememberCoroutineScope()
+    val accountEpoch by io.github.nanomuse.account.AccountData.epoch.collectAsState()
+    var pickerOpen by remember(accountEpoch) { mutableStateOf(false) }
+    var habitsOpen by remember(accountEpoch) { mutableStateOf(false) }
+    var reflectionNotice by remember(accountEpoch) { mutableStateOf<MosaicUi.SavedReflection?>(null) }
+    val pendingReflection by MosaicUi.savedReflection.collectAsState()
+    LaunchedEffect(pendingReflection, accountEpoch) {
+        val receipt = pendingReflection ?: return@LaunchedEffect
+        MosaicUi.savedReflection.value = null
+        if (receipt.operation.isCurrent()) reflectionNotice = receipt
+    }
+    LaunchedEffect(reflectionNotice) {
+        if (reflectionNotice != null) { delay(6_000); reflectionNotice = null }
+    }
 
     var scopeName by rememberSaveable { mutableStateOf(MosaicScope.DAY.name) }
     val scope = MosaicScope.entries.firstOrNull { it.name == scopeName } ?: MosaicScope.DAY
@@ -116,10 +131,11 @@ fun MosaicTab(
     }
     val showDay by MosaicUi.showDay.collectAsState()
     LaunchedEffect(showDay) {
-        val day = showDay ?: return@LaunchedEffect
+        val target = showDay ?: return@LaunchedEffect
         MosaicUi.showDay.value = null
+        if (!target.operation.isCurrent()) return@LaunchedEffect
         scopeName = MosaicScope.DAY.name
-        anchorDay = day
+        anchorDay = target.day
         trail = ""
     }
 
@@ -129,7 +145,7 @@ fun MosaicTab(
     // The previous range's rows stay on screen until the new ones arrive; a view only reads rows of its own range.
     val period = latest?.takeIf { it.range == range }
 
-    var habitsOpen by remember { mutableStateOf(false) }
+    io.github.nanomuse.ui.home.ScrollToTopOnReselect(lists.getValue(scope))
     // The entry just moved to the bin and its day; only that day's page offers Undo.
     var deleted by remember { mutableStateOf<Pair<String, Long>?>(null) }
     val deletedInEditor by MosaicUi.deleted.collectAsState()
@@ -162,13 +178,25 @@ fun MosaicTab(
             pluralStringResource(R.plurals.nm_mosaic_year_places, range.length, range.length)
     }
 
+    // The header stays put above the list; the list scrolls under it.
+    Column(Modifier.fillMaxSize().background(ChatColors.background)) {
+    MosaicHeader(onOpenDrawer, onCalendar = { pickerOpen = true }, onHabits = { habitsOpen = true }, onToday = {
+        scopeName = MosaicScope.DAY.name; anchorDay = today.toEpochDay(); trail = ""
+    })
+    reflectionNotice?.let { receipt ->
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text(stringResource(R.string.nm_mosaic_saved_reflection), modifier = Modifier.weight(1f))
+            TextButton(onClick = {
+                reflectionNotice = null
+                if (receipt.operation.isCurrent()) onOpenEditor(mosaicEditRoute(receipt.day, entryId = receipt.entryId))
+            }) { Text(stringResource(R.string.nm_mosaic_view)) }
+        }
+    }
     LazyColumn(
         state = lists.getValue(scope),
-        modifier = Modifier.fillMaxSize().background(ChatColors.background),
-        // The last row ends above the floating pill, which overlays the page.
+        modifier = Modifier.weight(1f).fillMaxWidth(),
         contentPadding = PaddingValues(bottom = 24.dp + bottomInset),
     ) {
-        item(key = "header") { header() }
         item(key = "scales") {
             Segmented(
                 labels = listOf(
@@ -192,7 +220,7 @@ fun MosaicTab(
                 subtitle = heading.second,
                 onPrevious = { anchorDay = MosaicCalendar.shift(scope, anchor, -1).toEpochDay() },
                 onNext = { anchorDay = MosaicCalendar.shift(scope, anchor, 1).toEpochDay() },
-                onPick = { MosaicUi.datePickerOpen.value = true },
+                onPick = { pickerOpen = true },
             )
         }
         item(key = "view-" + scope.name) {
@@ -261,8 +289,8 @@ fun MosaicTab(
             }
         }
     }
+    }
 
-    val pickerOpen by MosaicUi.datePickerOpen.collectAsState()
     if (pickerOpen) {
         MosaicDatePicker(
             initial = anchor,
@@ -271,7 +299,7 @@ fun MosaicTab(
                 anchorDay = picked.toEpochDay()
                 trail = ""
             },
-            onDismiss = { MosaicUi.datePickerOpen.value = false },
+            onDismiss = { pickerOpen = false },
         )
     }
     if (habitsOpen) {

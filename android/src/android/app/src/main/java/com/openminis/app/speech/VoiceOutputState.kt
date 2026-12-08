@@ -127,10 +127,12 @@ object VoiceOutputState {
     fun registerPlayer(player: ReadAloudPlayer) = synchronized(players) {
         players.remove(player)
         players.addLast(player)
+        io.github.nanomuse.speech.ReplySpeechControls.refresh() // nanoMuse: 胶囊只控制当前实际输出的回复。
     }
 
     fun unregisterPlayer(player: ReadAloudPlayer) = synchronized(players) {
         players.remove(player)
+        io.github.nanomuse.speech.ReplySpeechControls.refresh() // nanoMuse: 选区朗读释放后恢复正确的回复控制器。
     }
 
     /** True when [player] currently owns the capsule — gates the live-state
@@ -202,6 +204,7 @@ object VoiceOutputState {
     }
 
     fun setEnabled(value: Boolean) {
+        if (!value) activePlayer?.pause() // nanoMuse: 自动朗读已关闭时，关闭胶囊仍须暂停手动播放并保存位置。
         if (_isEnabled.value == value) return
         _isEnabled.value = value
         prefs?.edit()?.putBoolean(KEY_ENABLED, value)?.apply()
@@ -209,17 +212,18 @@ object VoiceOutputState {
             // Off → stop whatever is being read, drop the queue, clear the
             // temporary mute (meaningless once fully off; a fresh enable
             // should start un-muted). Mirrors iOS isEnabled.didSet.
-            activePlayer?.stop()
+            // nanoMuse: 暂停已在入口执行，保留音频实例供用户继续。
             setMuted(false)
         }
     }
 
     fun setMuted(value: Boolean) {
+        if (value) activePlayer?.pause() // nanoMuse: 静音保存回复位置，同一状态的重复点击也不会漏掉手动播放。
         if (_isMuted.value == value) return
         _isMuted.value = value
         prefs?.edit()?.putBoolean(KEY_MUTED, value)?.apply()
         // Mute silences the CURRENT playback too, not just future utterances.
-        if (value) activePlayer?.stop()
+        // nanoMuse: 已在入口暂停当前输出，取消静音由用户决定何时继续。
     }
 
     fun setSpeed(value: Float) {

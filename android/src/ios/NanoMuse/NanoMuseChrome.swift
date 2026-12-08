@@ -200,6 +200,9 @@ struct NanoMuseMuseHeader<Leading: View, Trailing: View>: View {
     var statusColor: Color = .secondary
     var onFace: () -> Void
     var onName: (() -> Void)? = nil
+    /// The chat scrolled up from the latest message: the face leaves and the name pill sits
+    /// between the corner buttons, so more of the conversation shows (Android: the header collapse).
+    var collapsed: Bool = false
     @ViewBuilder var leading: () -> Leading
     @ViewBuilder var trailing: () -> Trailing
 
@@ -207,13 +210,37 @@ struct NanoMuseMuseHeader<Leading: View, Trailing: View>: View {
     @ScaledMetric(relativeTo: .subheadline) private var pillArea: CGFloat = NanoMuseHeaderMetrics.pillAreaBase
 
     var body: some View {
+        if collapsed { compactBody } else { fullBody }
+    }
+
+    /// One row: the corner buttons and the name pill between them.
+    private var compactBody: some View {
+        ZStack {
+            HStack(alignment: .center) {
+                leading()
+                Spacer(minLength: 0)
+                trailing()
+            }
+            Button(action: onName ?? onFace) {
+                NanoMuseNamePill(name: name, status: status, statusColor: statusColor)
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 56)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 12)
+        .padding(.bottom, 4)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var fullBody: some View {
         let disc = appearance.avatarSize.points
         let pillAreaHeight = NanoMuseHeaderMetrics.capped(pillArea, base: NanoMuseHeaderMetrics.pillAreaBase)
         // 角上按钮占据顶部约56pt；头像较小或隐藏时名字胶囊会落在按钮那一行，长名字会钻到按钮下面。
         // 把头像和胶囊整体下移到按钮下方，大号头像不受影响。
         let pillTop = disc.map { $0 - nmPillOverlap } ?? 10
         let clearance = max(0, 56 - pillTop)
-        ZStack(alignment: .top) {
+        return ZStack(alignment: .top) {
             VStack(spacing: 0) {
                 if clearance > 0 { Color.clear.frame(height: clearance) }
                 if let disc {
@@ -271,6 +298,10 @@ struct NanoMuseLiveHeader<Leading: View, Trailing: View>: View {
     @ObservedObject private var appearance = NanoMuseAppearance.shared
     @ObservedObject private var configStore = ProviderConfigStore.shared
     @StateObject private var moods = NanoMuseMoodModel()
+    /// Set by the main chat only: its header collapses while the chat is scrolled up, and in landscape.
+    @Environment(\.nmHeaderCollapsible) private var collapsible
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var info: SessionActivityTracker.SessionToolInfo? {
         guard let sid = vm.sessionId else { return nil }
@@ -293,8 +324,9 @@ struct NanoMuseLiveHeader<Leading: View, Trailing: View>: View {
     /// Idle, with the Appearance switch on: the model answering, as Android's model rows.
     private var idleLine: String? {
         guard appearance.headerModel else { return nil }
-        let line = SessionModelDisplay(store: configStore, draftGroupId: vm.initialGroupId).displayName(for: vm.sessionId)
-        return line.isEmpty ? nil : line
+        _ = configStore.modelGroups
+        _ = configStore.instances
+        return vm.resolveCurrentEntry()?.model.displayName
     }
 
     private var mood: NanoMuseMood {
@@ -309,10 +341,12 @@ struct NanoMuseLiveHeader<Leading: View, Trailing: View>: View {
             status: status ?? idleLine,
             statusColor: status == nil ? .secondary : NanoMuseTones.action,
             onFace: onFace,
-            onName: onName,
+            onName: status == nil && idleLine != nil ? { NanoMuseChatAction.post(.model, session: vm.nmSessionKey) } : onName,
+            collapsed: collapsible && (!vm.isNearBottom || verticalSizeClass == .compact),
             leading: leading,
             trailing: trailing
         )
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: !vm.isNearBottom)
         .nmOnChange(of: vm.isProcessing) { processing in
             guard !processing else { return }
             moods.turnEnded(withError: vm.errorMessage != nil || vm.messages.last?.error != nil)

@@ -389,8 +389,8 @@ struct NanoMuseFaceView: View {
     @ObservedObject private var motion = NanoMuseAvatarMotion.shared
     @ObservedObject private var own = NanoMuseOwnClip.shared
     @Environment(\.scenePhase) private var scenePhase
-    /// Reduce Motion on: the still keeps still (no breath, bob, tilt, pop or shake); the mood
-    /// still changes with its crossfade, and a clip the person chose still plays.
+    /// Reduce Motion on: no clip plays and the still keeps still (no breath, bob, tilt, pop or
+    /// shake); the mood still changes with its crossfade. Android does the same.
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var breath = false
     @State private var popped = false
@@ -398,8 +398,10 @@ struct NanoMuseFaceView: View {
 
     /// The clip for this mood: the person's own, when one is set (#324), stands in for every
     /// mood; else the drawn face's clip for this mood, or the dragon's. An emoji look (#435)
-    /// has no clip: its still moves as the dragon's does.
+    /// has no clip: its still moves as the dragon's does. Under Reduce Motion there is no clip,
+    /// so the face is its still.
     private var clip: URL? {
+        guard !reduceMotion else { return nil }
         if let state = own.moods[mood] { return state }
         if let ownClip = own.clip { return ownClip }
         switch faces.source {
@@ -630,7 +632,18 @@ enum NanoMuseTones {
     static let disc = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.165, green: 0.165, blue: 0.18, alpha: 1) : UIColor(red: 0.945, green: 0.937, blue: 0.922, alpha: 1) })
     static let hairline = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.227, green: 0.227, blue: 0.235, alpha: 1) : UIColor(red: 0.898, green: 0.898, blue: 0.918, alpha: 1) })
     static let canvas = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? .black : UIColor(red: 0.953, green: 0.953, blue: 0.961, alpha: 1) })
-    static let action = Color(red: 0.039, green: 0.4, blue: 0.894)
+    /// The brand accent: links, the status line, progress, switches and small selected marks
+    /// (docs/design.md). #015CFB in light, #58A6FF in dark, the same as AccentColor.
+    static let action = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.345, green: 0.651, blue: 1, alpha: 1) : UIColor(red: 0.004, green: 0.361, blue: 0.984, alpha: 1) })
+    /// Secondary text and timestamps, 4.5:1 or better on the canvas and on `surface`:
+    /// #6B6B71 in light, #9D9DA4 in dark. Lighter greys are for disabled things only.
+    static let muted = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.616, green: 0.616, blue: 0.643, alpha: 1) : UIColor(red: 0.42, green: 0.42, blue: 0.443, alpha: 1) })
+    /// Errors, destructive actions, a failed run: #D70015 / #FF453A.
+    static let danger = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 1, green: 0.271, blue: 0.227, alpha: 1) : UIColor(red: 0.843, green: 0, blue: 0.082, alpha: 1) })
+    /// Done, connected, a finished run: #1F7A3D / #30D158.
+    static let success = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.188, green: 0.82, blue: 0.345, alpha: 1) : UIColor(red: 0.122, green: 0.478, blue: 0.239, alpha: 1) })
+    /// Waiting, running, needs a look: #B25000 / #FFD60A.
+    static let warning = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 1, green: 0.839, blue: 0.039, alpha: 1) : UIColor(red: 0.698, green: 0.314, blue: 0, alpha: 1) })
     /// The chat's ink (Android's `ChatColors.userBubble` and `sendButton` since #331): your
     /// message pill, the send disc and the scroll-to-latest disc. Black on the white canvas in
     /// light, white on the black canvas in dark; `onInk` is what sits on it, the canvas colour.
@@ -639,6 +652,9 @@ enum NanoMuseTones {
     /// The agent's message pill, a shade off the canvas (Android's `ChatColors.assistantBubble`:
     /// #F2F2F7 in light, #1C1C1E in dark). The composer pill keeps `bubble`.
     static let agentPill = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.11, green: 0.11, blue: 0.118, alpha: 1) : UIColor(red: 0.949, green: 0.949, blue: 0.969, alpha: 1) })
+    /// A filled card on a white page (surface-2 in docs/design.md): the same shade as the
+    /// agent's pill, so a card reads as a card without a border or a shadow.
+    static let surface2 = agentPill
     /// The pill bar's indicator disc and the glyph on it: the same ink as the chat, black with
     /// a white glyph in light and white with a black glyph in dark, as Android's MuseBottomBar.
     static let tabIndicator = ink

@@ -1,5 +1,9 @@
 # The Android app
 
+Image handling notices now sit above the measured input area, tool preview and floating bottom bar. Speech controls also clear the notice while dragged. The details distinguish tool-image count limits, request size, attachment intake limits and read failures; compressed and earlier tool images are recorded under Thinking and execution without repeated notices. An affected image from the current message gets one notice with View details. Errors take priority over this notice.
+
+Saved original images remain in the conversation when their pixels are omitted from a request. Handling notes are saved with real assistant replies. If the first request fails or is stopped before any reply is saved, request-stage notes are available in the current conversation view but do not survive an app restart.
+
 ## Local mode
 
 This Android build runs without a nanoMuse account. Built-in sign-in and account verification, the nanoMuse Cloud model relay, remote-device hub and conversation/profile sync are disabled. Add your own API endpoint or supported provider OAuth account under Settings → Models. Your own MCP servers, connectors, network proxy and other third-party services remain available and connect to their configured services.
@@ -18,9 +22,31 @@ The process summary sits above the answer, aligned with it on the left and only 
 
 Android automatic cloud backup is disabled with `allowBackup="false"`. User-initiated export/import and user-configured backup destinations remain available. Reinstalling does not restore chats from the former account service; keep a manual backup before uninstalling.
 
+## Mobile interface update
+
+These changes describe the local UI working tree. They have not been compiled or checked on a
+phone; a published APK keeps the interface described by its release notes.
+
+When chat is idle, its name capsule shows the current model. Tap that line to switch models;
+Settings → Appearance can hide it. The conversation no longer repeats the same model rows or
+assistant name. Running steps use short action labels, such as Reading followed by a file name;
+the full tool details remain in the steps panel. Chat notices sit above the measured input area.
+An empty main chat can link to a specific skill's profile without starting a lesson automatically.
+
+Mosaic has one **Add a piece** menu for the camera, photo picker and reflection editor. Shape
+selection sits on the canvas, and records without photos have a note icon. Saving a new focus
+reflection shows **View** for six seconds; it opens the saved entry with its existing links.
+Calendar and habit sheets belong to the page and are cleared when it leaves composition. A save
+or navigation result from a previous account cannot open a record in the new account.
+
+Settings use the shared grouped rows and page background, with the model summary kept separate.
+The drawer caches the library count for up to thirty seconds and saves the last-seen time per
+account. Library scans only include the current account's visible conversations and the shared
+folder; failed ownership queries report an error with a retry instead of exposing other sessions.
+
 ## Personal tasks
 
-Open **Tasks** below **Ideas** in the chat drawer. The upper-right menu opens Calendar, Priority matrix, Groups, Status and Completion statistics. Create a task with a title, then optionally add notes, a planned date, a due date, one group and multiple tags. Important and urgent are explicit choices. A due date does not create a reminder or scheduled AI run.
+Open **Tasks** in the bar at the bottom. The upper-right menu opens Calendar, Priority matrix, Groups, Status and Completion statistics. Create a task with a title, then optionally add notes, a planned date, a due date, one group and multiple tags. Important and urgent are explicit choices. A due date does not create a reminder or scheduled AI run.
 
 Tasks use a shared light/dark palette, status summaries and compact search. The floating quick-add capsule uses the same canvas and bottom fade as Ideas; the list reserves its measured height, including multi-line input and the keyboard. Tap the task's status control to complete or reopen it, or the capsule's options icon to open the full editor. Calendar dates are selectable and clearable; large text uses a scrollable date strip. The priority matrix opens each quadrant's task list. Task details and editing use scrollable bottom sheets.
 
@@ -45,7 +71,16 @@ Tasks and their links belong to the current local account. Existing daily fragme
 
 The Coach page uses the chat canvas and compact upper-right actions; course and practice pages show themed vector scenes: bamboo for principles and judgment, a round-table debate for perspectives, an exchange window for English, a speaking stage for expression, a shared workbench for leadership and a trail for execution. Custom courses use a compass. The illustrations are drawn locally and do not animate continuously.
 
-The Coach page opens on a list of your skills. When a lesson is unfinished, a card at the top continues it. Each skill card shows the current unit, how many units are demonstrated and today's status (in progress, done today, unfinished, paused, needs review); *Add a skill* opens the course library, where you design a new skill with AI and review drafts and sources. Tapping a skill opens its profile: progress and the pause or review actions, today's training, the units to learn as a checklist (a tick for each demonstrated unit, a marker on the current one; tapping a unit shows its focus, method and criteria, and on the current unit the reason for the next step and the plan's concepts and material), current performance and past lessons by date. The header holds two actions on the list, the training calendar and Coach settings; every other page shows a back arrow. Only the training button opens a conversation. Progress comes from saved evidence; viewing the page never marks a unit complete.
+The Coach page opens on a list of your skills. When a lesson is unfinished, **Today's lesson**
+continues it. Each skill card shows its name, current unit and one status line. *Add a skill*
+opens the course library, where you design a skill with AI and review drafts and sources.
+Tapping a skill opens its profile: progress, pause or review actions, today's training, the unit
+checklist, current performance and past lessons by date. **Start** or **Continue** stays at the
+bottom while the profile scrolls, using the same duration and material choices as the preparation
+panel. Paused courses and courses awaiting review do not offer training; preparation or opening
+a chat disables duplicate starts. The training calendar and Coach settings stay in the header.
+Preparation explanations are under **How it works**. Only the training action opens a conversation;
+viewing a skill or its units never marks progress.
 
 *Coach settings* says what the lesson-preparation agent does and what it cannot do, turns it on or off (off means lessons use the course's basic exercise without a model call), chooses its model (the chat's default unless you pick another text model) and sets the default lesson length. It also lists the skills each course loads with their versions, the last five preparations with the model, number of calls, time taken or the reason the basic exercise was used, and links to the course library, the training calendar and the legacy training settings.
 
@@ -145,8 +180,9 @@ the composer's rounded outline. Live browser controls hide it; historical tool p
 other tools keep it. In dark-mode home and side chats, pure black surrounds the navigation
 pill and fills the gap below the composer. Its glass stays open to the scrolling content
 for live frosted blur. Other tabs keep their navigation appearance. With the keyboard
-open the composer sits on the keyboard and the pill is behind it. The Feed, Ideas, Goals and
-Library lists end above the pill as well, so their last row is never under it.
+open the composer sits on the keyboard and the pill is behind it. The Tasks, Focus, Mosaic and
+Coach pages end above the pill as well, so their last row is never under it. Goals, Library and
+Ideas open from the drawer as pages of their own, without the pill.
 
 The desktop and web products are documented separately in [desktop.md](desktop.md) and [brand.md](brand.md). This local mobile build does not join their account or device hub.
 
@@ -238,6 +274,43 @@ pack is unavailable still falls back once to the default service.
 The voice detector releases its allocated recorder if recording cannot start or is cancelled
 before capture begins. You can retry voice input without leaving that recorder allocated.
 
+## Reading replies
+
+The speaker button below a finished reply starts reading its final answer. While it is
+playing, the button pauses it; after a pause, it continues from the saved position.
+The floating player also has a pause and resume control. Turning off automatic reply
+reading does not remove manual playback controls. **Read from the beginning** explicitly
+restarts a reply; a completed reply shows a replay button.
+
+The reply displays its position as a percentage of the speakable text, not audio duration.
+Thinking, tool calls and code blocks are excluded. Coach replies continue to use the
+device's system voice. With a system engine that reports spoken ranges, resuming starts
+near the last reported word. Without those range events, it restarts the current short
+segment, so a little text can repeat. Provider audio resumes at its retained playback
+position while the same player exists; after reopening the chat it restarts the current
+segment. Missing completion callbacks and playback errors never mark a reply as read.
+
+System reading uses the default text-to-speech engine selected in Android settings,
+including MultiTTS when selected there. Word-level position updates depend on the
+engine's range callbacks. Engines that report only segment completion use segment-level
+bookmarks; each submitted segment is limited to 180 UTF-16 code units. This does not
+establish that every MultiTTS version or configured voice supplies word timings.
+
+Recording, new input, switching replies, hiding the chat, muting, loss of audio focus and
+headphone disconnection preserve the latest position. After recording or audio focus is
+restored, tap **Resume reading** when ready. Reopening a chat restores its bookmarks;
+it does not automatically start old audio. These local bookmarks are bound to the owner,
+chat, message and exact speakable text. They store a digest, position, completion flag
+and update time, with at most 400 recent entries. They do not store another copy of the
+reply or its audio. Saves run off the UI thread, with frequent range events combined into
+one write per second and an immediate save requested at pause, completion and page exit.
+
+On a phone, check system TTS and a configured provider separately: pause and continue
+several times during a long reply, read another reply and return, leave and reopen the
+chat, then close and reopen the app. Also check recording, a phone call, headphone
+disconnection, large text and the floating player's controls. Local unit tests and an
+APK build do not verify the phone's speech engine, audio routes or call handling.
+
 ## Privacy and permissions
 
 Chats, memories and local records stay in the app's storage. Model requests and connector actions still send the necessary content to the services you configure. Provider keys and the Network proxy password use encrypted preferences. The app disables Android automatic cloud backup with `allowBackup="false"`; user-initiated backup and restore remain available. A reinstall starts without the former account's cloud restore.
@@ -269,9 +342,8 @@ cd android/src/android
 ./gradlew :app:lintDebug            # Android lint; the report is app/build/reports/lint-results-debug.html
 ```
 
-Lint runs on a newer lint than AGP 8.7.3 bundles (`android.experimental.lint.version` in
-`gradle.properties`): the Compose and lifecycle libraries ship checks the bundled one cannot
-load. The upstream tree carries lint findings of its own; read the report for `io.github.nanomuse`.
+Lint is the one AGP 9.5 bundles; the override that pulled a newer lint under AGP 8.7.3 is gone.
+The upstream tree carries lint findings of its own; read the report for `io.github.nanomuse`.
 
 `rclone.aar` is built with Go, which fetches its modules through Go's default proxy
 (`https://proxy.golang.org,direct`); on a mainland-China network set
@@ -368,7 +440,9 @@ Commands are read-only, support no mutation or deletion, and reject --out or imp
 
 ## Conversation anchors and running tasks {#conversation-anchors-and-running-tasks}
 
-Every main, side and archive-opened chat has Conversation anchors in its top-right menu. Questions automatically lists prompts and bookmarked replies; Bookmarks lists saved messages. Search examines text in the current conversation. Selecting a result jumps to its original message or matching reply block and briefly highlights it. The bookmark button below a reply and the buttons in the directory toggle the same local state.
+Every main, side and archive-opened chat has Conversation anchors in its top-right menu. Questions automatically lists prompts and bookmarked replies; Bookmarks lists saved messages. Search examines text in the current conversation. Selecting a result jumps to its original message or matching reply block and briefly highlights it. *Add bookmark* in a reply's **More** menu, the filled bookmark that then stays below the reply, and the buttons in the directory toggle the same local state.
+
+Below each reply sit Copy, Read aloud and, on the latest reply, Answer again, then **More** (Add bookmark, Branch from here, Share as image, Share as text) and the turn's time. The icons line up with the reply's text and sit close under it.
 
 Bookmarks store message identities locally, not duplicate text or model context. Database source IDs preserve targets across merged assistant messages and reloads. Jumping to older content expands only the needed history window. Indexing makes no model requests. The search sheet handles its own keyboard without shifting the underlying composer.
 
@@ -470,7 +544,7 @@ Focus tool responses include `view_url`, `sampledAt`, `currentElapsedMs` and `re
 
 Task tools support `create_category` and `delete_category` for reusable groups and tags. Deletion requires the exact category name, kind and `expectedCreatedAt` from a fresh category query. It removes current category assignments, increments affected task revisions and preserves tasks and completed history. Exact retries cannot delete a subsequently recreated category. Category command receipts use an additional backup field compatible with older task backups.
 
-Open **Focus** below Tasks in the sidebar. Choose a task or name what you are working on, then start a countdown, stopwatch or break. Pause time is excluded. The stopwatch has a 12-hour limit; countdowns accept 1–180 minutes. The timer survives page changes and process recreation within the same boot. After a device reboot, an unfinished timer pauses conservatively. System power saving may delay alerts; elapsed countdown time is still capped. When a focus ends, the full-screen timer offers a 5-minute break, 15 minutes after every fourth focus of the day; when the break ends, it offers to focus again on the same task for the same length. The stopwatch shows the time it started instead of a progress bar.
+Open **Focus** in the bar at the bottom. Choose a task or name what you are working on, then start a countdown, stopwatch or break. Pause time is excluded. The stopwatch has a 12-hour limit; countdowns accept 1–180 minutes. The timer survives page changes and process recreation within the same boot. After a device reboot, an unfinished timer pauses conservatively. System power saving may delay alerts; elapsed countdown time is still capped. When a focus ends, the full-screen timer offers a 5-minute break, 15 minutes after every fourth focus of the day; when the break ends, it offers to focus again on the same task for the same length. The stopwatch shows the time it started instead of a progress bar.
 
 The top-right controls open records, day/week/month/year statistics, and JSON export. Statistics count finished focus intervals, split across local calendar boundaries, and exclude breaks and deleted records. The share of time can be viewed by task group or by tag; a session with several tags is split evenly among them, as in task statistics. Leaving the full-screen timer always returns to the Focus page. A finished timer never marks a task done. Task details also show related focus time.
 

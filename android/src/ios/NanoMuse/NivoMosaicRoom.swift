@@ -15,6 +15,7 @@ struct NivoMosaicRoom: View {
     @State private var panel: Panel?
     @State private var deleting: NivoMosaicEntry?
     @State private var reflectionDrain = NivoLifeRequestDrain()
+    @State private var savedReflection: NivoMosaicDraft?
 
     private enum Panel: String, Identifiable { case calendar, habits, drafts, bin, form; var id: String { rawValue } }
 
@@ -32,12 +33,14 @@ struct NivoMosaicRoom: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            NanoMuseRoomHeader(chrome: chrome) {
-                HStack(spacing: 8) {
+            // A page header with the tab's name, as the other bar tabs (Android: MosaicHeader).
+            NivoCompactRoomHeader(title: AppLocalized("Mosaic"), onMenu: chrome.onMenu) {
+                HStack(spacing: 10) {
                     NanoMuseRoundButton(symbol: "calendar", label: AppLocalized("Choose a date")) { panel = .calendar }
                     Menu {
                         Button { openNew() } label: { Label(AppLocalized("New fragment"), systemImage: "plus") }
                             .disabled(!life.isReady || !life.isMosaicReady)
+                        Button { anchor = Date(); scope = .day } label: { Label(AppLocalized("Today"), systemImage: "calendar.badge.clock") }
                         Button { panel = .habits } label: { Label(AppLocalized("Habits"), systemImage: "repeat") }
                         Button { panel = .drafts } label: { Label(AppLocalized("Drafts"), systemImage: "square.and.pencil") }
                         Button { panel = .bin } label: { Label(AppLocalized("Recently deleted"), systemImage: "trash") }
@@ -54,20 +57,36 @@ struct NivoMosaicRoom: View {
                 ForEach(NivoMosaicScope.allCases, id: \.self) { Text(NivoMosaicDisplay.scope($0)).tag($0) }
             }.pickerStyle(.segmented).labelsHidden().padding(.horizontal, 16).padding(.vertical, 10)
             periodHeader
+            if let savedReflection {
+                HStack {
+                    Text(AppLocalized("Added to the Mosaic")).font(.subheadline)
+                    Spacer()
+                    Button(AppLocalized("View")) {
+                        guard savedReflection.ownerKey == life.accessScope?.ownerKey else { return }
+                        anchor = NivoLifeDay.date(savedReflection.day); scope = .day
+                        self.savedReflection = nil
+                        if let entry = model.entries.first(where: {
+                            $0.reflectionSessionID == savedReflection.reflectionSessionID
+                        }) { open(entry) }
+                    }.frame(minHeight: 44)
+                }
+                .padding(.horizontal, 16)
+                .background(NanoMuseTones.surface2)
+            }
             if !life.isReady || model.snapshot == nil {
                 if let error = model.loadError ?? life.errorMessage {
-                    VStack(spacing: 16) {
-                        Text(error).foregroundStyle(.secondary)
-                        Button(AppLocalized("Retry")) { Task { await reload() } }.disabled(life.isBusy || model.isLoading)
-                    }.padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
+                    NanoMuseErrorState(text: error) { Task { await reload() } }
+                        .disabled(life.isBusy || model.isLoading)
+                        .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                } else { NanoMuseLoadingRows().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top) }
             }
             else {
+                ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 16) {
+                        Color.clear.frame(height: 0).id("top")
                         if let error = model.loadError {
-                            Text(error).foregroundStyle(.secondary)
-                            Button(AppLocalized("Retry")) { Task { await reload() } }
+                            NanoMuseErrorState(text: error) { Task { await reload() } }
                         }
                         if scope == .day { dayContents }
                         else {
@@ -83,6 +102,12 @@ struct NivoMosaicRoom: View {
                         }
                     }.padding(16)
                 }.refreshable { await reload() }
+                .onReceive(NotificationCenter.default.publisher(for: .nanoMuseReselectTab)) { note in
+                    // The Mosaic glyph tapped again: back to the top.
+                    guard note.object as? String == NanoMuseTab.mosaic.rawValue else { return }
+                    withAnimation { proxy.scrollTo("top", anchor: .top) }
+                }
+                }
             }
         }
         .background(NanoMuseTones.canvas.ignoresSafeArea())
@@ -92,14 +117,25 @@ struct NivoMosaicRoom: View {
         .nmOnChange(of: navigation.mosaicReflectionTarget) { if $0 != nil { Task { await reload() } } }
         .onReceive(NotificationCenter.default.publisher(for: .nivoMosaicStateChanged)) { _ in Task { await model.load() } }
         .onReceive(NotificationCenter.default.publisher(for: .nanoMuseAccountSwitched)) { _ in
+            savedReflection = nil
             editor = nil; editorScope = nil; pendingDraft = nil; panel = nil; deleting = nil
         }
         .nmOnChange(of: life.accessScope) { access in
+            savedReflection = nil
             if access != editorScope { editor = nil; editorScope = nil; pendingDraft = nil; panel = nil; deleting = nil }
         }
         .sheet(item: $editor, onDismiss: { Task { await reload() } }) { request in
-            NivoMosaicEditor(draft: request.draft, access: request.access, model: model, startAction: request.start)
+            NivoMosaicEditor(draft: request.draft, access: request.access, model: model, startAction: request.start) { draft in
+                guard life.accessScope == request.access else { return }
+                savedReflection = draft
+            }
         }
+        .task(id: savedReflection?.id) {
+            guard savedReflection != nil else { return }
+            do { try await Task.sleep(nanoseconds: 6_000_000_000) } catch { return }
+            savedReflection = nil
+        }
+        .onDisappear { savedReflection = nil }
         .sheet(item: $panel, onDismiss: openAfterPanel) { selected in panelView(selected) }
         .confirmationDialog(AppLocalized("Move this fragment to recently deleted?"), isPresented: Binding(
             get: { deleting != nil }, set: { if !$0 { deleting = nil } }
@@ -135,12 +171,15 @@ struct NivoMosaicRoom: View {
         if let access = life.accessScope {
             let day = range.startDay
             let dayInfo = model.snapshot?.days.first { $0.day == day }
-            dayGreeting(day: day)
+            shapeButton(day: day, form: dayInfo?.form)
             NivoMosaicDayCanvas(day: day, entries: entries.sorted { $0.createdAt < $1.createdAt },
                 habits: model.habits.filter { NivoMosaicRules.isPlanned($0, day: day) },
                 marks: model.snapshot?.habitDays ?? [], form: dayInfo?.form, access: access,
                 onEntry: open, onHabit: { openNew(habit: $0) }, onEmpty: { openNew() })
-            shapeRow(day: day, form: dayInfo?.form)
+            if let caption = dayCaption(day: day) {
+                Text(caption).font(.subheadline).foregroundStyle(NanoMuseTones.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if day <= NivoLifeDay.value() { dayActions }
             let pending = model.drafts.filter { $0.day == day }
             if !pending.isEmpty {
@@ -154,67 +193,54 @@ struct NivoMosaicRoom: View {
         }
     }
 
-    /// 与Android一致的问候标题：今天、过去和未来、有无记录分别给出一句话和说明。
-    private func dayGreeting(day: Int64) -> some View {
+    /// 日期由页面头部呈现，画布只在空白或未来日期显示必要说明。
+    private func dayCaption(day: Int64) -> String? {
         let today = NivoLifeDay.value()
-        let isEmpty = entries.isEmpty
-        let title: String
-        let detail: String?
         if day > today {
-            title = AppLocalized("Not here yet")
-            detail = AppLocalized("The habits planned for this day show below. Records can be added once the day comes.")
-        } else if day == today {
-            title = isEmpty ? AppLocalized("What do you want to keep from today?") : AppLocalized("Today, in pieces")
-            detail = isEmpty ? AppLocalized("A photo, a reflection or a habit marked done each fills a place. The rest can stay empty.") : nil
-        } else {
-            title = isEmpty ? AppLocalized("Nothing recorded this day") : AppLocalized("This day, in pieces")
-            detail = isEmpty ? AppLocalized("You can still add something for this day.") : nil
+            return AppLocalized("The habits planned for this day show below. Records can be added once the day comes.")
         }
-        return VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.title2.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-            if let detail {
-                Text(detail).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
+        guard entries.isEmpty else { return nil }
+        if day == today {
+            return AppLocalized("A photo, a reflection or a habit marked done each fills a place. The rest can stay empty.")
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
+        return AppLocalized("You can still add something for this day.")
     }
 
-    /// 当天的拼图形状写在图案下方，「换一个」直接打开形状选择。
-    private func shapeRow(day: Int64, form: String?) -> some View {
+    /// 形状作为画布角上的一个按钮，自动和手动选择继续交给原有面板保存。
+    private func shapeButton(day: Int64, form: String?) -> some View {
         let shown = form.flatMap(NivoMosaicForm.init(rawValue:)) ?? NivoMosaicForm.auto(day: day)
-        let name = form == nil
-            ? String(format: AppLocalized("Automatic (%@)"), NivoMosaicDisplay.form(shown))
-            : NivoMosaicDisplay.form(shown)
-        let format = day == NivoLifeDay.value() ? AppLocalized("Today's shape: %@") : AppLocalized("This day's shape: %@")
-        return HStack {
-            Text(String(format: format, name)).font(.subheadline).foregroundStyle(.secondary)
-            Spacer()
-            Button(AppLocalized("Change")) { panel = .form }.font(.subheadline)
-        }
-    }
-
-    /// 三个入口与Android相同：拍照、相册、心得。
-    private var dayActions: some View {
-        HStack(spacing: 10) {
-            actionButton(AppLocalized("Camera"), symbol: "camera") { openNew(start: .camera) }
-            actionButton(AppLocalized("Album"), symbol: "photo.on.rectangle") { openNew(start: .album) }
-            actionButton(AppLocalized("Reflection"), symbol: "square.and.pencil") { openNew() }
-        }
-        .disabled(!life.isMosaicReady)
-    }
-
-    private func actionButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 6) {
-                Image(systemName: symbol).font(.title3)
-                Text(title).font(.subheadline.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
+        return Button { panel = .form } label: {
+            HStack(spacing: 6) {
+                Text(String(format: AppLocalized("Shape: %@"), NivoMosaicDisplay.form(shown)))
+                Image(systemName: "chevron.down").font(.caption.weight(.semibold))
             }
-            .frame(maxWidth: .infinity, minHeight: 64)
-            .background(NanoMuseTones.surface, in: RoundedRectangle(cornerRadius: 16))
+            .font(.subheadline.weight(.medium))
+            .padding(.horizontal, 14).frame(minHeight: 44)
+            .background(NanoMuseTones.surface2, in: Capsule())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(NanoMuseTones.action)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .disabled(!life.isMosaicReady || model.isSaving)
+    }
+
+    /// 主入口收起为原生菜单，各来源仍打开原来的编辑器并保留权限处理。
+    private var dayActions: some View {
+        Menu {
+            Button { openNew(start: .camera) } label: { Label(AppLocalized("Camera"), systemImage: "camera") }
+            Button { openNew(start: .album) } label: { Label(AppLocalized("Album"), systemImage: "photo.on.rectangle") }
+            Button { openNew() } label: { Label(AppLocalized("Reflection"), systemImage: "square.and.pencil") }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "plus")
+                Text(AppLocalized("Add a piece"))
+            }
+            .font(.body.weight(.semibold))
+            .padding(.horizontal, 20).frame(maxWidth: .infinity, minHeight: 50)
+            .foregroundStyle(life.isMosaicReady ? NanoMuseTones.onInk : NanoMuseTones.muted)
+            .background(life.isMosaicReady ? NanoMuseTones.ink : NanoMuseTones.surface2, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(!life.isMosaicReady)
     }
 
     private func habitRow(_ habit: NivoMosaicHabit, day: Int64, access: NivoLifeScope) -> some View {
@@ -328,7 +354,8 @@ struct NivoMosaicRoom: View {
         editorScope = access
         let draft = NivoMosaicDraft(ownerKey: access.ownerKey, id: UUID().uuidString, day: day,
                                     text: "", mood: nil, updatedAt: NivoMosaicViewModel.now,
-                                    habitID: habit?.id, shouldMarkHabitDone: habit != nil, shape: habit?.shape ?? "rounded")
+                                    habitID: habit?.id, shouldMarkHabitDone: habit != nil,
+                                    shape: habit.map { $0.shape ?? "rounded" } ?? NivoMosaicRules.newItemShape)
         editor = EditorRequest(draft: draft, access: access, start: start)
     }
 

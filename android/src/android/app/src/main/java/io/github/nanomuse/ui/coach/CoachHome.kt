@@ -18,9 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -42,6 +40,7 @@ import io.github.nanomuse.coach.CoachState
 import io.github.nanomuse.coach.CoachTodayState
 import io.github.nanomuse.coach.CoachTrack
 import io.github.nanomuse.ui.home.MuseTones
+import io.github.nanomuse.ui.home.MusePrimaryButton
 import java.time.ZoneId
 
 /**
@@ -83,14 +82,10 @@ private fun ContinueCard(state: CoachState, isOpening: Boolean, onOpenPractice: 
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(track.course.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             unit?.let { Text(it.title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-            Button(enabled = !isOpening, onClick = {
+            MusePrimaryButton(text = stringResource(R.string.nm_coach_profile_continue), enabled = !isOpening, onClick = {
                 CoachUi.requestStart(CoachStartRequest(track.course.id, CoachOpenChoice.CONTINUE))
                 onOpenPractice(track.course.id)
-            }, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.nm_coach_profile_continue))
-                Spacer(Modifier.width(6.dp))
-                Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, Modifier.size(18.dp))
-            }
+            }, icon = Icons.AutoMirrored.Outlined.ArrowForward, modifier = Modifier.fillMaxWidth())
         }
     }
 }
@@ -100,40 +95,25 @@ private fun ContinueCard(state: CoachState, isOpening: Boolean, onOpenPractice: 
 private fun SkillCard(state: CoachState, track: CoachTrack) {
     val context = LocalContext.current
     val total = track.course.units.size
-    val demonstrated = track.course.units.count { it.id in track.demonstrated }
     val index = track.course.units.indexOfFirst { it.id == track.currentUnitId }
     val unit = track.course.units.getOrNull(index)
     val status = skillStatus(state, track)
-    val progress = stringResource(R.string.nm_coach_home_progress, demonstrated, total)
     Surface(onClick = { CoachUi.openSkill(context, track.course.id) },
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         shape = RoundedCornerShape(20.dp), color = MuseTones.surface, border = BorderStroke(1.dp, MuseTones.hairline.copy(alpha = .65f))) {
         Row(Modifier.padding(horizontal = 18.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(track.course.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    status?.let { StatusChip(it) }
-                }
+                Text(track.course.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (unit != null) Text(stringResource(R.string.nm_coach_profile_unit, index + 1, total, unit.title),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                LinearProgressIndicator(progress = { if (total == 0) 0f else demonstrated.toFloat() / total },
-                    modifier = Modifier.fillMaxWidth().height(4.dp), color = MaterialTheme.colorScheme.primary, trackColor = MuseTones.fill)
-                Text(progress, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(status ?: stringResource(R.string.nm_coach_home_status_not_started),
+                    style = MaterialTheme.typography.labelSmall, color = MuseTones.muted)
             }
             Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.padding(start = 8.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-    }
-}
-
-/** 状态用文字表达，不只靠颜色。 */
-@Composable
-private fun StatusChip(text: String) {
-    Surface(shape = RoundedCornerShape(50), color = MuseTones.fill, modifier = Modifier.padding(start = 8.dp)) {
-        Text(text, style = MaterialTheme.typography.labelSmall, maxLines = 1,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
     }
 }
 

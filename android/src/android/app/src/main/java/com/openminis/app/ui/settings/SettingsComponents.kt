@@ -52,6 +52,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openminis.app.i18n.uppercaseForDisplay
+import com.openminis.app.R // nanoMuse: 返回标签复用现有本地化资源。
+import androidx.compose.ui.res.stringResource // nanoMuse:
 
 /**
  * Shared primitives for settings pages. Grouped-card layout (iOS/ChatGPT style).
@@ -101,7 +103,7 @@ fun SettingsScaffold(
                 when {
                     navigation != null -> navigation()
                     onBack != null -> IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.settings_back)) // nanoMuse:
                     }
                 }
             }
@@ -117,7 +119,7 @@ fun SettingsScaffold(
             )
         },
         floatingActionButton = { floatingActionButton?.invoke() },
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest, // nanoMuse: 所有设置页统一分组底色。
     ) { padding ->
         // T183: imePadding() shrinks the scroll container by the IME's
         // height while the keyboard is up, giving Modifier.bringIntoView()
@@ -355,12 +357,14 @@ fun SettingsRow(
 
         if (showDivider) {
             val insetStart = if (icon != null) 52.dp else 16.dp // nanoMuse: bare glyph inset
+            // nanoMuse: the same hairline as MuseRowDivider, running to the card's edge, so the
+            // settings home's cards and every settings page draw one kind of divider.
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = insetStart, end = 16.dp)
-                    .height(0.5.dp)
-                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    .padding(start = insetStart)
+                    .height(0.6.dp)
+                    .background(io.github.nanomuse.ui.home.MuseTones.hairline),
             )
         }
     }

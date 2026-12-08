@@ -7070,7 +7070,8 @@ private struct SteppedSlider: View {
     }
 }
 
-private struct AppearanceSettingsView: View {
+// nanoMuse: 两种主页共用同一个外观页，保留所有原有偏好键。
+struct AppearanceSettingsView: View {
     @AppStorage("appearanceMode") private var appearanceMode: Int = 0
     @AppStorage("appIconMode") private var appIconMode: Int = 0
     @AppStorage("appLanguage") private var appLanguage: String = ""
@@ -7105,6 +7106,7 @@ private struct AppearanceSettingsView: View {
 
     var body: some View {
         List {
+            NanoMuseAppearanceSections() // nanoMuse: 头像和主页布局并入原生设置分区。
             Section {
                 Picker("Theme", selection: $appearanceMode) {
                     Text("System").tag(0)
@@ -7425,7 +7427,7 @@ private struct SettingsSheet: View {
                     NavigationLink {
                         NanoMuseSettingsHomeView()
                     } label: {
-                        Label("nanoMuse", systemImage: "sparkles")
+                        Label(NivoProduct.name, systemImage: "sparkles") // nanoMuse: 产品入口统一显示当前名称。
                     }
                 }
                 } // nanoMuse:

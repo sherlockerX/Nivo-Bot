@@ -10,6 +10,7 @@ struct NivoCoachV2Room: View {
     var onReviewCourse: (String) -> Void
     @ObservedObject private var life = NivoLifeModel.shared
     @ObservedObject private var coach = NivoCoachV2ViewModel.shared
+    @ObservedObject private var navigation = NivoLifeNavigation.shared
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var page = "map"
@@ -26,15 +27,18 @@ struct NivoCoachV2Room: View {
     var body: some View {
         VStack(spacing: 0) {
             // 与Android的CoachHeader一致：紧凑标题栏，点标题回到课程首页，不显示大头像。
-            NivoCompactRoomHeader(title: AppLocalized("Coach"), onMenu: chrome.onMenu, onTitle: { page = "map" }) {
+            NivoCompactRoomHeader(title: AppLocalized("Coach"), onMenu: chrome.onMenu, onTitle: { page = "map" },
+                                  onBack: page == "map" ? nil : { page = "map" }) {
                 ViewThatFits(in: .horizontal) {
+                  // Two discs at most (report 7.2): the archive, and ••• for the rest.
                   HStack(spacing: 6) {
-                    NanoMuseRoundButton(symbol: "clock", label: AppLocalized("Lesson archive"), size: 40) { page = "archive" }
-                    NanoMuseRoundButton(symbol: "checklist", label: AppLocalized("Real-world actions"), size: 40) { page = "actions" }
-                    NanoMuseRoundButton(symbol: "plus", label: AppLocalized("Build the course with AI"), size: 40, action: onCreateCourse)
+                    NanoMuseRoundButton(symbol: "clock", label: AppLocalized("Lesson archive"), size: 44) { page = "archive" }
                     Menu {
+                        // Not the Tasks tab's glyph: every glyph belongs to one page.
+                        Button { page = "actions" } label: { Label(AppLocalized("Real-world actions"), systemImage: "figure.walk") }
+                        Button(action: onCreateCourse) { Label(AppLocalized("Build the course with AI"), systemImage: "plus") }
                         additionalPages
-                    } label: { NanoMuseRoundDisc(symbol: "ellipsis", size: 40) }
+                    } label: { NanoMuseRoundDisc(symbol: "ellipsis", size: 44) }
                         .accessibilityLabel(AppLocalized("More"))
                   }
                   Menu {
@@ -46,6 +50,10 @@ struct NivoCoachV2Room: View {
                   } label: { NanoMuseRoundDisc(symbol: "ellipsis") }
                       .accessibilityLabel(AppLocalized("More"))
                 }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .nanoMuseReselectTab)) { note in
+                // The Coach glyph tapped again: back to the course map.
+                if note.object as? String == NanoMuseTab.feed.rawValue { page = "map" }
             }
             if !life.isReady || !coach.hasLoaded {
                 if let error = life.isReady ? coach.loadError : life.errorMessage {
@@ -72,6 +80,7 @@ struct NivoCoachV2Room: View {
                                 .frame(minHeight: 220)
                         } else {
                             header
+                            continueCard
                             LazyVGrid(columns: typeSize.isAccessibilitySize ? [GridItem(.flexible())] : [GridItem(.adaptive(minimum: 280), spacing: 14)], alignment: .leading, spacing: 14) {
                                 ForEach(coach.state.tracks) { track in courseCard(track) }
                             }
@@ -83,10 +92,13 @@ struct NivoCoachV2Room: View {
         }
         .background(ChatColors.background.ignoresSafeArea())
         .task(id: life.accessScope) { await reload() }
+        .nmOnChange(of: navigation.coachTarget) { _ in openRequestedProfile() }
         .nmOnChange(of: scenePhase) { phase in if phase == .active { Task { await reload() } } }
         .onReceive(NotificationCenter.default.publisher(for: .nivoCoachStateChanged)) { _ in
             Task { await coach.reload(ownerKey: life.ownerKey) }
         }
+        // Every page but the course map is a page below it: no bar there, back in the header.
+        .preference(key: NanoMuseHidesBarKey.self, value: page != "map")
         .onReceive(NotificationCenter.default.publisher(for: .nivoCoachSourcesChanged)
             .receive(on: RunLoop.main).debounce(for: .milliseconds(200), scheduler: RunLoop.main)) { _ in
             Task { await coach.reload(ownerKey: life.ownerKey) }
@@ -150,6 +162,33 @@ struct NivoCoachV2Room: View {
         } message: { Text(coach.errorMessage ?? "") }
     }
 
+    /// 首页只突出最近未完成的一课，继续动作仍由现有课程协调器校验。
+    @ViewBuilder private var continueCard: some View {
+        let day = NivoCoachDay.key(Int64(Date().timeIntervalSince1970 * 1_000))
+        let candidates = coach.state.tracks.filter { !$0.paused }.sorted { $0.lastPracticedAt > $1.lastPracticedAt }
+        if let track = candidates.first(where: {
+            NivoCoachSkillProfile.today(coach.state, courseID: $0.id, day: day, zone: .current).openLesson != nil
+        }) {
+            let today = NivoCoachSkillProfile.today(coach.state, courseID: track.id, day: day, zone: .current)
+            let displayedScope = life.accessScope
+            VStack(alignment: .leading, spacing: 10) {
+                Text(AppLocalized("Today's lesson")).font(.caption).foregroundStyle(NanoMuseTones.muted)
+                Text(track.course.title).font(.title3.weight(.semibold))
+                if let unit = track.course.units.first(where: { $0.id == today.openLesson?.unitID }) {
+                    Text(unit.title).font(.subheadline)
+                }
+                NanoMusePrimaryButton(title: AppLocalized("Continue learning"), symbol: "arrow.right") {
+                    guard let scope = displayedScope else { return }
+                    startUnit(courseID: track.id, unitID: track.currentUnitID, scope: scope,
+                              startToday: false, minutes: today.plan?.minutes ?? 15, need: today.plan?.need ?? "")
+                }
+                .disabled(coach.isMutating || track.course.needsCriteriaReview || track.course.units.contains(where: \.needsCriteriaReview))
+            }
+            .padding(18).frame(maxWidth: .infinity, alignment: .leading)
+            .background(NanoMuseTones.surface2, in: RoundedRectangle(cornerRadius: 20))
+        }
+    }
+
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(AppLocalized("One ability at a time. Learn the mechanism, practise it, then verify it in a new situation."))
@@ -169,43 +208,51 @@ struct NivoCoachV2Room: View {
     private func courseCard(_ track: NivoCoachTrack) -> some View {
         let displayedScope = life.accessScope
         return VStack(alignment: .leading, spacing: 10) {
-            Button { selectedProfile = sheetTarget(track, scope: displayedScope) } label: { NivoCoachSceneArt(kind: track.course.kind) }
+            Button { selectedProfile = sheetTarget(track, scope: displayedScope) } label: {
+                NivoCoachSceneArt(kind: track.course.kind)
+                    .overlay(alignment: .bottomLeading) {
+                        Text(track.course.place).font(.caption.weight(.medium))
+                            .padding(.horizontal, 10).padding(.vertical, 6)
+                            .background(NanoMuseTones.surface2, in: Capsule()).padding(8)
+                    }
+            }
                 .buttonStyle(.plain).accessibilityLabel(track.course.title)
             HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Button { selectedProfile = sheetTarget(track, scope: displayedScope) } label: { Text(track.course.title).font(.headline) }.buttonStyle(.plain)
-                    Text(track.course.place).font(.caption).foregroundStyle(.secondary)
-                }
+                Button { selectedProfile = sheetTarget(track, scope: displayedScope) } label: { Text(track.course.title).font(.headline) }.buttonStyle(.plain)
                 Spacer()
-                if track.paused { Label(AppLocalized("Paused"), systemImage: "pause.fill").font(.caption).foregroundStyle(.secondary) }
+                Menu {
+                    courseActions(track)
+                    if canAdvance(track) {
+                        Button(AppLocalized("Move to the next unit")) {
+                            guard let scope = displayedScope, life.accessScope == scope else { return }
+                            Task { await coach.advance(courseID: track.id, unitID: track.currentUnitID, scope: scope) }
+                        }
+                    }
+                } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44) }
+                    .accessibilityLabel(AppLocalized("More options"))
+                    .disabled(coach.isMutating)
             }
-            let position = (track.course.units.firstIndex { $0.id == track.currentUnitID } ?? 0) + 1
-            Text(String(format: AppLocalized("Unit %@ of %d"), String(position), track.course.units.count)).font(.caption).foregroundStyle(.secondary)
-            let completed = track.course.units.filter { track.demonstrated.contains($0.id) }.count
-            ProgressView(value: Double(completed), total: Double(max(1, track.course.units.count)))
-                .tint(NanoMuseTones.action)
-                .accessibilityLabel(AppLocalized("Learning evidence"))
-                .accessibilityValue(String(format: AppLocalized("%1$d of %2$d units demonstrated"), completed, track.course.units.count))
-            Text(String(format: AppLocalized("%1$d of %2$d units demonstrated"), completed, track.course.units.count))
-                .font(.caption).foregroundStyle(.secondary)
-            if let unit = track.course.units.first(where: { $0.id == track.currentUnitID }) {
-                Text(unit.title).font(.subheadline.weight(.medium))
-                Text(unit.focus).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
+            if let index = track.course.units.firstIndex(where: { $0.id == track.currentUnitID }) {
+                Text(String(format: AppLocalized("Unit %@ of %d"), String(index + 1), track.course.units.count)
+                     + " · " + track.course.units[index].title).font(.subheadline).foregroundStyle(.secondary)
             }
-            if track.course.needsCriteriaReview || track.course.units.contains(where: \.needsCriteriaReview) {
-                Label(AppLocalized("Course criteria need review before training"), systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange)
-            }
-            ViewThatFits(in: .horizontal) {
-                HStack { courseActions(track) }
-                VStack(alignment: .leading) { courseActions(track) }
-            }.disabled(coach.isMutating)
-            if canAdvance(track) {
-                Button(AppLocalized("Move to the next unit")) {
-                    guard let scope = displayedScope, life.accessScope == scope else { return }
-                    Task { await coach.advance(courseID: track.id, unitID: track.currentUnitID, scope: scope) }
-                }.buttonStyle(.bordered).disabled(coach.isMutating)
-            }
-        }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(NanoMuseTones.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            Text(courseStatus(track)).font(.caption).foregroundStyle(NanoMuseTones.muted)
+        }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(NanoMuseTones.surface2, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    /// 首页只呈现一句状态，证据和历史仍在技能档案内。
+    private func courseStatus(_ track: NivoCoachTrack) -> String {
+        if track.paused { return AppLocalized("Paused") }
+        if track.course.needsCriteriaReview || track.course.units.contains(where: \.needsCriteriaReview) {
+            return AppLocalized("Course criteria need review before training")
+        }
+        let day = NivoCoachDay.key(Int64(Date().timeIntervalSince1970 * 1_000))
+        switch NivoCoachSkillProfile.today(coach.state, courseID: track.id, day: day, zone: .current).status {
+        case .notStarted: return AppLocalized("Not started today")
+        case .inProgress: return AppLocalized("In progress")
+        case .earlierUnfinished: return AppLocalized("Continue that lesson")
+        case .done: return AppLocalized("Done today")
+        }
     }
 
     /// 只有当前单元已有证据且课程还有下一单元时才提供显式推进入口。
@@ -226,16 +273,16 @@ struct NivoCoachV2Room: View {
                 guard life.accessScope == scope else { return }
                 await coach.pause(courseID: track.id, paused: !track.paused, scope: scope)
             }
-        }.buttonStyle(.bordered)
+        }
         if track.course.needsCriteriaReview || track.course.units.contains(where: \.needsCriteriaReview) {
             Button(AppLocalized("Review requirements with AI")) {
                 guard let scope = displayedScope, life.accessScope == scope else { return }
                 onReviewCourse(track.id)
-            }.buttonStyle(.borderedProminent)
+            }
         } else {
             Button(AppLocalized("Skill profile")) {
                 selectedProfile = sheetTarget(track, scope: displayedScope)
-            }.buttonStyle(.borderedProminent)
+            }
         }
     }
 
@@ -250,6 +297,18 @@ struct NivoCoachV2Room: View {
     private func reload() async {
         if !life.isReady { await life.activate() }
         await coach.reload(ownerKey: life.ownerKey)
+        openRequestedProfile()
+    }
+
+    /// 等课程和当前档案都就绪后，消费聊天建议带来的技能定位。
+    private func openRequestedProfile() {
+        guard let target = navigation.coachTarget else { return }
+        guard life.accessScope == target.scope else { navigation.handledCoach(target); return }
+        guard coach.hasLoaded, coach.loadedScope == target.scope else { return }
+        navigation.handledCoach(target)
+        guard let track = coach.state.tracks.first(where: { $0.id == target.id }) else { return }
+        page = "map"
+        selectedProfile = sheetTarget(track, scope: target.scope)
     }
 
     /// 点击时捕获账户代次，排队后的任务不能借用新账户的同名内置课程。
@@ -300,7 +359,7 @@ struct NivoCoachV2Room: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) { Text(session.course.title).font(.subheadline.weight(.semibold)); Text(NivoCoachDisplay.status(session.status)).font(.caption).foregroundStyle(.secondary) }
                     Spacer(); Button(AppLocalized("Open")) { selectedLesson = sheetTarget(session, scope: displayedScope) }.buttonStyle(.bordered)
-                }.padding(12).background(NanoMuseTones.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }.padding(12).background(NanoMuseTones.surface2, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
         }
     }
@@ -316,7 +375,7 @@ struct NivoCoachV2Room: View {
                 } label: {
                     Label(topic.title, systemImage: topic.status == "active" ? "bubble.left.and.bubble.right" : "archivebox")
                         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(NanoMuseTones.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .background(NanoMuseTones.surface2, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }.buttonStyle(.plain).disabled(topic.chatSessionID.isEmpty)
             }
         }
@@ -336,7 +395,7 @@ struct NivoCoachV2Room: View {
                     }
                     ForEach(action.reports) { Text($0.text).font(.subheadline).textSelection(.enabled) }
                 }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(NanoMuseTones.surface, in: RoundedRectangle(cornerRadius: 18))
+                    .background(NanoMuseTones.surface2, in: RoundedRectangle(cornerRadius: 18))
             }
         }
     }
@@ -355,7 +414,7 @@ struct NivoCoachV2Room: View {
                         }
                         Spacer()
                         Image(systemName: "chevron.right").foregroundStyle(.secondary)
-                    }.padding(14).background(NanoMuseTones.surface, in: RoundedRectangle(cornerRadius: 14))
+                    }.padding(14).background(NanoMuseTones.surface2, in: RoundedRectangle(cornerRadius: 14))
                 }.buttonStyle(.plain)
             }
             Text(AppLocalized("Course drafts")).font(.headline)
@@ -366,7 +425,7 @@ struct NivoCoachV2Room: View {
                         Text(draft.status == "proposed" ? AppLocalized("Awaiting your confirmation") : AppLocalized("Course draft"))
                             .font(.caption).foregroundStyle(.secondary)
                     }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(NanoMuseTones.surface, in: RoundedRectangle(cornerRadius: 14))
+                        .background(NanoMuseTones.surface2, in: RoundedRectangle(cornerRadius: 14))
                 }.buttonStyle(.plain)
             }
         }

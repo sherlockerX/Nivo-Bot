@@ -8,21 +8,30 @@ struct NivoCompactRoomHeader<Trailing: View>: View {
     var onMenu: () -> Void
     /// 点标题回到本页首屏；为空时标题只作展示。
     var onTitle: (() -> Void)? = nil
+    /// Set on a page below the tab's first screen: the leading disc goes back instead of opening
+    /// the drawer, as the bar is hidden there (docs/design.md).
+    var onBack: (() -> Void)? = nil
     var horizontalPadding: CGFloat = 16
     @ViewBuilder var trailing: () -> Trailing
 
     init(title: String, onMenu: @escaping () -> Void, onTitle: (() -> Void)? = nil,
+         onBack: (() -> Void)? = nil,
          horizontalPadding: CGFloat = 16, @ViewBuilder trailing: @escaping () -> Trailing) {
         self.title = title
         self.onMenu = onMenu
         self.onTitle = onTitle
+        self.onBack = onBack
         self.horizontalPadding = horizontalPadding
         self.trailing = trailing
     }
 
     var body: some View {
         HStack(spacing: 10) {
-            NanoMuseRoundButton(symbol: "line.3.horizontal", label: AppLocalized("Chats and settings"), action: onMenu)
+            if let onBack {
+                NanoMuseRoundButton(symbol: "chevron.left", label: AppLocalized("Back"), action: onBack)
+            } else {
+                NanoMuseRoundButton(symbol: "line.3.horizontal", label: AppLocalized("Chats and settings"), action: onMenu)
+            }
             titleView
                 .layoutPriority(1)
             Spacer(minLength: 4)

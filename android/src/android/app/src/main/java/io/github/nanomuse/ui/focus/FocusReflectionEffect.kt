@@ -51,7 +51,7 @@ fun FocusReflectionEffect(navController: NavHostController) {
                 return@LaunchedEffect
             }
             HomeBus.showTab(HomeTab.MOSAIC)
-            MosaicUi.showDay.value = draft.day
+            MosaicUi.requestDay(draft.day)
             if (!HomeShell.active) {
                 // 宽屏主界面没有标签消费者，先放入碎片页面，编辑器关闭时才能回到记录。
                 HomeShell.openTab(navController, HomeTab.MOSAIC)

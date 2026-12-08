@@ -71,8 +71,10 @@ val LightChatPalette = ChatPalette(
     inputIconBorder = Color.Transparent,
     inputBorder = Color(0x4D3C3C43),
     primaryText = Color(0xFF000000),
-    secondaryText = Color(0x993C3C43),
-    tertiaryText = Color(0x4D3C3C43),
+    // nanoMuse: one muted grey for secondary and tertiary text, 5.3:1 on white
+    // (docs/design.md). scripts/rebrand.py writes these.
+    secondaryText = Color(0xFF6B6B71),
+    tertiaryText = Color(0xFF6B6B71),
     disabledText = Color(0x2E3C3C43),
     // nanoMuse: the user's own message is a black pill with white ink (white
     // pill, black ink in the dark theme below). scripts/rebrand.py writes these.
@@ -121,8 +123,9 @@ val DarkChatPalette = ChatPalette(
     inputIconBorder = Color(0xFF595959),
     inputBorder = Color(0x40545458),
     primaryText = Color(0xFFFFFFFF),
-    secondaryText = Color(0x99EBEBF5),
-    tertiaryText = Color(0x4DEBEBF5),
+    // nanoMuse: the same muted grey, 7.8:1 on black. scripts/rebrand.py writes these.
+    secondaryText = Color(0xFF9D9DA4),
+    tertiaryText = Color(0xFF9D9DA4),
     disabledText = Color(0x2EEBEBF5),
     // nanoMuse: the user's own message is a white pill with black ink; the
     // assistant's pill is a touch off the pure-black wash. (Replaces the earlier

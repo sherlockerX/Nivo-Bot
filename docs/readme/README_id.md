@@ -22,7 +22,7 @@
 <p align="center">
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="GPL-3.0-or-later"></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B-green" alt="Android 8.0 or later">
-  <a href="../releases/v2.0.13.md"><img src="https://img.shields.io/badge/Android-v2.0.13-blue" alt="Android v2.0.13"></a>
+  <a href="../releases/v2.1.0.md"><img src="https://img.shields.io/badge/release-v2.1.0-blue" alt="Versi sumber 2.1.0"></a>
   <br>
   <a href="https://nivo.8666886.xyz/">Situs web</a> · <a href="https://github.com/sherlockerX/Nivo-Bot/issues">Laporan masalah</a> · <a href="../../OPEN_SOURCE.md">Berkontribusi</a>
 </p>
@@ -86,13 +86,13 @@ Pembelajaran, tugas, fokus dan catatan memakai penyimpanan lokal dengan aturan a
 | Sumber | Tautan |
 |---|---|
 | Situs produk | [nivo.8666886.xyz](https://nivo.8666886.xyz/) |
-| Android 8.0 ke atas, arm64 | [APK Nivo v2.0.13](https://nivo.8666886.xyz/downloads/Nivo-v2.0.13-arm64.apk) |
-| iOS 16 ke atas, perlu penandatanganan pribadi | [IPA tanpa tanda tangan v2.0.13 (Release)](https://nivo.8666886.xyz/downloads/Nivo-v2.0.13-unsigned.ipa) |
-| Kode sumber Android dan iOS | [Paket sumber v2.0.13](https://nivo.8666886.xyz/downloads/Nivo-v2.0.13-source.zip) |
-| Checksum unduhan | [SHA256SUMS-v2.0.13.txt](https://nivo.8666886.xyz/downloads/SHA256SUMS-v2.0.13.txt) |
-| Detail rilis | [Android2.0.13](../releases/v2.0.13.md) · [iOS2.0.13](../releases/v2.0.13.md) · [Android CI](https://github.com/sherlockerX/Nivo-Bot/actions/workflows/android.yml) · [iOS CI](https://github.com/sherlockerX/Nivo-Bot/actions/workflows/ios-check.yml) |
+| Android 8.0 ke atas, arm64 | [APK Nivo v2.1.0](https://nivo.8666886.xyz/downloads/Nivo-v2.1.0-arm64.apk) |
+| iOS 16 ke atas, perlu penandatanganan pribadi | [IPA tanpa tanda tangan v2.1.0 (Release)](https://nivo.8666886.xyz/downloads/Nivo-v2.1.0-unsigned.ipa) |
+| Kode sumber Android dan iOS | [Paket sumber v2.1.0](https://nivo.8666886.xyz/downloads/Nivo-v2.1.0-source.zip) |
+| Checksum unduhan | [SHA256SUMS-v2.1.0.txt](https://nivo.8666886.xyz/downloads/SHA256SUMS-v2.1.0.txt) |
+| Detail rilis | [Android2.1.0](../releases/v2.1.0.md) · [iOS2.1.0](../releases/v2.1.0.md) · [Android CI](https://github.com/sherlockerX/Nivo-Bot/actions/workflows/android.yml) · [iOS CI](https://github.com/sherlockerX/Nivo-Bot/actions/workflows/ios-check.yml) |
 
-Android dan iOS menggunakan versi 2.0.13 (64). Android tetap memakai sertifikat rilis lama. IPA iOS harus ditandatangani sendiri sebelum dipasang; aplikasi tidak tersedia melalui TestFlight atau App Store.
+Android dan iOS menggunakan versi 2.1.0 (66). Android tetap memakai sertifikat rilis lama. IPA iOS harus ditandatangani sendiri sebelum dipasang; aplikasi tidak tersedia melalui TestFlight atau App Store.
 
 Android mempertahankan ID `io.github.nivo` dan sertifikat versi 2.0.10 sehingga rilis resmi tersebut dapat diperbarui langsung. Versi dengan ID paket sebelumnya tetap merupakan aplikasi terpisah. Simpan aplikasi tersebut karena cadangan umum tidak memindahkan riwayat fokus, catatan harian, atau kemajuan latihan.
 

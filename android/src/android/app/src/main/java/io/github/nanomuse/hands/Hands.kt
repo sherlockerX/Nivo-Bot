@@ -37,7 +37,10 @@ object Hands {
     private fun prefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun enabled(context: Context): Boolean = prefs(context).getBoolean(KEY_ENABLED, false)
-    fun setEnabled(context: Context, on: Boolean) { prefs(context).edit().putBoolean(KEY_ENABLED, on).apply() }
+    fun setEnabled(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean(KEY_ENABLED, on).apply()
+        if (!on) io.github.nanomuse.hands.vscreen.ScreenRuntime.stopAll()
+    }
 
     /** The switch as a flow: the current value, then every change, wherever it is made. */
     fun enabledFlow(context: Context): Flow<Boolean> = callbackFlow {
@@ -64,8 +67,12 @@ object Hands {
         val serviceOn: Boolean,
         val overlayOk: Boolean,
         val model: ScreenModel?,
+        val privilegedReady: Boolean,
+        val disclosureAccepted: Boolean,
+        val authorizedApps: Int,
     ) {
-        val ready: Boolean get() = androidOk && serviceOn && overlayOk && model != null
+        val ready: Boolean get() = androidOk && serviceOn && privilegedReady &&
+            disclosureAccepted && authorizedApps > 0 && model != null
     }
 
     fun readiness(context: Context): Readiness = Readiness(
@@ -73,6 +80,9 @@ object Hands {
         serviceOn = MinisAccessibilityService.getInstance() != null,
         overlayOk = Settings.canDrawOverlays(context),
         model = screenModel(context),
+        privilegedReady = com.openminis.app.offload.ShizukuManager.isReady(),
+        disclosureAccepted = io.github.nanomuse.hands.vscreen.ScreenPreferences.isDisclosureAccepted(context),
+        authorizedApps = io.github.nanomuse.hands.vscreen.ScreenPreferences.allowedPackages(context).size,
     )
 
     /** Usable right now: switched on and every prerequisite in place. */
@@ -196,7 +206,9 @@ object Hands {
     @Volatile internal var current: HandsOperator? = null
 
     /** Ends the run in progress after the action in flight; a no-op when none. */
-    fun stopCurrent(reason: String = "stopped from the app") { current?.requestStop(reason) }
+    fun stopCurrent(reason: String = "stopped from the app") {
+        HandsTaskState.snapshot.value?.let { HandsRuns.stop(it.runId, reason) }
+    }
 
     // ── what the agent is told ─────────────────────────────────────────────
 
@@ -215,15 +227,17 @@ object Hands {
             append("A task is rarely all screen: find the number with a command, the button with the screen, and ask before it is pressed.\n")
             if (on && r.ready) {
                 append("The screen is available: `nanomuse-hands run --task \"<one clear task, with every detail the hands need>\" [--app \"<app name>\"]` ")
-                append("(screen model: ${r.model?.label}). It looks at screenshots — never the accessibility tree — and taps, types and swipes; a capsule with Stop shows the user what it does. ")
+                append("(screen model: ${r.model?.label}). All phone UI operations use a virtual secondary display. The primary screen belongs to the user. Provide --app with the chosen authorized app. Use open_app to switch apps; global Home, Recents and power keys are unsupported. ")
                 append("It never types passwords, codes or card numbers: for a login or a code it hands the phone to the user and waits. Taps that pay, send, post or delete go through the same approval card as the shell and the browser. ")
-                append("It returns JSON: `outcome` is done (with `answer`), stopped (the user tapped Stop — do not restart it), needs_user (`question` — relay it and wait), infeasible or failed (with `message`); `last_screen` is a picture you can show with `![screen](<last_screen>)`. ")
-                append("Tell the user in one line that you are about to use the screen and which app, then run it; give one task per run, and never a payment as the task. `nanomuse-hands apps` lists the installed apps; `nanomuse-hands status` says what is set up.")
+                append("run starts a background task and returns run_id. Query status --run-id to read progress or results; never report success from the start receipt. If status is needs_user, relay the question and wait for the user's answer before resume --run-id --answer. Stopped tasks must not be restarted without a new user request. ")
+                append("Tell the user which app you will use. The existing Hands page shows the preview and pause, take-over and stop controls. `nanomuse-hands apps` lists apps and their authorization. No raw Shizuku exec or default-display accessibility fallback is available. Screenshots use short-lived local memory and the selected vision API; only summaries are saved by default.")
             } else if (on) {
                 val missing = buildList {
-                    if (!r.androidOk) add("Android 11 or newer")
+                    if (!r.androidOk) add("Android 11 or newer; verified independent-display focus and keyboard isolation are also required")
                     if (!r.serviceOn) add("the accessibility service is off")
-                    if (!r.overlayOk) add("no permission to draw over other apps")
+                    if (!r.privilegedReady) add("Shizuku is not connected or authorized")
+                    if (!r.disclosureAccepted) add("the screen data disclosure needs user confirmation")
+                    if (r.authorizedApps == 0) add("no app is authorized for virtual-screen operation")
                     if (r.model == null) add("no model that can see pictures")
                 }.joinToString(", ")
                 append("The screen is switched on but not usable yet ($missing). If a task needs it, say so in one line and give the link [Hands]($DEEP_LINK) — it opens the setting; do not try android-a11y-cli instead.")

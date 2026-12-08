@@ -35,28 +35,22 @@ class AccessibilityOffloadHandler(private val context: Context) : NativeOffloadH
         private const val TAG = "A11yOffload"
         private const val TOOL = "android-a11y-cli"
 
-        private const val TOP_HELP = """android-a11y-cli — UI-layer automation via Android AccessibilityService.
+        // nanoMuse: 帮助只描述实际保留的副屏能力，不建议特权exec或主屏按键后备。
+        private const val TOP_HELP = """android-a11y-cli — virtual-display screen automation.
 
-Usage:
-  android-a11y-cli <group> <subcommand> [flags]
+Observe before acting. Coordinates use the original screenshot dimensions.
+  ui screenshot [--inline] [--scale 0.5] | dump | find | info | node <id>
+  tap xy <x> <y> | node <id> | text <text> | id <resource-id>
+  input text <text> [--node <id>] [--append] | clear | key BACK|ENTER
+  scroll node <id> | xy <x> <y> [--direction up|down|left|right]
+  gesture swipe <x1> <y1> <x2> <y2> [--duration <ms>]
+  wait appear | disappear | stable | activity [--timeout <ms>]
+  service status | ping
 
-Groups:
-  ui        dump | find | info | node | screenshot
-  tap       node | xy | text | id
-  input     text | clear | key
-  scroll    node | xy | to-text
-  gesture   swipe | pinch | path
-  wait      appear | disappear | stable | activity
-  event     watch | once
-  notify    watch | once
-  dialog    detect | dismiss
-  extract   text | list | form
-  service   status | ping
-
-Output: JSON envelope { ok, data | error: { code, message } }.
-Use --compact to emit on a single line; --quiet to strip the envelope.
-
-First-run: enable this app under Settings → Accessibility, then `service ping`.
+All actions require the host-owned session, Shizuku, an authorized app and a
+fresh virtual-display observation. Node ids expire after another observation
+or action. Unsupported actions fail without operating the main screen.
+Output: {ok,data} or {ok:false,error:{code,message}}; --compact and --quiet supported.
 """
         private const val SERVICE_HELP = "service status | ping\n"
         private const val UI_HELP = """ui dump | find | info | node | screenshot
@@ -97,109 +91,21 @@ First-run: enable this app under Settings → Accessibility, then `service ping`
             return NativeOffloadResult(if (args.positional.isEmpty()) 2 else 0, TOP_HELP)
         }
         val sub = args.positional[0]
-        if (sub !in setOf("service", "--version") && io.github.nanomuse.focus.lock.LockAutomation.isBlocked(context)) return err(args, "focus_locked", context.getString(com.openminis.app.R.string.nm_lock_ai_blocked)) // nanoMuse: 强制期间暂停AI屏幕操作。
-        io.github.nanomuse.status.KeepAwake.a11yTouched() // nanoMuse: the screen stays on while this runs
-        // T330: tri-state agent gate via OffloadPermissionManager. `service`
-        // and `--version` are diagnostic and pass through so the agent (or
-        // a curious developer) can still verify the service runs even when
-        // the agent surface is blocked.
-        if (sub != "service" && sub != "--version") {
-            if (!OffloadGate.allow("a11y_cli", "android-a11y-cli", request)) {
-                return err(
-                    args,
-                    "PERMISSION_DENIED",
-                    "Agent is not allowed to use android-a11y-cli. Open Settings → Permissions → Integrations to change.",
-                )
-            }
+        // nanoMuse: 诊断不触碰屏幕，其余旧入口全部交给唯一副屏，禁止自动修复或点亮主屏。
+        if (sub == "service") return serviceSub(args)
+        if (sub == "--version") return NativeOffloadResult(0, "android-a11y-cli 0.2 virtual-display\n")
+        if (io.github.nanomuse.focus.lock.LockAutomation.isBlocked(context)) {
+            return err(args, "focus_locked", context.getString(com.openminis.app.R.string.nm_lock_ai_blocked))
         }
-        // [T-android-a11y-force-stop-recovery] A force-stop (system Settings'
-        // "Force stop", or an OEM "clear" button) makes the framework strip our
-        // component out of Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES. It
-        // never self-heals, so without this every subsequent a11y call just
-        // returns SERVICE_NOT_RUNNING and the user has no idea the grant is the
-        // problem. Detect it here — the single point every real operation
-        // passes through — and offer a repair (one-tap via Shizuku when
-        // available, otherwise a trip to Settings).
-        //
-        // `service` / `--version` are exempt for the same reason they bypass
-        // the gate above: they are how you DIAGNOSE this state, and prompting
-        // from `service status` would be circular.
-        //
-        // runBlocking matches the established pattern for permission gates in
-        // the sibling handlers (Calendar / Contacts / BrowserUse) — offload
-        // handlers are invoked off the main thread on a sandbox worker, and
-        // `handle` is not a suspend fun. The prompt self-cancels after
-        // AccessibilityRecoveryManager.PROMPT_TIMEOUT_MS so this can never
-        // block the worker indefinitely.
-        if (sub != "service" && sub != "--version") {
-            val usable = kotlinx.coroutines.runBlocking {
-                AccessibilityRecoveryManager.ensureGrantOrPrompt(context)
-            }
-            if (!usable) {
-                // [T-android-restricted-settings] Distinguish the two reasons
-                // the grant can be missing. If the OS has flagged this install
-                // (sideloaded from a downloaded APK), telling the user to
-                // "re-enable it under Settings → Accessibility" sends them to a
-                // toggle that is greyed out and cannot be moved — the actual
-                // blocker is the restricted-settings gate, so name it.
-                val restricted = RestrictedSettingsManager.isRestricted(context)
-                return err(
-                    args,
-                    "SERVICE_NOT_RUNNING",
-                    if (restricted) {
-                        "Android is blocking the accessibility toggle for this install " +
-                            "(\"Restricted setting\" — applies to apps installed from a " +
-                            "downloaded APK). Allow it via App info → ⋮ → Allow restricted " +
-                            "settings, then enable ${context.getString(com.openminis.app.R.string.app_name)} under Settings → Accessibility. " +
-                            "Settings → Permissions → System Permissions has a one-tap fix " +
-                            "when Shizuku is available."
-                    } else {
-                        "Accessibility permission was revoked (this happens after a force-stop). " +
-                            "Re-enable ${context.getString(com.openminis.app.R.string.app_name)} under Settings → Accessibility, or use Settings → " +
-                            "Permissions → Integrations to repair it with Shizuku."
-                    },
-                    exit = 77,
-                )
-            }
+        try {
+            io.github.nanomuse.hands.vscreen.ScreenCallRegistry.requireSession(request)
+        } catch (_: IllegalStateException) {
+            return err(args, "SCREEN_CALL_UNTRUSTED", "Screen calls require an active host-owned command scope.")
         }
-        // [T-bg-overlay phase 2 fix] Surface a11y sub-action progress to
-        // SessionActivityTracker.currentToolStatus so the background
-        // overlay capsule + FGS notification show what the agent is
-        // actually doing — "tap by-text Login" instead of the static
-        // "Running: a11y_cli". Computed before dispatch so even fast
-        // sub-commands (status / ping) get a one-line update before they
-        // return. Does NOT touch the per-message tool name / running
-        // flag — those stay owned by ChatViewModel so the overlay's
-        // tool-icon and indeterminate progress are not affected.
-        com.openminis.app.service.SessionActivityTracker.updateToolStatus(
-            statusForSubAction(sub, args.positional.getOrNull(1), args),
-        )
-        return try {
-            when (sub) {
-                "ui"        -> uiSub(args)
-                "tap"       -> tapSub(args)
-                "input"     -> inputSub(args)
-                "scroll"    -> scrollSub(args)
-                "gesture"   -> gestureSub(args)
-                "wait"      -> waitSub(args)
-                "event"     -> eventSub(args)
-                "notify"    -> notifySub(args)
-                "dialog"    -> dialogSub(args)
-                "extract"   -> extractSub(args)
-                "service"   -> serviceSub(args)
-                "--version" -> NativeOffloadResult(0, "android-a11y-cli 0.1\n")
-                else        -> NativeOffloadResult(2, "$TOOL: unknown subcommand '$sub'\n$TOP_HELP")
-            }
-        } catch (e: io.github.nanomuse.focus.lock.FocusLockedException) { // nanoMuse: 长操作中途进入强制也保留固定拒绝码。
-            err(args, "focus_locked", context.getString(com.openminis.app.R.string.nm_lock_ai_blocked))
-        } catch (e: NotRunning) {
-            err(args, "SERVICE_NOT_RUNNING",
-                e.message ?: "Accessibility service is not running. Enable ${context.getString(com.openminis.app.R.string.app_name)} under Settings → Accessibility.",
-                exit = 77)
-        } catch (e: Throwable) {
-            AppLogger.warning(TAG, "uncaught: ${e.javaClass.simpleName} ${e.message}")
-            err(args, "INTERNAL", "${e.javaClass.simpleName}: ${e.message ?: ""}")
+        if (!OffloadGate.allow("a11y_cli", TOOL, request)) {
+            return err(args, "PERMISSION_DENIED", "Agent screen access is not allowed.")
         }
+        return io.github.nanomuse.hands.vscreen.ScreenOffloadRouter.accessibility(context, request)
     }
 
     // ── service ──────────────────────────────────────────────────────────

@@ -36,8 +36,6 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -86,7 +84,6 @@ import io.github.nanomuse.goals.GoalStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
-private val trackingGreen = Color(0xFF34A853)
 
 /**
  * Muse's Goals page: "Tracking" (goals with a checkbox and a two-line status), then
@@ -129,25 +126,22 @@ fun GoalsTab(
         starAsk = ask
     }
     // Index of the "Create a goal" header, for the tracking "+" to scroll to.
-    val createIndex = 1 + 1 + maxOf(activeGoals.size, 1) + (if (starAsk != null) 1 else 0) + 1 + maxOf(visibleRoutines.size, 1) + 1
+    val createIndex = 1 + maxOf(activeGoals.size, 1) + (if (starAsk != null) 1 else 0) + 1 + maxOf(visibleRoutines.size, 1)
 
+    // The top bar stays put; the page title is the bar's, not a second heading in the list.
+    Column(Modifier.fillMaxSize().background(ChatColors.background)) {
+    header()
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize().background(ChatColors.background),
-        // The last row ends above the floating pill, which overlays the page.
+        modifier = Modifier.weight(1f).fillMaxWidth(),
         contentPadding = PaddingValues(bottom = 24.dp + bottomInset),
     ) {
-        item(key = "header") { header() }
-        item(key = "title") {
-            io.github.nanomuse.ui.home.MusePageTitle(stringResource(R.string.nm_goals_title))
-        }
-
         // ── Tracking ─────────────────────────────────────────────────
         item(key = "tracking") {
             SectionHeader(
                 label = stringResource(R.string.nm_goals_tracking),
-                dot = trackingGreen,
-                labelColor = trackingGreen,
+                dot = io.github.nanomuse.ui.home.MuseTones.success,
+                labelColor = io.github.nanomuse.ui.home.MuseTones.success,
                 onAdd = { scope.launch { listState.animateScrollToItem(createIndex) } },
             )
         }
@@ -236,6 +230,7 @@ fun GoalsTab(
             CategoryRow(category = category, onClick = { sheetCategory = category })
         }
     }
+    }
 
     sheetCategory?.let { category ->
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -272,19 +267,15 @@ fun GoalsTab(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(Modifier.height(26.dp))
-                Button(
+                io.github.nanomuse.ui.home.MusePrimaryButton(
+                    text = stringResource(R.string.nm_goal_sheet_go),
                     onClick = {
                         sheetCategory = null
                         onStartGoal(category)
                     },
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = io.github.nanomuse.ui.home.MuseTones.action, contentColor = Color.White),
-                    modifier = Modifier.fillMaxWidth().height(50.dp),
-                ) {
-                    Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.nm_goal_sheet_go), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                }
+                    modifier = Modifier.fillMaxWidth(),
+                    icon = Icons.Outlined.ChatBubbleOutline,
+                )
             }
         }
     }
@@ -347,13 +338,14 @@ private fun GoalRow(goal: Goal, onOpenSession: (String) -> Unit) {
                 onClick = { goal.sessionId?.let(onOpenSession) },
                 onLongClick = { menu = true },
             )
-            .padding(start = 18.dp, end = 4.dp, top = 8.dp, bottom = 10.dp),
+            .padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 10.dp),
     ) {
         // The name says what a tap does, the state says where the goal stands; the look is the same box.
         val doneState = stringResource(if (done) R.string.nm_a11y_done else R.string.nm_a11y_not_done)
         IconButton(
             onClick = { GoalFlow.markDone(context, goal, !done) },
-            modifier = Modifier.size(28.dp).semantics { stateDescription = doneState },
+            // a 44 dp target round the 22 dp box (report 7.6); the start padding shrank to keep it in place
+            modifier = Modifier.size(44.dp).semantics { stateDescription = doneState },
         ) {
             Icon(
                 if (done) Icons.Outlined.CheckBox else Icons.Outlined.CheckBoxOutlineBlank,
@@ -388,7 +380,7 @@ private fun GoalRow(goal: Goal, onOpenSession: (String) -> Unit) {
                 Text(cadence, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (goal.progress > 0 && !done) {
                     Spacer(Modifier.width(8.dp))
-                    Text("${goal.progress}%", fontSize = 12.sp, color = trackingGreen, fontWeight = FontWeight.Medium)
+                    Text("${goal.progress}%", fontSize = 12.sp, color = io.github.nanomuse.ui.home.MuseTones.success, fontWeight = FontWeight.Medium)
                 }
             }
         }
@@ -455,7 +447,7 @@ private fun RoutineRow(
         Icon(
             if (task.enabled) Icons.Outlined.Bolt else Icons.Outlined.RadioButtonUnchecked,
             contentDescription = null,
-            tint = if (task.enabled) trackingGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = if (task.enabled) io.github.nanomuse.ui.home.MuseTones.success else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp),
         )
         Spacer(Modifier.width(14.dp))

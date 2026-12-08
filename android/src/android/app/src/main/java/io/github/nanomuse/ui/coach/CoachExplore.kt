@@ -41,7 +41,8 @@ internal fun CoachSceneCard(track: CoachTrack, onClick: () -> Unit) {
             Text(track.course.units.firstOrNull { it.id == track.currentUnitId }?.title.orEmpty(), style = MaterialTheme.typography.bodyMedium)
             Text(stringResource(R.string.nm_coach_explore_progress, demonstrated, total), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             LinearProgressIndicator(progress = { if (total == 0) 0f else demonstrated.toFloat() / total },
-                modifier = Modifier.fillMaxWidth().height(3.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = .5f), trackColor = MuseTones.fill)
+                modifier = Modifier.fillMaxWidth().height(3.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = .5f), trackColor = MuseTones.fill,
+                drawStopIndicator = {}) // no end dot: at 0 it reads as a stray blue point
             if (track.paused) Text(stringResource(R.string.nm_coach_paused), style = MaterialTheme.typography.labelSmall)
         }
     }

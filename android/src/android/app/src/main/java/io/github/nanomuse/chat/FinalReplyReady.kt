@@ -6,6 +6,7 @@ data class FinalReplyReady(
     val generationId: String,
     val text: String,
     val systemOnly: Boolean = false,
+    val persistedMessageId: String? = null,
 )
 
 /** 过滤中断、截断、空回复和执行中的工具，避免朗读过程说明。 */

@@ -23,11 +23,14 @@ struct NanoMuseBackgroundView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        NanoMusePage(title: AppLocalized("Background & notifications")) {
+        List {
             notificationsCard
             backgroundCard
             NanoMuseCaption(text: AppLocalized("iOS pauses apps that are not on screen. With Background App Refresh on, iOS can wake the app for a moment around a routine's due time to post the reminder; the routine itself still waits for you to open the app."))
         }
+        .listStyle(.insetGrouped)
+        .navigationTitle(AppLocalized("Background & notifications"))
+        .navigationBarTitleDisplayMode(.inline)
         .task { await read() }
         .nmOnChange(of: scenePhase) { phase in
             // Back from the system Settings: the switches may have moved.
@@ -38,7 +41,7 @@ struct NanoMuseBackgroundView: View {
     // MARK: Notifications
 
     private var notificationsCard: some View {
-        NanoMuseCard {
+        Section {
             switch notifications {
             case .authorized, .provisional, .ephemeral:
                 NanoMuseRowLabel(title: AppLocalized("Notifications"), value: AppLocalized("Allowed"), chevron: false)
@@ -54,7 +57,6 @@ struct NanoMuseBackgroundView: View {
                 NanoMuseRowLabel(title: AppLocalized("Notifications"), value: "…", chevron: false)
             }
             if notifications == .denied {
-                NanoMuseRowDivider()
                 NanoMuseActionRow(title: AppLocalized("Open Settings"), titleColor: NanoMuseTones.action, chevron: false) {
                     openSystemSettings()
                 }
@@ -65,7 +67,7 @@ struct NanoMuseBackgroundView: View {
     // MARK: Background refresh
 
     private var backgroundCard: some View {
-        NanoMuseCard {
+        Section {
             switch refresh {
             case .available:
                 NanoMuseRowLabel(title: AppLocalized("Background App Refresh"), value: AppLocalized("On"), chevron: false)
@@ -79,7 +81,6 @@ struct NanoMuseBackgroundView: View {
                 NanoMuseRowLabel(title: AppLocalized("Background App Refresh"), value: "…", chevron: false)
             }
             if refresh == .denied {
-                NanoMuseRowDivider()
                 NanoMuseActionRow(title: AppLocalized("Open Settings"), titleColor: NanoMuseTones.action, chevron: false) {
                     openSystemSettings()
                 }
@@ -113,13 +114,15 @@ struct NanoMuseBackgroundView: View {
 /// 说明iOS内的操作范围，不把旧中继的远程能力当作本机功能。
 struct NanoMuseHandsView: View {
     var body: some View {
-        NanoMusePage(title: AppLocalized("Hands")) {
-            NanoMuseCard {
+        List {
+            Section {
                 NanoMuseRowLabel(title: AppLocalized("On this iPhone"), value: AppLocalized("Not on iPhone"), chevron: false)
-                NanoMuseRowDivider()
                 paragraph(AppLocalized("iOS does not let one app operate another, so there is no switch here: the agent can only act inside nanoMuse. It can open pages in the in-app browser, keep its files and run its routines; other apps on this phone are out of its reach by design."))
             }
         }
+        .listStyle(.insetGrouped)
+        .navigationTitle(AppLocalized("Hands"))
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private func paragraph(_ text: String) -> some View {

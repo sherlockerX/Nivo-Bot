@@ -127,7 +127,10 @@ final class FontSettings: ObservableObject {
 
     /// Scale a font size by the message-base multiplier.
     func scaledMessage(_ size: CGFloat) -> CGFloat {
-        size * messageBaseScale.multiplier
+        // nanoMuse: the chat body follows the system text size (Dynamic Type, read from the
+        // system setting so the in-app app-size override does not count twice), then the in-app step.
+        let system = UITraitCollection(preferredContentSizeCategory: UIApplication.shared.preferredContentSizeCategory)
+        return UIFontMetrics(forTextStyle: .body).scaledValue(for: size, compatibleWith: system) * messageBaseScale.multiplier
     }
 
     /// Scale a font size by the app-base multiplier.
@@ -144,6 +147,10 @@ final class FontSettings: ObservableObject {
         appBaseScale = FontScaleLevel(rawValue: ud.integer(forKey: Keys.appBase)) ?? .default
         // Defer to after first window is available
         DispatchQueue.main.async { [weak self] in self?.applyAppScaleToAllWindows() }
+        // nanoMuse: a new system text size redraws the chat body, as a new in-app size does
+        _ = NotificationCenter.default.addObserver(forName: UIContentSizeCategory.didChangeNotification, object: nil, queue: nil) { [weak self] _ in
+            Task { @MainActor [weak self] in self?.objectWillChange.send() }
+        }
     }
 
     // MARK: - UIKit global application

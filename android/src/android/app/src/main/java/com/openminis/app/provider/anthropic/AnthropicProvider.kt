@@ -15,11 +15,15 @@ import com.openminis.app.provider.ImageBudget
 import com.openminis.app.provider.LLMProvider
 import com.openminis.app.provider.applyUserAgentOverride
 import com.openminis.app.provider.safeOptString
+import io.github.nanomuse.net.await
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -94,15 +98,17 @@ class AnthropicProvider(
     ): LLMResponse = withContext(Dispatchers.IO) {
         val body = buildRequestBody(messages, systemPrompt, maxTokens, stream = false, temperature = temperature, imageParts = imageParts, tools = tools, thinkingLevel = thinkingLevel)
         val request = buildRequest(body.toString(), body)
-        val response = client.newCall(request).execute()
-        val responseBody = response.body?.string() ?: ""
+        // nanoMuse: 响应体读取也留在可取消请求内，暂停和超时能立即关闭连接。
+        client.newCall(request).await { response ->
+            val responseBody = response.body?.string() ?: ""
 
-        if (!response.isSuccessful) {
-            throw mapHttpError(response.code, responseBody)
+            if (!response.isSuccessful) {
+                throw mapHttpError(response.code, responseBody)
+            }
+
+            val json = JSONObject(responseBody)
+            parseResponse(json)
         }
-
-        val json = JSONObject(responseBody)
-        parseResponse(json)
     }
 
     override fun streamMessageClamped(
@@ -142,16 +148,44 @@ class AnthropicProvider(
             headerMap[name] = request.headers[name] ?: ""
         }
 
-        val response = client.newCall(request).execute()
-        val durationMs = System.currentTimeMillis() - startTime
+        val call = client.newCall(request)
+        // nanoMuse: 先绑定取消，再阻塞读取响应头或响应体，暂停无需等待读超时。
+        val cancellation = launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
+            try {
+                awaitCancellation()
+            } finally {
+                call.cancel()
+            }
+        }
+        try {
+            val response = call.execute()
+            val durationMs = System.currentTimeMillis() - startTime
 
-        if (!response.isSuccessful) {
-            val errorBody = response.body?.string() ?: ""
-            response.close()
-            // T302: skip the LLMRequestLog write entirely on release builds —
-            // see OpenAIProvider for the full rationale (release users never
-            // reach debug.llmRequests, so retaining multi-MB request bodies
-            // there is pure OOM risk for zero benefit).
+            if (!response.isSuccessful) {
+                val errorBody = response.body?.string() ?: ""
+                response.close()
+                // T302: skip the LLMRequestLog write entirely on release builds —
+                // see OpenAIProvider for the full rationale (release users never
+                // reach debug.llmRequests, so retaining multi-MB request bodies
+                // there is pure OOM risk for zero benefit).
+                if (com.openminis.app.BuildConfig.DEBUG) {
+                    com.openminis.app.debug.LLMRequestLog.add(
+                        com.openminis.app.debug.LLMRequestLog.Entry(
+                            provider = "anthropic",
+                            requestURL = request.url.toString(),
+                            requestHeaders = headerMap,
+                            requestBody = bodyStr,
+                            durationMs = durationMs,
+                            responseStatusCode = response.code,
+                            responseBody = errorBody.take(2000),
+                        )
+                    )
+                }
+                android.util.Log.e("AnthropicProvider", "Stream failed: ${response.code} isOAuth=$isOAuth body=${errorBody.take(300)}")
+                throw mapHttpError(response.code, errorBody)
+            }
+
+            // Log successful request (debug builds only — see above)
             if (com.openminis.app.BuildConfig.DEBUG) {
                 com.openminis.app.debug.LLMRequestLog.add(
                     com.openminis.app.debug.LLMRequestLog.Entry(
@@ -161,119 +195,108 @@ class AnthropicProvider(
                         requestBody = bodyStr,
                         durationMs = durationMs,
                         responseStatusCode = response.code,
-                        responseBody = errorBody.take(2000),
                     )
                 )
             }
-            android.util.Log.e("AnthropicProvider", "Stream failed: ${response.code} isOAuth=$isOAuth body=${errorBody.take(300)}")
-            throw mapHttpError(response.code, errorBody)
-        }
 
-        // Log successful request (debug builds only — see above)
-        if (com.openminis.app.BuildConfig.DEBUG) {
-            com.openminis.app.debug.LLMRequestLog.add(
-                com.openminis.app.debug.LLMRequestLog.Entry(
-                    provider = "anthropic",
-                    requestURL = request.url.toString(),
-                    requestHeaders = headerMap,
-                    requestBody = bodyStr,
-                    durationMs = durationMs,
-                    responseStatusCode = response.code,
-                )
-            )
-        }
+            val reader = BufferedReader(InputStreamReader(response.body!!.byteStream()))
+            // Track current tool_use block being streamed
+            var currentToolId: String? = null
+            var currentToolName: String? = null
+            val toolInputBuffer = StringBuilder()
+            var nmStopReason: String? = null // nanoMuse
 
-        val reader = BufferedReader(InputStreamReader(response.body!!.byteStream()))
-        // Track current tool_use block being streamed
-        var currentToolId: String? = null
-        var currentToolName: String? = null
-        val toolInputBuffer = StringBuilder()
-        var nmStopReason: String? = null // nanoMuse
+            try {
+                var line: String?
+                while (reader.readLine().also { line = it } != null) {
+                    val l = line ?: continue
+                    if (!l.startsWith("data: ")) continue
+                    val payload = l.removePrefix("data: ")
+                    if (payload == "[DONE]") break
 
-        try {
-            var line: String?
-            while (reader.readLine().also { line = it } != null) {
-                val l = line ?: continue
-                if (!l.startsWith("data: ")) continue
-                val payload = l.removePrefix("data: ")
-                if (payload == "[DONE]") break
+                    val event = try { JSONObject(payload) } catch (_: Exception) { continue }
+                    android.util.Log.d("ToolChain[Provider]", "RAW SSE: $payload")
+                    val eventType = event.safeOptString("type", "")
 
-                val event = try { JSONObject(payload) } catch (_: Exception) { continue }
-                android.util.Log.d("ToolChain[Provider]", "RAW SSE: $payload")
-                val eventType = event.safeOptString("type", "")
-
-                when (eventType) {
-                    "message_start" -> {
-                        send(LLMStreamChunk.Started)
-                        event.optJSONObject("message")?.optJSONObject("usage")?.let { usage ->
-                            send(LLMStreamChunk.Usage(parseUsage(usage)))
-                        }
-                    }
-                    "content_block_start" -> {
-                        val contentBlock = event.optJSONObject("content_block")
-                        if (contentBlock?.safeOptString("type", "") == "tool_use") {
-                            currentToolId = contentBlock.safeOptString("id", "")
-                            currentToolName = contentBlock.safeOptString("name", "")
-                            toolInputBuffer.clear()
-                            android.util.Log.d("ToolChain[Provider]", "→ ToolUseStart id=$currentToolId name=$currentToolName")
-                            send(LLMStreamChunk.ToolUseStart(currentToolId!!, currentToolName!!))
-                        }
-                    }
-                    "content_block_delta" -> {
-                        val delta = event.optJSONObject("delta") ?: continue
-                        when (delta.safeOptString("type", "")) {
-                            "text_delta" -> {
-                                val text = delta.safeOptString("text", "")
-                                if (text.isNotEmpty()) send(LLMStreamChunk.Text(text))
+                    when (eventType) {
+                        "message_start" -> {
+                            send(LLMStreamChunk.Started)
+                            event.optJSONObject("message")?.optJSONObject("usage")?.let { usage ->
+                                send(LLMStreamChunk.Usage(parseUsage(usage)))
                             }
-                            "thinking_delta" -> {
-                                val thinking = delta.safeOptString("thinking", "")
-                                if (thinking.isNotEmpty()) send(LLMStreamChunk.ThinkingDelta(thinking))
+                        }
+                        "content_block_start" -> {
+                            val contentBlock = event.optJSONObject("content_block")
+                            if (contentBlock?.safeOptString("type", "") == "tool_use") {
+                                currentToolId = contentBlock.safeOptString("id", "")
+                                currentToolName = contentBlock.safeOptString("name", "")
+                                toolInputBuffer.clear()
+                                android.util.Log.d("ToolChain[Provider]", "→ ToolUseStart id=$currentToolId name=$currentToolName")
+                                send(LLMStreamChunk.ToolUseStart(currentToolId!!, currentToolName!!))
                             }
-                            "input_json_delta" -> {
-                                val partial = delta.safeOptString("partial_json", "")
-                                if (partial.isNotEmpty() && currentToolId != null) {
-                                    toolInputBuffer.append(partial)
-                                    android.util.Log.d("ToolChain[Provider]", "→ ToolInputDelta id=$currentToolId accumulated=${toolInputBuffer.length}chars")
-                                    send(LLMStreamChunk.ToolInputDelta(currentToolId!!, toolInputBuffer.toString()))
+                        }
+                        "content_block_delta" -> {
+                            val delta = event.optJSONObject("delta") ?: continue
+                            when (delta.safeOptString("type", "")) {
+                                "text_delta" -> {
+                                    val text = delta.safeOptString("text", "")
+                                    if (text.isNotEmpty()) send(LLMStreamChunk.Text(text))
+                                }
+                                "thinking_delta" -> {
+                                    val thinking = delta.safeOptString("thinking", "")
+                                    if (thinking.isNotEmpty()) send(LLMStreamChunk.ThinkingDelta(thinking))
+                                }
+                                "input_json_delta" -> {
+                                    val partial = delta.safeOptString("partial_json", "")
+                                    if (partial.isNotEmpty() && currentToolId != null) {
+                                        toolInputBuffer.append(partial)
+                                        android.util.Log.d("ToolChain[Provider]", "→ ToolInputDelta id=$currentToolId accumulated=${toolInputBuffer.length}chars")
+                                        send(LLMStreamChunk.ToolInputDelta(currentToolId!!, toolInputBuffer.toString()))
+                                    }
                                 }
                             }
                         }
-                    }
-                    "content_block_stop" -> {
-                        if (currentToolId != null && currentToolName != null) {
-                            val args = try {
-                                JSONObject(toolInputBuffer.toString())
-                            } catch (_: Exception) {
-                                JSONObject()
+                        "content_block_stop" -> {
+                            if (currentToolId != null && currentToolName != null) {
+                                val args = try {
+                                    JSONObject(toolInputBuffer.toString())
+                                } catch (_: Exception) {
+                                    JSONObject()
+                                }
+                                android.util.Log.d("ToolChain[Provider]", "→ ToolCallComplete id=$currentToolId name=$currentToolName args=${args.toString().take(300)}")
+                                send(LLMStreamChunk.ToolCallComplete(currentToolId!!, currentToolName!!, args))
+                                currentToolId = null
+                                currentToolName = null
+                                toolInputBuffer.clear()
                             }
-                            android.util.Log.d("ToolChain[Provider]", "→ ToolCallComplete id=$currentToolId name=$currentToolName args=${args.toString().take(300)}")
-                            send(LLMStreamChunk.ToolCallComplete(currentToolId!!, currentToolName!!, args))
-                            currentToolId = null
-                            currentToolName = null
-                            toolInputBuffer.clear()
                         }
-                    }
-                    "message_delta" -> {
-                        event.optJSONObject("usage")?.let { usage ->
-                            send(LLMStreamChunk.Usage(parseUsage(usage)))
+                        "message_delta" -> {
+                            event.optJSONObject("usage")?.let { usage ->
+                                send(LLMStreamChunk.Usage(parseUsage(usage)))
+                            }
+                            val stopReason = event.optJSONObject("delta")
+                                ?.safeOptString("stop_reason", "")?.ifEmpty { null }
+                            if (stopReason != null) nmStopReason = stopReason // nanoMuse
+                            send(LLMStreamChunk.Finished(stopReason))
                         }
-                        val stopReason = event.optJSONObject("delta")
-                            ?.safeOptString("stop_reason", "")?.ifEmpty { null }
-                        if (stopReason != null) nmStopReason = stopReason // nanoMuse
-                        send(LLMStreamChunk.Finished(stopReason))
+                        // nanoMuse: message_stop是结束标记，有的中转不给stop_reason
+                        "message_stop" -> send(LLMStreamChunk.Finished(nmStopReason, isTerminated = true))
                     }
-                    // nanoMuse: message_stop是结束标记，有的中转不给stop_reason
-                    "message_stop" -> send(LLMStreamChunk.Finished(nmStopReason, isTerminated = true))
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e // nanoMuse: 收集方已取消，不当成传输错误
+            } catch (e: Exception) {
+                close(mapError(e)) // nanoMuse: 直接交出原始错误，不包成取消
+            } finally {
+                reader.close()
+                response.close()
             }
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e // nanoMuse: 收集方已取消，不当成传输错误
-        } catch (e: Exception) {
-            close(mapError(e)) // nanoMuse: 直接交出原始错误，不包成取消
+        } catch (failure: Exception) {
+            // nanoMuse: 取消关闭连接会抛出IO异常，此时保留协程取消语义，避免冒充网络故障。
+            coroutineContext.ensureActive()
+            throw failure
         } finally {
-            reader.close()
-            response.close()
+            cancellation.cancel()
         }
         channel.close()
         awaitClose()

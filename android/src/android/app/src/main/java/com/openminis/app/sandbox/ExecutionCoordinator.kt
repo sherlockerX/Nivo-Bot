@@ -105,22 +105,18 @@ object ExecutionCoordinator {
             val shell = getOrCreateShell(sessionId)
             io.github.nanomuse.routines.ScheduledRunScopes.registerProcess(sessionId, shell.trustedPid()) // nanoMuse: 绑定真实Shell而非来宾环境中的PID。
 
-            // Inject user-defined environment variables as a *full snapshot*
-            // (T124a). Pass the previously-injected key set so applyEnvironment
-            // can `unset` anything the user has since removed from settings;
-            // otherwise the long-lived shell would keep stale values.
-            val envVars = envVarRepository?.allAsDict().orEmpty() + io.github.nanomuse.routines.ScheduledRunScopes.environment(sessionId) // nanoMuse: 在途任务身份按会话注入，结束后由快照差异清除。
-            val previousKeys = lastInjectedKeys[sessionId] ?: emptySet()
-            if (envVars.isNotEmpty() || previousKeys.isNotEmpty()) {
+            // nanoMuse: 每条宿主命令绑定真实进程与随机能力，结束或取消后旧环境立即失效。
+            val screenScope = io.github.nanomuse.hands.vscreen.ScreenCallRegistry.register(sessionId, shell.trustedPid())
+            val (rawOutput, exitCode) = try {
+                val envVars = envVarRepository?.allAsDict().orEmpty() +
+                    io.github.nanomuse.routines.ScheduledRunScopes.environment(sessionId) + screenScope.environment
+                val previousKeys = lastInjectedKeys[sessionId] ?: emptySet()
                 shell.applyEnvironment(envVars, previousKeys = previousKeys)
                 lastInjectedKeys[sessionId] = envVars.keys.toSet()
+                shell.executeCommand(command = command, timeout = timeout, lineCallback = lineCallback)
+            } finally {
+                screenScope.close()
             }
-
-            val (rawOutput, exitCode) = shell.executeCommand(
-                command = command,
-                timeout = timeout,
-                lineCallback = lineCallback,
-            )
 
             val durationMs = System.currentTimeMillis() - startTime
             val sanitized = TerminalSanitizer.sanitize(rawOutput)
@@ -259,6 +255,9 @@ object ExecutionCoordinator {
      * Called when a session is closed. Stops and removes the shell.
      */
     fun sessionDidTerminate(sessionId: String) {
+        // nanoMuse: 关闭聊天同步撤销Shell能力和所属副屏，旧子进程不可继续操作。
+        io.github.nanomuse.hands.vscreen.ScreenCallRegistry.revokeSession(sessionId)
+        io.github.nanomuse.hands.vscreen.ScreenRuntime.stopSession(sessionId)
         val shell = shells.remove(sessionId)
         mutexes.remove(sessionId)
         // nanoMuse: this cache contains only the session's disposable, read-only Feed mirror.
@@ -277,12 +276,18 @@ object ExecutionCoordinator {
      */
     fun stopCurrentCommand(sessionId: String? = null) {
         if (sessionId != null) {
+            // nanoMuse: 先撤销屏幕能力，再等待Shell结束。
+            io.github.nanomuse.hands.vscreen.ScreenCallRegistry.revokeSession(sessionId)
+            io.github.nanomuse.hands.vscreen.ScreenRuntime.stopSession(sessionId)
             val shell = shells.remove(sessionId)
             // T124a: snapshot belongs to the now-dead shell.
             lastInjectedKeys.remove(sessionId)
             shell?.stop()
             Log.i(TAG, "[$sessionId] Shell stopped by user")
         } else {
+            // nanoMuse: 全部执行终止时也释放唯一副屏。
+            io.github.nanomuse.hands.vscreen.ScreenCallRegistry.revokeAll()
+            io.github.nanomuse.hands.vscreen.ScreenRuntime.stopAll()
             // Stop all sessions (legacy/fallback)
             shells.values.forEach { it.stop() }
             shells.clear()

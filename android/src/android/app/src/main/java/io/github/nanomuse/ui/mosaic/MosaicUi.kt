@@ -28,12 +28,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -75,11 +77,18 @@ import kotlin.math.roundToInt
 
 /** Requests between the home shell, the Mosaic tab and the editor, in the manner of `FeedUi`. */
 object MosaicUi {
-    /** The calendar button in the tab's header: open the date picker. */
-    val datePickerOpen = MutableStateFlow(false)
+    /** 跨页面跳转携带发起时的档案凭证，切换档案后自动失效。 */
+    data class DayTarget(val day: Long, val operation: io.github.nanomuse.account.AccountOperation)
+    val showDay = MutableStateFlow<DayTarget?>(null)
 
-    /** A record was saved for this day (epoch day): the tab shows that day next. */
-    val showDay = MutableStateFlow<Long?>(null)
+    /** 新心得保存回执只在当前进程消费一次。 */
+    data class SavedReflection(val entryId: String, val day: Long, val operation: io.github.nanomuse.account.AccountOperation)
+    val savedReflection = MutableStateFlow<SavedReflection?>(null)
+
+    /** 发起到某一天的导航，调用方可复用已持有的事务凭证。 */
+    fun requestDay(day: Long, operation: io.github.nanomuse.account.AccountOperation = io.github.nanomuse.account.AccountData.captureOperation()) {
+        if (operation.isCurrent()) showDay.value = DayTarget(day, operation)
+    }
 
     /** An entry the editor just moved to the bin, with its day: that day's page offers to undo it. */
     val deleted = MutableStateFlow<Pair<String, Long>?>(null)
@@ -216,7 +225,8 @@ fun MosaicPhoto(row: MosaicEntryRow, store: MosaicStore, box: Dp, modifier: Modi
 }
 
 /** The tint of a day that has words or a done mark but no photo: low, so photos stay the subject. */
-internal val noteTint = MuseTones.action.copy(alpha = 0.16f)
+internal val noteTint: Color
+    @Composable @ReadOnlyComposable get() = MuseTones.action.copy(alpha = 0.16f)
 
 // ── Shared pieces of the five views ─────────────────────────────────
 

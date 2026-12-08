@@ -75,20 +75,20 @@ fun BrowserHandOverHost(viewModel: ChatViewModel) {
                     Column(Modifier.weight(1f)) {
                         Text(
                             stringResource(R.string.nm_handover_title),
-                            fontSize = 17.sp,
+                            fontSize = MaterialTheme.typography.titleMedium.fontSize,
                             lineHeight = 22.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         if (p.url.isNotBlank()) {
-                            Text(p.url, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(p.url, fontSize = MaterialTheme.typography.labelSmall.fontSize, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(
                     if (p.reason.isNotBlank()) stringResource(R.string.nm_handover_body, p.reason) else stringResource(R.string.nm_handover_body_generic),
-                    fontSize = 14.sp,
+                    fontSize = MaterialTheme.typography.bodyMedium.fontSize,
                     lineHeight = 20.sp,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
                     // The reason is the model's text; a paragraph must not push Open and Done off the screen.
@@ -101,7 +101,7 @@ fun BrowserHandOverHost(viewModel: ChatViewModel) {
                     modifier = Modifier.fillMaxWidth().height(46.dp),
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(containerColor = MuseTones.action, contentColor = Color.White),
-                ) { Text(stringResource(R.string.nm_handover_open), fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+                ) { Text(stringResource(R.string.nm_handover_open), fontSize = MaterialTheme.typography.labelLarge.fontSize, fontWeight = FontWeight.SemiBold) }
                 Spacer(Modifier.height(8.dp))
                 Button(
                     onClick = { BrowserHandOver.finish() },
@@ -109,7 +109,7 @@ fun BrowserHandOverHost(viewModel: ChatViewModel) {
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(containerColor = MuseTones.fill, contentColor = MaterialTheme.colorScheme.onSurface),
                     elevation = null,
-                ) { Text(stringResource(R.string.nm_handover_done), fontSize = 15.sp, fontWeight = FontWeight.Medium) }
+                ) { Text(stringResource(R.string.nm_handover_done), fontSize = MaterialTheme.typography.labelLarge.fontSize, fontWeight = FontWeight.Medium) }
             }
         }
     }
@@ -129,7 +129,7 @@ fun BrowserHandOverBanner(accent: Color) {
     ) {
         Text(
             if (p.reason.isNotBlank()) stringResource(R.string.nm_handover_banner, p.reason) else stringResource(R.string.nm_handover_banner_generic),
-            fontSize = 13.sp,
+            fontSize = MaterialTheme.typography.bodySmall.fontSize,
             lineHeight = 18.sp,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
@@ -142,6 +142,6 @@ fun BrowserHandOverBanner(accent: Color) {
             shape = CircleShape,
             colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-        ) { Text(stringResource(R.string.nm_handover_done), fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+        ) { Text(stringResource(R.string.nm_handover_done), fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold) }
     }
 }

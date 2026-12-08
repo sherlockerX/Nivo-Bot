@@ -2,7 +2,7 @@ import java.util.Properties
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
+    // nanoMuse: no org.jetbrains.kotlin.android: AGP 9 compiles Kotlin itself (built-in Kotlin).
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
     id("com.google.devtools.ksp")
@@ -30,7 +30,10 @@ android {
     // are available to compile against. targetSdk stays 35 to avoid pulling in
     // Android 16 behavior changes; the Live Updates path is runtime-gated on
     // Build.VERSION.SDK_INT >= 36 (see DynamicIslandSupport / AgentForegroundService).
-    compileSdk = 36
+    // nanoMuse: 37.1, which Compose 1.13 (BOM 2026.11.01) compiles against; targetSdk stays 35.
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
     // nanoMuse: pin the NDK this repository is built and released with (r27c);
     // deps/build_proot.sh uses the same one through ANDROID_NDK_HOME.
     ndkVersion = "27.2.12479018"
@@ -67,8 +70,8 @@ android {
         minSdk = 26
         targetSdk = 35
         // nanoMuse：Nicholasx的Android独立发行版本，内部编号保持递增。
-        versionCode = 64
-        versionName = "2.0.13"
+        versionCode = 66
+        versionName = "2.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -123,9 +126,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
+    // nanoMuse: no kotlinOptions under built-in Kotlin; the Kotlin jvmTarget follows
+    // targetCompatibility above (17).
 
     buildFeatures {
         compose = true
@@ -139,6 +141,14 @@ android {
             // An explicit list replaces AGP's defaults, so retain its normal hidden-file filters.
             ignoreAssetsPatterns += "!.svn:!.git:!.ds_store:!*.scc:.*:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~".split(":")
             ignoreAssetsPatterns += listOf("proot-aarch64", "alpine-minirootfs.tar.gz", "alpine-minirootfs.tar")
+        }
+    }
+
+    // nanoMuse: was android:extractNativeLibs="true" in the manifest, which AGP 9 refuses; proot
+    // and the other executables must sit unpacked in the native library directory.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
         }
     }
 
@@ -179,6 +189,8 @@ android {
 // catch a break.
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
+    // nanoMuse: Room 2.7+ writes Kotlin by default; keep the Java sources 2.6.1 generated.
+    arg("room.generateKotlin", "false")
 }
 
 // [T-bash-on-demand] Keep the shared bashism rule table / test vectors as a
@@ -223,14 +235,17 @@ tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") && it
 
 dependencies {
     // Compose BOM
-    val composeBom = platform("androidx.compose:compose-bom:2025.09.00")
+    // nanoMuse: 2026.11.01 brings Compose 1.13 and Material3 1.5.0 (Expressive without opt-in).
+    val composeBom = platform("androidx.compose:compose-bom:2026.11.01")
     implementation(composeBom)
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
 
     // nanoMuse: the frosted-glass pill bottom bar: Haze backdrop blur, in the Pixel taskbar's manner.
-    // 1.6.10, not 2.x: Haze 1.7.x and 2.x need compileSdk 37, and this module is on 36.
-    implementation("dev.chrisbanes.haze:haze-android:1.6.10")
+    // 2.x splits blur into haze-blur (Modifier.hazeBlur); 2.1.0 (2026-11-02), not 2.2.0
+    // from the day of this change.
+    implementation("dev.chrisbanes.haze:haze:2.1.0")
+    implementation("dev.chrisbanes.haze:haze-blur:2.1.0")
 
     // nanoMuse: the camera on a video call (a JPEG frame a second to the real-time model).
     val cameraX = "1.4.2"
@@ -249,13 +264,14 @@ dependencies {
     // AGP 8.7.3 — it fails at configuration time, not with a warning. Moving
     // either is a separate, much larger change. 1.2.0 is stable and carries
     // NavigableListDetailPaneScaffold, which is all this needs.
+    // nanoMuse: the module is now on compileSdk 37.1 and AGP 9.5, so 1.3.0 (stable, 2026-08-12).
     //
     // The adaptive-navigation3 artifact is NOT used — still alpha, and would
     // require migrating off classic Navigation Compose.
     implementation("androidx.compose.material3:material3-window-size-class")
-    implementation("androidx.compose.material3.adaptive:adaptive:1.2.0")
-    implementation("androidx.compose.material3.adaptive:adaptive-layout:1.2.0")
-    implementation("androidx.compose.material3.adaptive:adaptive-navigation:1.2.0")
+    implementation("androidx.compose.material3.adaptive:adaptive:1.3.0")
+    implementation("androidx.compose.material3.adaptive:adaptive-layout:1.3.0")
+    implementation("androidx.compose.material3.adaptive:adaptive-navigation:1.3.0")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
     debugImplementation("androidx.compose.ui:ui-tooling")
@@ -274,9 +290,10 @@ dependencies {
     implementation("androidx.navigation:navigation-compose:2.8.5")
 
     // Room
-    implementation("androidx.room:room-runtime:2.6.1")
-    implementation("androidx.room:room-ktx:2.6.1")
-    ksp("androidx.room:room-compiler:2.6.1")
+    // nanoMuse: 2.8.5: Room supports KSP2 (the only KSP from 2.3 on) from 2.7.0.
+    implementation("androidx.room:room-runtime:2.8.5")
+    implementation("androidx.room:room-ktx:2.8.5")
+    ksp("androidx.room:room-compiler:2.8.5")
 
     // DataStore
     implementation("androidx.datastore:datastore-preferences:1.1.1")
@@ -304,7 +321,9 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp-sse:4.12.0")
 
     // Kotlinx Serialization
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+    // nanoMuse: 1.8.1, the floor room-migration 2.8.5 is built against (MigrationTestHelper
+    // threw AbstractMethodError on 1.7.3).
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
 
     // Coil (image loading)
     implementation("io.coil-kt:coil-compose:2.7.0")
@@ -364,7 +383,7 @@ dependencies {
     // [T-android-downgrade-compat] MigrationTestHelper replays the committed
     // schema json to prove every migration — upgrade AND the no-op downgrade —
     // still lands on the schema the entities expect.
-    androidTestImplementation("androidx.room:room-testing:2.6.1")
+    androidTestImplementation("androidx.room:room-testing:2.8.5")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test:rules:1.6.1")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")

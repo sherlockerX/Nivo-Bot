@@ -39,6 +39,7 @@ import com.openminis.app.config.confirm.ConfigConfirmationGate
 import com.openminis.app.offload.OffloadPermissionManager
 import com.openminis.app.service.SessionActivityTracker
 import com.openminis.app.service.ToolOutcome
+import com.openminis.app.ui.chat.animationsDisabled
 import io.github.nanomuse.avatar.AvatarStore
 import kotlinx.coroutines.delay
 
@@ -136,6 +137,10 @@ fun AgentAvatar(
     val ownMoods by io.github.nanomuse.avatar.OwnClip.moods.collectAsState()
     val ownMoodPosters by io.github.nanomuse.avatar.OwnClip.moodPosters.collectAsState()
     val density = LocalDensity.current
+    // With system animations off (Remove animations) the face is the still for its mood:
+    // no breath, tilt, pop or shake, and no clip playing over it (docs/avatar.md).
+    val motionContext = androidx.compose.ui.platform.LocalContext.current
+    val still = remember(motionContext) { animationsDisabled(motionContext) }
     val motion = rememberInfiniteTransition(label = "avatarMotion")
 
     // Rest: a slow, barely visible breath. Working: a quicker one, plus a bob.
@@ -157,7 +162,7 @@ fun AgentAvatar(
     val pop = remember { Animatable(1f) }
     val shake = remember { Animatable(0f) }
     LaunchedEffect(mood) {
-        when (mood) {
+        when (if (still) null else mood) {
             AgentMood.HAPPY -> {
                 pop.snapTo(1f)
                 pop.animateTo(1.14f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
@@ -187,6 +192,7 @@ fun AgentAvatar(
     val base = modifier
         .size(size)
         .graphicsLayer {
+            if (still) return@graphicsLayer
             // Mosaic: the moving values are read here, at draw time, so the face is not recomposed every frame.
             val b = breath.value
             val scale = when (mood) {
@@ -222,7 +228,7 @@ fun AgentAvatar(
                 // The clip for this mood, when the video model has made one: it plays over the
                 // still and shows only once its first frame is on screen, so nothing flickers.
                 // A clip of the person's own stands in for all of them (below, outside the fade).
-                val clip = if (own == null && moodOwn == null) clips[current] else null
+                val clip = if (!still && own == null && moodOwn == null) clips[current] else null
                 if (clip != null) {
                     androidx.compose.runtime.key(clip.path) {
                         LoopingClip(key = clip.path, modifier = Modifier.size(size)) { it.setDataSource(clip.path) }
@@ -244,7 +250,7 @@ fun AgentAvatar(
                     modifier = Modifier.size(size),
                 )
                 // The built-in character ships with its clips, so it moves without a video model.
-                val res = if (own == null && moodOwn == null) current.motion else null
+                val res = if (!still && own == null && moodOwn == null) current.motion else null
                 if (res != null) {
                     val context = androidx.compose.ui.platform.LocalContext.current
                     androidx.compose.runtime.key(res) {
@@ -254,7 +260,7 @@ fun AgentAvatar(
                     }
                 }
             }
-            if (moodOwn != null) {
+            if (moodOwn != null && !still) {
                 androidx.compose.runtime.key(moodOwn.key) {
                     LoopingClip(key = moodOwn.key, modifier = Modifier.size(size)) { it.setDataSource(moodOwn.file.path) }
                 }
@@ -262,7 +268,7 @@ fun AgentAvatar(
         }
         // The person's own clip (#324): one clip for every mood, so it sits outside the mood
         // fade and keeps playing while the still under it changes.
-        if (own != null && ownMoods[mood] == null) {
+        if (own != null && ownMoods[mood] == null && !still) {
             androidx.compose.runtime.key(own.key) {
                 LoopingClip(key = own.key, modifier = Modifier.size(size)) { it.setDataSource(own.file.path) }
             }

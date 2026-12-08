@@ -4,6 +4,74 @@ All notable changes to nanoMuse. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-08 · Vista
+
+- Fixed iOS Mosaic flower and star coordinate type inference so the portable Swift target can compile without changing saved layouts.
+- Fixed iOS header view returns and localized file-step labels that prevented the device Release build from compiling.
+
+- Unified the mobile source version at2.1.0, build66. Removed the Android-only version override so later version generation keeps both platforms aligned. Kept existing app identities and signing configuration.
+
+- Refined the Android floating preview with a blue-grey frame, rounded screen, vector controls and visible state in the collapsed capsule. Added themed button feedback and kept the three main actions at least48dp wide, collapsing when space is insufficient.
+
+- Kept the floating preview's controls above the chat keyboard when enlarging or dragging it, including systems that omit keyboard insets for unfocused overlay windows.
+
+- Moved the Android secondary-screen preview from phone-operation settings into a draggable floating window owned by the existing foreground service. Added enlarge and collapse controls, kept chat keyboard focus, reused pause, takeover and stop controls, and removed preview images on lock, permission loss, account change and task completion.
+
+- Kept Android virtual-screen gesture checks from accumulating inside the requested press duration. Used a fixed monotonic schedule, preserved full checks before each input event and live lease checks during waits, and cancelled excessively late gestures without automatic retry.
+
+- Moved Android virtual-screen bitmap conversion off the main thread into a bounded worker. Preserved the capture deadline and released rejected, interrupted and late image buffers instead of accumulating work.
+
+- Stopped Android virtual-screen app launches from waiting for first-frame rendering inside the short input lease. Retained system acceptance, task-location verification and a fresh screenshot before input.
+
+- Fixed a reproduced Android virtual-screen service startup failure caused by redundant network domain rules during older Shizuku provider initialization, while preserving the existing HTTP policy and system certificate trust anchors.
+- Allowed Android11 and later to probe actual virtual-display capabilities without a brand allowlist. Continued to require independent focus, verified keyboard isolation and content destruction, including runtime checks, without falling back to primary-screen control.
+
+- Reduced Android virtual-screen screenshot and preview frequency at the system SEVERE thermal level, retained pauses at CRITICAL or above, and distinguished unavailable thermal readings from protection-triggered pauses without claiming a measured phone temperature.
+- Kept failed Android virtual-screen resume and takeover attempts paused, preventing later service heartbeats from silently completing a failed control change.
+
+- Gave Android virtual-screen service connections a fixed30-second startup budget and isolated each binding attempt. Detached stale callbacks before requesting service destruction, prevented cancelled queued starts and late callbacks from reviving a connection, and added actionable connection errors and content-free startup diagnostics.
+
+- Added search by app or package name to the Android virtual-screen app picker, with a clear action and an empty-result message. Kept app authorizations unchanged while filtering.
+
+- Prepared the Android-only 2.0.14 (65) build under the existing `io.github.nivo` identity. Kept completed Hands tasks from returning to a paused state after a late control error, dispatched legacy double taps as one continuous action, and limited temporary screenshot writes and cleanup to the original account and managed session files.
+
+- Moved Android phone operation into an authorized virtual display within the existing Hands page. Added preview, pause, manual takeover and same-task clarification, isolated legacy screen commands, and preserved versioned summary checkpoints without automatic replay after restart. Required verified independent display focus and Shizuku, and paused on screen-off, unavailable permissions or unsupported targets instead of operating the primary display. Device behaviour remains subject to target-device acceptance testing.
+- Cancelled Anthropic and Gemini network connections when their Android requests were stopped or timed out, including requests waiting for response headers or a stalled response body.
+- Verified the virtual display's hidden-keyboard policy before launching apps and before input, preventing an accepted fallback policy from opening the keyboard on the primary display. Added a service-owned monotonic resource deadline so a paused or frozen host cannot keep its display indefinitely. Actual vendor input and background behaviour still need device testing.
+
+- Matched Android daily idea categories to the ink selection style and gave idea cards a grey background in both themes. Used the displayed text scale to hide summaries at large sizes while keeping loading height and draft-only taps unchanged.
+- Made the Android Focus card grow with its content, kept long timer values on one line with bounded text sizing, separated the background action from the clock, and enlarged task selection to at least 48 dp without changing the timer lifecycle.
+
+- Fixed Android chat scrolling snapping back when the avatar folded or returned near the history boundary. Measured the header and its reserved space together so short overflowing conversations keep their scroll range.
+
+- Changed Android side-chat group headings to coloured capsules with stable colours, readable light and dark palettes, conversation counts, expand/collapse arrows and at least 48 dp touch targets. Kept search, group selection and conversation menus available, and kept the first group heading visible when its data loaded in a large-text list.
+
+- Brought the Android composer back to its earlier height and set the typed text and *Message* on the line of its buttons. Moved the reply actions close under the reply and in line with its text, with Copy, Read aloud and Answer again in view and the rest under More. Restored the extra large face as the default header size on Android and iPhone, made the Android name tag opaque over scrolling messages, removed the divider under the last row of each settings group, put Hands' On or Off back at the end of its row, and added an empty state to a drawer without side chats. Kept the empty main chat's greeting on screen while the composer has focus and lined it up with the messages, marked the main chat in the Android drawer after its first message, and gave Focus's durations the same grey and ink choice style as the Tasks filters.
+- Moved image handling notices above the measured chat controls, kept dragged speech controls clear of notices, separated tool-image limits from request size, attachment intake limits and read failures, and limited current-image notices to one per user turn. Saved handling details with real assistant replies in the thinking and execution record.
+- Simplified the mobile chat header to the current model and a short action, removed repeated assistant names, and linked the empty chat's lesson suggestion to the matching skill. Moved Android chat notices above the input area and added confirmed swipe deletion to iPhone drawer conversations.
+- Gave Mosaic one Add a piece menu for camera, photos and reflections, moved shape selection onto the canvas, and marked text-only records with a note icon on Android. Added a View action after saving a new focus reflection and discarded stale navigation results after an account change.
+- Reduced Coach skill cards to the skill, current unit and status, placed Start or Continue at the bottom of the skill profile, and folded Android preparation explanations under How it works.
+- Unified mobile settings around grouped rows, kept model selection in its own summary, and moved iPhone Composer check into Developer options. Scoped library summaries and seen markers to the current account and cached drawer counts between short visits.
+- Added pause, resume and explicit restart to Android reply reading. Saved each reply's text position locally across interruptions and reopened chats, and paused replies when recording starts, audio focus is lost or headphones disconnect.
+- Replaced the iOS daily Mosaic's square add-photo slots with cloud outlines, highlighted the next empty slot, and used clouds for newly created fragments and habits while preserving older shape choices. Matched photo editing to the canvas crop and added a readable selection menu for dense layouts and accessibility text sizes.
+- Gave the Android and iPhone apps one colour table: one accent blue (`#015CFB`, `#58A6FF` in dark), one grey for secondary text that is easier to read, and one red, green and amber for errors, done and waiting. Coach cards on iPhone now stand out from the white page.
+- Made the composer's buttons, the reply actions, the round header buttons, the "…" menus and the iPhone scroll buttons at least 48 dp on Android and 44 pt on iPhone to tap.
+- Stopped the avatar's clip, the task dot's pulse, the loading dots and the tool shimmer when animations are off on Android or Reduce Motion is on on iPhone.
+- Made the iPhone chat text follow the system text size, and the Android chat page and drawer follow the in-app text size.
+- Added screen reader announcements when a reply starts on both apps and when it ends on Android, labelled the Android composer's buttons in English and Simplified Chinese, and stopped showing a blue dot on empty progress bars.
+- Showed focus times in the phone's own time format on Android.
+- Put Chat, Tasks, Focus, Mosaic and Coach in the bar of the Android and iPhone apps. Tapping the current tab again takes it back to its start, a long press shows the tab's name, and a ring round the Focus glyph shows a session running behind another tab.
+- Moved Goals, Library and Ideas into the drawer, each with a line of what is in it, as pages with a back arrow and no bar.
+- Greeted by the time of day in an empty main chat with up to three places to start, and shrank the chat's header to one row while older messages are read and in landscape.
+- Opened Tasks on one list grouped into Overdue, Today, Later, No date and Completed, with filters, a pinned search, swipes to complete, delete or move a task to tomorrow, and the field to add a task at the bottom.
+- Opened Focus on the timer with its task, a few durations, Custom, today's total and the last sessions, with records, history and statistics one tap away.
+- Gave every page the same empty, loading and error states, with Try again on errors, and at most one primary button per screen.
+- Showed the bar as a rail down the left edge from 840 dp wide on Android and at the regular width on iPad, beside every page.
+- Showed a running focus session as a Live Update on Android 16 and as a Live Activity on the iPhone Lock Screen and in the Dynamic Island, with the mode and the time but never the task.
+- Moved Android's Material components to the Material 3 Expressive motion.
+- Renamed All routines to All scheduled tasks on Android and iPhone.
+- Updated Android's build configuration to API 37.1, AGP 9.5.3, Gradle 9.6.0, Kotlin 2.3.21, Compose BOM 2026.11.01, Room 2.8.5 and Haze 2.1.0. Dependency availability and compilation remain unverified.
+
 ## [2.0.13] - 2026-11-22 · Continuity
 
 - Fixed the Android chat freezing on a line such as `#tag`, `#include` or `#!/bin/sh`.

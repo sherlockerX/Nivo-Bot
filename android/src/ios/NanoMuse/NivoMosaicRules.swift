@@ -5,7 +5,12 @@ enum NivoMosaicRules {
     static let maximumTextLength = 100_000
     static let maximumLinks = 100
     static let binLifetimeMs: Int64 = 7 * 86_400_000
-    static let shapes: Set<String> = ["square", "rounded", "circle", "hexagon", "triangle", "heart", "blob1", "blob2", "blob3"]
+
+    /// 新建碎片与习惯显式采用云形，缺失形状的旧数据继续使用圆角。
+    static let newItemShape = "cloud"
+    static let shapes: Set<String> = [
+        "square", "rounded", "circle", "hexagon", "triangle", "heart", "blob1", "blob2", "blob3", newItemShape
+    ]
 
     /// 习惯单独打卡不需要捏造正文，清空既有记录仍须保留至少一种实际内容。
     static func canSave(_ draft: NivoMosaicDraft) -> Bool {

@@ -199,7 +199,7 @@ struct NanoMuseReplyActions: View {
                     } label: {
                         Image(systemName: "square.and.arrow.up")
                             .font(.system(size: 15))
-                            .frame(width: 34, height: 34)
+                            .frame(width: 44, height: 44)
                             .contentShape(Rectangle())
                     }
                     .foregroundStyle(.secondary)
@@ -225,7 +225,7 @@ struct NanoMuseReplyActions: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 15))
-                .frame(width: 34, height: 34)
+                .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

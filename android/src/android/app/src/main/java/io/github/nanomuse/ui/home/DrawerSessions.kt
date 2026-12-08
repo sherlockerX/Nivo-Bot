@@ -1,6 +1,5 @@
 package io.github.nanomuse.ui.home
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -40,7 +39,12 @@ internal fun DrawerSessions(
         key = "nanomuse-drawer-sessions",
         factory = SessionListViewModel.factory(repository, providers, context.applicationContext),
     )
-    val folders by vm.folders.collectAsState()
+    // Wait for the first persisted group snapshot before giving the list its item keys.
+    // An initial empty group list briefly files every chat as ungrouped; LazyColumn then
+    // anchors the first chat and leaves its newly inserted heading above the viewport.
+    val folderSnapshot: List<com.openminis.app.data.db.FolderEntity>? by remember(repository) {
+        repository.observeFolders()
+    }.collectAsState(initial = null)
     val counts by vm.folderMemberCounts.collectAsState()
     val request by vm.groupPickerRequest.collectAsState()
     val isSelecting by vm.isSelecting.collectAsState()
@@ -56,6 +60,11 @@ internal fun DrawerSessions(
     }
     val candidateIds = remember(sessions) { sessions.map { it.id }.toSet() }
     LaunchedEffect(candidateIds) { vm.restrictSelection(candidateIds) }
+    if (folderSnapshot == null) {
+        Spacer(modifier)
+        return
+    }
+    val folders = folderSnapshot.orEmpty()
     val groups = remember(sessions, folders) {
         val folderIds = folders.map { it.id }.toSet()
         sessions.groupBy { it.folderId?.takeIf(folderIds::contains) }
@@ -86,16 +95,17 @@ internal fun DrawerSessions(
                 // 搜索直接展示匹配会话，横屏键盘开启时不让分组标题挤掉首条结果。
                 if (query.isBlank()) {
                     item("folder:${folder.id}") {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "${if (folder.id in collapsed) "▸" else "▾"} ${folder.name} (${members.size})",
-                            modifier = Modifier.weight(1f).clickable {
-                                collapsed = if (folder.id in collapsed) collapsed - folder.id else collapsed + folder.id
-                            }.padding(horizontal = 20.dp, vertical = 10.dp),
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                        if (isSelecting) Checkbox(checked = members.isNotEmpty() && selected.containsAll(members.map { it.id }),
-                            enabled = !isDeleting && members.isNotEmpty(), onCheckedChange = { vm.selectAll(members.map { it.id }.toSet()) })
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            DrawerGroupHeader(
+                                groupId = folder.id, name = folder.name, count = members.size,
+                                expanded = folder.id !in collapsed,
+                                onToggle = {
+                                    collapsed = if (folder.id in collapsed) collapsed - folder.id else collapsed + folder.id
+                                }, modifier = Modifier.weight(1f),
+                            )
+                            if (isSelecting) Checkbox(checked = members.isNotEmpty() && selected.containsAll(members.map { it.id }),
+                                enabled = !isDeleting && members.isNotEmpty(), onCheckedChange = { vm.selectAll(members.map { it.id }.toSet()) })
                         }
                     }
                 }
@@ -108,18 +118,36 @@ internal fun DrawerSessions(
                 }
             }
             val ungrouped = groups[null].orEmpty()
-            if (query.isBlank()) item("ungrouped:header") {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("${if ("__ungrouped__" in collapsed) "▸" else "▾"} ${stringResource(R.string.nm_ungrouped)} (${ungrouped.size})",
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.weight(1f).clickable {
-                        collapsed = if ("__ungrouped__" in collapsed) collapsed - "__ungrouped__" else collapsed + "__ungrouped__"
-                    }.padding(horizontal = 20.dp, vertical = 10.dp))
-                if (isSelecting) Checkbox(checked = ungrouped.isNotEmpty() && selected.containsAll(ungrouped.map { it.id }),
-                    enabled = !isDeleting && ungrouped.isNotEmpty(), onCheckedChange = { vm.selectAll(ungrouped.map { it.id }.toSet()) })
+            // 有分组时才需要“未分组”这一栏，而且它空着时不显示；没有分组时旁聊直接排在下面。
+            val anyFolder = folders.any {
+                it.id != io.github.nanomuse.chat.GroupNamePolicy.SYSTEM_ID || groups[it.id].orEmpty().isNotEmpty()
+            }
+            if (query.isBlank() && sessions.isEmpty() && !anyFolder && !isSelecting) item("empty") {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+                    Text(stringResource(R.string.nm_drawer_empty_title), style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        stringResource(R.string.nm_drawer_empty_body),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MuseTones.muted,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
                 }
             }
-            if ("__ungrouped__" !in collapsed || query.isNotBlank()) items(ungrouped, key = { it.id }) { session ->
+            if (query.isBlank() && anyFolder && ungrouped.isNotEmpty()) item("ungrouped:header") {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    DrawerGroupHeader(
+                        groupId = null, name = stringResource(R.string.nm_ungrouped), count = ungrouped.size,
+                        expanded = "__ungrouped__" !in collapsed,
+                        onToggle = {
+                            collapsed = if ("__ungrouped__" in collapsed) collapsed - "__ungrouped__" else collapsed + "__ungrouped__"
+                        }, modifier = Modifier.weight(1f),
+                    )
+                    if (isSelecting) Checkbox(checked = selected.containsAll(ungrouped.map { it.id }),
+                        enabled = !isDeleting, onCheckedChange = { vm.selectAll(ungrouped.map { it.id }.toSet()) })
+                }
+            }
+            if ("__ungrouped__" !in collapsed || query.isNotBlank() || !anyFolder) items(ungrouped, key = { it.id }) { session ->
                 DrawerSessionItem(session, vm, isSelecting, selected, regenerating, query,
                     currentSessionId, false, onOpen, onSetMain,
                     { editing = it }, { deleting = setOf(it) }, repository)

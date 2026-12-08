@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "product": "Nivo",
-  "updatedAt": "2026-11-22",
+  "updatedAt": "2026-12-08",
   "platforms": [
     {
       "id": "android",
@@ -13,10 +13,72 @@
       "name": "iOS",
       "status": "available",
       "message": "提供需要自行签名的未签名IPA。没有TestFlight或App Store入口。",
-      "progressUrl": "https://github.com/sherlockerX/Nivo-Bot/actions/runs/45120655897"
+      "progressUrl": "https://github.com/sherlockerX/Nivo-Bot/actions/runs/48043092715"
     }
   ],
   "releases": [
+    {
+      "productName": "Nivo",
+      "version": "2.1.0",
+      "versionCode": 66,
+      "channel": "stable",
+      "releasedAt": "2026-12-08",
+      "checksumsUrl": "https://nivo.8666886.xyz/downloads/SHA256SUMS-v2.1.0.txt",
+      "sourceUrl": "https://nivo.8666886.xyz/downloads/Nivo-v2.1.0-source.zip",
+      "sourceSha256": "7309f71add29f011b94fc0c484b98b8de620fa188af378381b4dcc30a1217ca0",
+      "sourceSizeBytes": 79127163,
+      "sourceCommit": "3db2ae849678f9a16a61977e7127c2e7d5cbf4ef",
+      "id": "android-2.1.0-66-arm64",
+      "platform": "android",
+      "distribution": "apk",
+      "minimumOs": "8.0",
+      "architecture": "arm64-v8a",
+      "sizeBytes": 42510542,
+      "sha256": "c9ce98084bc91e0eb83f3c1b066d0dce0d5948b61f5820063360716749f667d3",
+      "downloadUrl": "https://nivo.8666886.xyz/downloads/Nivo-v2.1.0-arm64.apk",
+      "notesUrl": "releases/android-2.1.0.html",
+      "packageId": "io.github.nivo",
+      "certificateSha256": "9513428b8daaf23fe211b8b63d7830737d0468aaea360b49acaf88bb6de1d6a3",
+      "summary": "独立副屏小窗与手机操作，朗读暂停续播，统一聊天与日常模块交互。",
+      "notes": [
+        "在聊天上方查看独立副屏小窗，支持拖动、放大、收起、暂停、继续、接管和停止。",
+        "授权应用支持搜索，分开提示连接超时与温控状态；Android11及以上仍需Shizuku和设备能力核验。",
+        "系统TTS支持暂停和续播，保留朗读位置；统一底部导航、聊天输入、点子、专注和分组界面。",
+        "正式Release包通过签名、包内版本、原生架构和R8入口核验；2180项JVM测试中2176通过、4跳过。",
+        "沿用io.github.nivo及原正式证书，同身份正式版可覆盖安装，请勿先卸载。真实模型任务、厂商后台和手机升级仍需真机验收。"
+      ]
+    },
+    {
+      "productName": "Nivo",
+      "version": "2.1.0",
+      "versionCode": 66,
+      "channel": "stable",
+      "releasedAt": "2026-12-08",
+      "checksumsUrl": "https://nivo.8666886.xyz/downloads/SHA256SUMS-v2.1.0.txt",
+      "sourceUrl": "https://nivo.8666886.xyz/downloads/Nivo-v2.1.0-source.zip",
+      "sourceSha256": "7309f71add29f011b94fc0c484b98b8de620fa188af378381b4dcc30a1217ca0",
+      "sourceSizeBytes": 79127163,
+      "sourceCommit": "3db2ae849678f9a16a61977e7127c2e7d5cbf4ef",
+      "id": "ios-2.1.0-66-arm64",
+      "platform": "ios",
+      "distribution": "ipa",
+      "minimumOs": "16.0",
+      "architecture": "arm64",
+      "sizeBytes": 71935692,
+      "sha256": "e3e5db9bc2751d773e6d91b9c5798c826e572ce65667f83b54c810fce82ac4b7",
+      "downloadUrl": "https://nivo.8666886.xyz/downloads/Nivo-v2.1.0-unsigned.ipa",
+      "notesUrl": "releases/ios-2.1.0.html",
+      "signing": "unsigned",
+      "buildUrl": "https://github.com/sherlockerX/Nivo-Bot/actions/runs/48043092715",
+      "summary": "每日碎片云朵布局与手机界面更新，修复发布构建中的坐标类型问题。",
+      "notes": [
+        "每日碎片空位使用云朵形状，保持每日图案轮换与旧记录形状；密集布局提供菜单选择入口。",
+        "更新聊天、导航、专注与教练界面的现有交互，保持本机记录和原有应用身份。",
+        "修复花朵、星形坐标类型、CoreGraphics导入、头像视图返回和执行摘要本地化类型，874项便携Swift测试通过。",
+        "GitHub macOS完成Release设备应用与应用测试目标编译、原生地图协议回归及NanoMuse源码零警告检查。应用测试目标只编译，未在iPhone上执行。",
+        "IPA未签名，需自行签名后安装。副屏自动操作仅限Android；iPhone升级、布局和真实模型调用仍需真机验收。"
+      ]
+    },
     {
       "productName": "Nivo",
       "version": "2.0.13",

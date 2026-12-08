@@ -53,7 +53,7 @@ class AlarmOffloadHandler(private val context: Context) : NativeOffloadHandler {
             when (val sub = args.positional[0]) {
                 "set", "schedule" -> handleSet(args)
                 "timer" -> handleTimer(args)
-                "open", "list", "cancel" -> handleOpen(args)
+                "open", "list", "cancel" -> handleOpen(args, request) // nanoMuse: 打开时钟界面只使用副屏。
                 else -> NativeOffloadResult(2, "android-alarm: unknown subcommand '$sub'\n$HELP")
             }
         } catch (e: SecurityException) {
@@ -248,27 +248,12 @@ class AlarmOffloadHandler(private val context: Context) : NativeOffloadHandler {
      * `list` and `cancel` are kept as aliases of `open` purely so older
      * prompts and shell scripts don't break — they print the same body.
      */
-    private fun handleOpen(args: OffloadArgs): NativeOffloadResult {
+    private fun handleOpen(args: OffloadArgs, request: NativeOffloadRequest): NativeOffloadResult {
         val intent = Intent(AlarmClock.ACTION_SHOW_ALARMS)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return try {
-            context.startActivity(intent)
-            AppLogger.info(TAG, "open: launched system Clock SHOW_ALARMS")
-            val data = JSONObject()
-                .put("opened", true)
-                .put("hint", "System Clock launched. Tell the user to view, edit, or cancel alarms in the Clock app's Alarms tab (or Timers tab for timers). ${context.getString(com.openminis.app.R.string.app_name)} cannot enumerate or cancel alarms programmatically — Android's Clock API is fire-and-forget.")
-            emitEnvelope("open", data, args)
-        } catch (e: ActivityNotFoundException) {
-            val body = JSONObject().put("error", "no_clock_app")
-                .put("message", "No Clock app handles ACTION_SHOW_ALARMS. Install or re-enable a Clock app to manage alarms.")
-                .toString()
-            NativeOffloadResult(1, OffloadOutput.formatBody(body, args) + "\n")
-        } catch (e: Throwable) {
-            val body = JSONObject().put("error", "open_failed")
-                .put("message", e.message ?: e.javaClass.simpleName)
-                .toString()
-            NativeOffloadResult(1, OffloadOutput.formatBody(body, args) + "\n")
-        }
+        // nanoMuse: set/timer的专用SKIP_UI业务保持独立，UI打开需屏幕授权且不回退主屏。
+        OffloadGate.enforce("a11y_cli", "android-alarm open", args, request)?.let { return it }
+        return io.github.nanomuse.hands.vscreen.ScreenOffloadRouter.open(context, request, intent)
     }
 
     private fun parseHHMM(s: String): Pair<Int, Int>? {

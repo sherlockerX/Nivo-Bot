@@ -501,7 +501,7 @@ struct NanoMuseGoalsRoom: View {
                 Image(systemName: "ellipsis")
                     .font(.body)
                     .foregroundStyle(.secondary)
-                    .frame(width: 28, height: 28)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .accessibilityLabel(Text(AppLocalized("More")))
@@ -565,7 +565,7 @@ struct NanoMuseGoalsRoom: View {
                     .font(.caption).foregroundStyle(.secondary)
                 if let last = routine.runs.first {
                     Text(String(format: last.ok ? AppLocalized("last run %@") : AppLocalized("last run %@, failed"), NanoMuseDay.relative(last.at)))
-                        .font(.caption2).foregroundStyle(.tertiary)
+                        .font(.caption2).foregroundStyle(NanoMuseTones.muted)
                 }
             }
             Spacer()
@@ -589,7 +589,7 @@ struct NanoMuseGoalsRoom: View {
                 Image(systemName: "ellipsis")
                     .font(.body)
                     .foregroundStyle(.secondary)
-                    .frame(width: 28, height: 28)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .accessibilityLabel(Text(AppLocalized("More")))

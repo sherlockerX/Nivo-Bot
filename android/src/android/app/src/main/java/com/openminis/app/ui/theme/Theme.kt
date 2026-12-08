@@ -2,7 +2,9 @@ package com.openminis.app.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi // nanoMuse: Expressive motion
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme // nanoMuse: Expressive motion
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -109,6 +111,7 @@ private val LightColorScheme = lightColorScheme(
     surfaceContainerHighest = NeutralGroupedCardElevated,
     outline = NeutralOutline,
     outlineVariant = NeutralOutline,
+    error = Color(0xFFD70015), // nanoMuse: the one red (danger in docs/design.md), 5.4:1 on white
 )
 
 private val DarkColorScheme = darkColorScheme(
@@ -133,6 +136,7 @@ private val DarkColorScheme = darkColorScheme(
     surfaceContainerHighest = NeutralDarkGroupedCardElevated,
     outline = NeutralDarkOutline,
     outlineVariant = NeutralDarkOutline,
+    error = Color(0xFFFF453A), // nanoMuse: the one red (danger in docs/design.md), 6.2:1 on black
 )
 
 // App-wide FAB accent color (warm beige, matching iOS New Chat button).
@@ -151,6 +155,7 @@ private val MinisShapes = Shapes(
     extraLarge = RoundedCornerShape(28.dp),   // Dialog, BottomSheet
 )
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class) // nanoMuse: harmless if the overload is stable
 @Composable
 fun MinisTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -163,6 +168,9 @@ fun MinisTheme(
 
     MaterialTheme(
         colorScheme = colorScheme,
+        // nanoMuse: Material 3 Expressive's spring motion for the M3 parts (sheets, switches,
+        // menus); the system's animator scale still decides whether anything moves at all.
+        motionScheme = MotionScheme.expressive(),
         shapes = MinisShapes,
         typography = typography,
     ) {
