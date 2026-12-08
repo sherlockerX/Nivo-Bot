@@ -40,6 +40,8 @@ FFmpeg下载现在校验固定发行版摘要、执行有界重试，并使用�
 
 ## 导航和每日使用 {#navigation-and-daily-work}
 
+2.1.0发布构建发现花朵和星形布局中的数组字面量存在Swift类型推断歧义，现已明确坐标类型并拆开最长拼接表达式。布局坐标、顺序和保存格式不变，修复结果以本次CI回归与设备构建为准。
+
 尚未发布的每日碎片将空位和新建碎片、专注心得、习惯改为与Android一致的十瓣云朵。只有下一个空位显示加号，其余空位使用较淡轮廓，仍可用于添加碎片。八种整日图案和日期轮换规则不变。旧记录、草稿和习惯保留已选形状；缺失形状时仍按原来的圆角显示。两处形状选择器也可以选择「云朵」。照片编辑预览与日画布采用相同的方形取景区域，保存后保持相同裁切。
 
 单片互不重叠的点击区域能达到44×44pt时，可以直接点选。图案较密或使用辅助功能大字号时，整张图案打开「查看碎片」菜单，提供添加、查看记录和习惯入口；下方完整记录列表以及「拍照」「相册」「心得」入口继续可用。未来日期不能通过画布新建碎片或打卡。边线响应系统「增强对比度」，自定义按钮提供按压反馈；VoiceOver只保留一个空位添加入口，避免重复朗读。本次改动仍需Xcode构建及iPhone验证照片裁切、VoiceOver、动态字号、深浅主题和菜单操作。设计参考了[Apple按钮指南](https://developer.apple.com/design/human-interface-guidelines/buttons)、[辅助功能指南](https://developer.apple.com/design/human-interface-guidelines/accessibility)和[Day One的日历回顾](https://dayoneapp.com/features/calendar-view/)，云形几何来自仓库已有的Android实现。

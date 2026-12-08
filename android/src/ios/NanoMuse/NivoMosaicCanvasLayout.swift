@@ -24,10 +24,10 @@ enum NivoMosaicForm: String, CaseIterable, Codable, Sendable {
         switch self {
         case .heart: return Self.rows([[-1, 1], [-1.5, -0.5, 0.5, 1.5], [-1, 0, 1], [-0.5, 0.5], [0]])
         case .diamond: return Self.rows([[0], [-0.5, 0.5], [-1, 0, 1], [-0.5, 0.5], [0]])
-        case .flower: return [.zero] + Self.ring(6, radius: 1.25)
+        case .flower: return [CGPoint.zero] + Self.ring(6, radius: 1.25)
         case .triangle: return Self.rows([[0], [-0.5, 0.5], [-1, 0, 1], [-1.5, -0.5, 0.5, 1.5]])
         case .ring: return Self.ring(8, radius: 1.41)
-        case .star: return [.zero] + Self.ring(5, radius: 1) + Self.ring(5, radius: 2)
+        case .star: return [CGPoint.zero] + Self.ring(5, radius: 1) + Self.ring(5, radius: 2)
         case .jigsaw: return Self.points([(0, -2), (-1, -1), (0, -1), (1, -1), (-1, 0), (0, 0), (1, 0), (2, 0), (-1, 1), (0, 1), (1, 1)])
         case .cross: return Self.points([(0, -2), (0, -1), (-2, 0), (-1, 0), (0, 0), (1, 0), (2, 0), (0, 1), (0, 2)])
         }
@@ -37,10 +37,17 @@ enum NivoMosaicForm: String, CaseIterable, Codable, Sendable {
         switch self {
         case .heart: return Self.rows([[-2, -1, 1, 2], [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5], [-2, -1, 0, 1, 2], [-1.5, -0.5, 0.5, 1.5], [-1, 0, 1], [-0.5, 0.5], [0]])
         case .diamond: return Self.rows([[0], [-0.5, 0.5], [-1, 0, 1], [-1.5, -0.5, 0.5, 1.5], [-1, 0, 1], [-0.5, 0.5], [0]])
-        case .flower: return [.zero] + Self.ring(6, radius: 1.1) + Self.ring(12, radius: 2.2)
+        case .flower: return [CGPoint.zero] + Self.ring(6, radius: 1.1) + Self.ring(12, radius: 2.2)
         case .triangle: return Self.rows([[0], [-0.5, 0.5], [-1, 0, 1], [-1.5, -0.5, 0.5, 1.5], [-2, -1, 0, 1, 2], [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5]])
         case .ring: return Self.ring(16, radius: 2.77)
-        case .star: return [.zero] + Self.ring(5, radius: 1) + Self.ring(5, radius: 1.6, offset: 36) + Self.ring(5, radius: 2) + Self.ring(5, radius: 3)
+        case .star:
+            // 明确坐标类型并分步合并，避免数组字面量落入Foundation的IndexPath加法重载。
+            var slots = [CGPoint.zero]
+            slots.append(contentsOf: Self.ring(5, radius: 1))
+            slots.append(contentsOf: Self.ring(5, radius: 1.6, offset: 36))
+            slots.append(contentsOf: Self.ring(5, radius: 2))
+            slots.append(contentsOf: Self.ring(5, radius: 3))
+            return slots
         case .jigsaw: return Self.points([(0, -2.5), (-1.5, -1.5), (-0.5, -1.5), (0.5, -1.5), (1.5, -1.5), (-1.5, -0.5), (-0.5, -0.5), (0.5, -0.5), (1.5, -0.5), (2.5, 0), (-1.5, 0.5), (-0.5, 0.5), (0.5, 0.5), (1.5, 0.5), (-1.5, 1.5), (-0.5, 1.5), (0.5, 1.5), (1.5, 1.5)])
         case .cross: return Self.points([(0, -4), (0, -3), (0, -2), (0, -1), (-4, 0), (-3, 0), (-2, 0), (-1, 0), (0, 0), (1, 0), (2, 0), (3, 0), (4, 0), (0, 1), (0, 2), (0, 3), (0, 4)])
         }
