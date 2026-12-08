@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 /// 与安卓MosaicForm相同的八种日布局，日期轮换和历史图案保持稳定。
 enum NivoMosaicForm: String, CaseIterable, Codable, Sendable {
