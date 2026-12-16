@@ -41,6 +41,11 @@ import java.util.UUID
 @Composable
 fun FocusTab(header:@Composable ()->Unit,bottomInset:Dp=0.dp) {
     val context=LocalContext.current
+    val launch by io.github.nanomuse.widget.WidgetLinks.pending.collectAsState()
+    LaunchedEffect(launch) {
+        val target = launch?.takeIf { it.target == io.github.nanomuse.widget.WidgetTarget.FOCUS } ?: return@LaunchedEffect
+        if (io.github.nanomuse.widget.WidgetLinks.take(context, target)) FocusUi.view.value = "timer"
+    }
     val epoch by AccountData.epoch.collectAsState()
     key(epoch) {
         val stores=remember(epoch) { runCatching { FocusStore.get(context) to TodoStore.get(context) }.getOrNull() }

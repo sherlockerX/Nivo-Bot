@@ -85,4 +85,12 @@
     <string name="nm_todo_import_summary">已匯入%1$d筆任務記錄，保留%2$d筆本機相同ID記錄。%3$d筆關聯片段不存在或已刪除，未恢復這些關聯。任務完成歷史已保留。</string>
     <string name="nm_todo_unlink">取消關聯</string>
     <string name="nm_external_prompt_review_draft">已保留目前草稿或編輯內容，請先在聊天中處理，再開始這項請求。</string>
+    <string name="nm_todo_widget_pin">加入主畫面</string>
+    <string name="nm_todo_widget_manual">長按主畫面空白處，開啟小工具，在Nivo下選擇「待辦」。</string>
+    <string name="nm_todo_widget_description">在主畫面查看、新增和完成待辦。</string>
+    <string name="nm_todo_widget_done">今天已完成%1$d項</string>
+    <string name="nm_todo_widget_next">下一頁，目前第%1$d頁，共%2$d頁</string>
+    <string name="nm_todo_widget_clear_today">今天沒有待處理的任務</string>
+    <string name="nm_todo_widget_clear">暫無待處理的任務</string>
+    <string name="nm_todo_widget_retry">無法載入待辦，點此重試</string>
 </resources>

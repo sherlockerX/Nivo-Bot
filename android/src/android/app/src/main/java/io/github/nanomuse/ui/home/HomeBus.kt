@@ -1,12 +1,15 @@
 package io.github.nanomuse.ui.home
 
 import androidx.navigation.NavController
+import androidx.lifecycle.Lifecycle
 import com.openminis.app.ui.navigation.Routes
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.first
 import io.github.nanomuse.ui.focus.FocusReflectionRequest
 
 /** Route of the full OpenMinis session list when opened from the drawer's archive glyph. */
@@ -74,6 +77,13 @@ object HomeBus {
 object HomeShell {
     /** Set by AppNavigation from the window size class; read from MainActivity's warm-start path. */
     @Volatile var active: Boolean = false
+
+    /** 等返回动画结束，让上层页面的快捷跳转不会被Navigation静默丢弃。 */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    suspend fun awaitResumed(nav: NavController) {
+        nav.currentBackStackEntryFlow.flatMapLatest { it.lifecycle.currentStateFlow }
+            .first { it.isAtLeast(Lifecycle.State.RESUMED) }
+    }
 
     /**
      * Shows [sessionId] inside the shell — pops back to it if something sits on top, or mounts

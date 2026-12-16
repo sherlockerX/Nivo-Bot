@@ -1129,7 +1129,11 @@ class ChatViewModel(
     // nanoMuse: 档案故障独立于模型请求，重试整理不再次发送用户原话。
     private val _nmCoachArchiveError = MutableStateFlow<String?>(null)
     val nmCoachArchiveError: StateFlow<String?> = _nmCoachArchiveError.asStateFlow()
-    private val nmStartingLesson = java.util.concurrent.atomic.AtomicBoolean(false)
+    // nanoMuse: 课节操作与归档故障独立展示，只有消息补录失败才允许重试整理。
+    private val nmStartingLesson = MutableStateFlow(false)
+    val nmLessonBusy = nmStartingLesson.asStateFlow()
+    private val nmLessonFailure = MutableStateFlow<String?>(null)
+    val nmLessonError = nmLessonFailure.asStateFlow()
 
     /** nanoMuse: 只接受当前账户服务中的权威专题绑定，不通过分组名或聊天标题授权。 */
     fun nmIsCoachPractice(): Boolean = runCatching {
@@ -1161,69 +1165,50 @@ class ChatViewModel(
 
     /** nanoMuse: 结束只归档当前课，不等同于通过考核；下一课由用户明确开始。 */
     fun nmEndCoachLesson(lessonId: String) {
-        // 与开始共用进行中标记：连点或开始、结束同时进行时只执行第一次。
-        if (_isStreaming.value || _isCompacting.value || !nmIsCoachPractice() || !nmStartingLesson.compareAndSet(false, true)) return
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                io.github.nanomuse.sync.ConversationSync.exclusive {
-                    val archiveFailure = io.github.nanomuse.coach.CoachConversationArchive.retryLocked(context, chatRepository, activeSessionId)
-                    if (archiveFailure != null) _nmCoachArchiveError.value = archiveFailure
-                    else {
-                        val service = io.github.nanomuse.coach.CoachRuntime.service(context)
-                        val result = service.execute(io.github.nanomuse.coach.CoachCommand(
-                            "end_lesson", java.util.UUID.randomUUID().toString(), service.state.value.revision, lessonId),
-                            scope = io.github.nanomuse.coach.CoachConversationScope(activeSessionId))
-                        _nmCoachArchiveError.value = result.message.takeUnless { result.success }
-                    }
-                }
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (failure: Exception) { _nmCoachArchiveError.value = failure.message ?: context.getString(R.string.nm_coach_failed) }
-            finally { nmStartingLesson.set(false) }
+        nmChangeLesson { chatId, epoch ->
+            io.github.nanomuse.coach.CoachConversationCoordinator.endInChat(context, chatRepository, chatId, lessonId, epoch)
         }
     }
 
     /** nanoMuse: 当前专题明确续课，不把礼貌回复或更正当作开始新课的意图。 */
     fun nmStartCoachLesson() {
-        if (_isStreaming.value || _isCompacting.value || !nmIsCoachPractice() || !nmStartingLesson.compareAndSet(false, true)) return
+        nmChangeLesson { chatId, epoch ->
+            val lessonId = io.github.nanomuse.coach.CoachConversationCoordinator.startInChat(
+                context, chatRepository, providerRepository, chatId, epoch)
+            if (lessonId != null && chatId == activeSessionId && epoch == io.github.nanomuse.coach.CoachRuntime.epoch.value) {
+                nmCoachShortcut(lessonId, null, context.getString(R.string.nm_coach_start))
+            }
+        }
+    }
+
+    // nanoMuse: 备课期间不锁住聊天；开课和结课互斥，未知错误保留操作入口。
+    private fun nmChangeLesson(action: suspend (String, Long) -> Unit) {
+        if (!nmCoachReady() || !nmStartingLesson.compareAndSet(false, true)) return
+        val chatId = activeSessionId
+        val epoch = io.github.nanomuse.coach.CoachRuntime.epoch.value
+        nmLessonFailure.value = null
         viewModelScope.launch {
             try {
-                val lessonId = withContext(Dispatchers.IO) {
-                    io.github.nanomuse.sync.ConversationSync.exclusive {
-                        val service = io.github.nanomuse.coach.CoachRuntime.service(context)
-                        val topic = service.topicForConversation(activeSessionId) ?: error("请重新打开当前专题")
-                        val scope = io.github.nanomuse.coach.CoachConversationScope(activeSessionId)
-                        // 与从教练页打开专题一致：先恢复暂停的当前课，暂停期间留下的原话才能整理进去；
-                        // 课程改版后锁定的旧课不恢复，由 start_lesson 按新标准开始新课。
-                        val current = topic.activeSessionId?.let { id -> service.state.value.sessions.find { it.id == id } }
-                        if (current?.status == "paused" && !current.requiresCourseReview && current.course.version ==
-                            service.state.value.tracks.find { it.course.id == current.course.id }?.course?.version) {
-                            val resumed = service.execute(io.github.nanomuse.coach.CoachCommand("resume_session",
-                                java.util.UUID.randomUUID().toString(), service.state.value.revision, current.id), scope = scope)
-                            check(resumed.success) { resumed.message }
-                        }
-                        val failure = io.github.nanomuse.coach.CoachConversationArchive.retryLocked(context, chatRepository, activeSessionId)
-                        check(failure == null) { failure.orEmpty() }
-                        val started = service.execute(io.github.nanomuse.coach.CoachCommand("start_lesson",
-                            java.util.UUID.randomUUID().toString(), service.state.value.revision, topic.id), scope = scope)
-                        check(started.success) { started.message }
-                        val lesson = service.state.value.sessions.single { it.id == started.targetId }
-                        if (lesson.status == "paused") {
-                            val resumed = service.execute(io.github.nanomuse.coach.CoachCommand("resume_session",
-                                java.util.UUID.randomUUID().toString(), service.state.value.revision, lesson.id), scope = scope)
-                            check(resumed.success) { resumed.message }
-                        }
-                        started.targetId
-                    }
-                }
+                action(chatId, epoch)
                 _nmCoachArchiveError.value = null
-                // 保存草稿优先；用户可用现有输入开始这一课，不能自动消费附件。
-                if (_inputText.value.isBlank() && _attachments.value.isEmpty() && _pastedTexts.value.isEmpty()) {
-                    nmSendCoachRequest(context.getString(R.string.nm_coach_start), lessonId)
-                }
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (failure: Exception) { _nmCoachArchiveError.value = failure.message ?: context.getString(R.string.nm_coach_failed) }
-            finally { nmStartingLesson.set(false) }
+            catch (failure: io.github.nanomuse.coach.CoachArchiveFailure) { _nmCoachArchiveError.value = failure.message }
+            catch (failure: Exception) { nmLessonFailure.value = failure.message ?: context.getString(R.string.nm_coach_failed) }
+            finally { nmStartingLesson.value = false }
         }
+    }
+
+    private fun nmCoachReady(): Boolean = sessionLoaded.value && !_isStreaming.value && !_isCompacting.value &&
+        _promptQueue.value.isEmpty() && pendingSendText == null && nmCoachRequest.value?.isRunning != true &&
+        nmAccountOperation.isCurrent() && nmIsCoachPractice()
+
+    /** nanoMuse: 仅发送当前练习的快捷指令，不消费草稿、附件或尚未确认的消息。 */
+    internal fun nmCoachShortcut(lessonId: String, feedbackId: String?, prompt: String) {
+        if (!nmCoachReady() || _inputText.value.isNotEmpty() || _attachments.value.isNotEmpty() || _pastedTexts.value.isNotEmpty()) return
+        val state = io.github.nanomuse.coach.CoachRuntime.service(context).state.value
+        if (!io.github.nanomuse.coach.CoachConversationCoordinator.acceptsShortcut(state, activeSessionId, lessonId, feedbackId)) return
+        nmLessonFailure.value = null
+        nmSendCoachRequest(prompt, lessonId)
     }
 
     /** nanoMuse: 显式教练请求不进入普通消息队列，失败保留领域中的原始回答。 */

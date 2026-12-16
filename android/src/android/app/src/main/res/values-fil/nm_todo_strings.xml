@@ -85,4 +85,12 @@
     <string name="nm_todo_import_summary">Na-import ang %1$d tala ng gawain at pinanatili ang %2$d kasalukuyang tala. Nawawala o nabura ang %3$d naka-link na pang-araw-araw na tala, kaya hindi naibalik ang mga link na iyon. Pinanatili ang kasaysayan ng pagkumpleto.</string>
     <string name="nm_todo_unlink">Alisin ang ugnayan</string>
     <string name="nm_external_prompt_review_draft">Napanatili ang kasalukuyang draft o pag-edit. Suriin muna ito sa chat bago simulan ang kahilingang ito.</string>
+    <string name="nm_todo_widget_pin">Idagdag sa home screen</string>
+    <string name="nm_todo_widget_manual">Pindutin nang matagal ang home screen at piliin ang Widgets, Nivo at Mga gawain.</string>
+    <string name="nm_todo_widget_description">Tingnan, magdagdag at tapusin ang mga gawain sa home screen.</string>
+    <string name="nm_todo_widget_done">Tapos ngayon: %1$d</string>
+    <string name="nm_todo_widget_next">Susunod, pahina %1$d sa %2$d</string>
+    <string name="nm_todo_widget_clear_today">Walang natira para sa araw na ito</string>
+    <string name="nm_todo_widget_clear">Walang nakabinbing gawain</string>
+    <string name="nm_todo_widget_retry">Hindi na-load. I-tap para subukan ulit.</string>
 </resources>

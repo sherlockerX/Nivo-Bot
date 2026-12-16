@@ -22,12 +22,20 @@ object CoachTeachingProtocol {
             "This response belongs to an older message"
         }
         val evidence = parseEvidence(session, data)
+        // 一次调用可能同时带来有效点评和多余的下一题。只保留点评，不把多余题目存成新任务。
+        val requested = data.optJSONObject("assessment")
+        val evaluated = session.copy(evidence = session.evidence + evidence)
         val turn = CoachTurn(UUID.randomUUID().toString(), "coach", text, mode,
             // "assessment": null 或 false 不是验证题，不能留下没有编号的验证回合。
             support = session.nextSupport, createdAt = now,
             purpose = if (data.optJSONObject("assessment") != null) "assessment" else "teaching")
-        val assessment = data.optJSONObject("assessment")?.let { value ->
-            createAssessment(state, session, turn, value, mode, now)
+        val assessment = try {
+            requested?.let { createAssessment(state, evaluated, turn, it, mode, now) }
+        } catch (failure: IllegalArgumentException) {
+            // 只隔离附带题目的校验失败；过期请求、错误引文和没有本轮点评的提交仍然拒绝。
+            if (evidence.none { it.turnId == session.pendingTurnId }) throw failure
+            return evaluated.copy(mode = "explain", stage = "explain", pendingTurnId = null,
+                assessment = null, status = "active")
         }
         val savedTurn = if (assessment == null) turn else turn.copy(dimension = assessment.dimension,
             assessmentId = assessment.id, reviewKind = if (assessment.isDelayed) "delayed" else "immediate",
@@ -43,12 +51,14 @@ object CoachTeachingProtocol {
         require(session.status != "complete" || purpose != "attempt") { "Start a new lesson before a verification attempt" }
         requireUserQuote(text, user)
         require(purpose in setOf("question", "continue", "attempt")) { "Unknown message purpose" }
+        val teachingRequest = CoachLessonGuide.isTeachingRequest(user.text)
+        require(!teachingRequest || purpose != "attempt") { "This is a teaching request, not an answer. Explain without another check." }
         val existing = session.turns.find { it.role == "user" && it.originMessageId == user.messageId }
         if (existing != null) return markExistingAttempt(session, existing, purpose)
         val pending = session.turns.find { it.id == session.pendingTurnId }
         val hasPendingAssessment = pending?.purpose in setOf("attempt", "report")
         require(purpose != "attempt" || session.pendingTurnId == null) { "Save feedback on the previous attempt first" }
-        val assessment = session.assessment.takeIf { session.status == "active" }
+        val assessment = session.assessment.takeIf { session.status == "active" && !teachingRequest }
             ?.takeIf { hasTraceableAssessment(session, it.id) }
         require(purpose != "attempt" || assessment != null) { "Save a verification question before an attempt" }
         val turn = CoachTurn(UUID.randomUUID().toString(), "user", text, session.mode,
@@ -84,9 +94,13 @@ object CoachTeachingProtocol {
     private fun createAssessment(state: CoachState, session: CoachSession, turn: CoachTurn, data: JSONObject,
         mode: String, now: Long): CoachAssessment {
         require(mode in setOf("practice", "review")) { "Verification questions require practice or review mode" }
-        val dimension = data.getString("dimension")
+        val dimension = data.optString("dimension")
         require(dimension in DIMENSIONS) { "Choose understanding or application evidence" }
-        require(session.turns.none { it.role == "coach" && it.purpose == "assessment" && it.text.trim() == turn.text.trim() }) {
+        require(CoachLessonGuide.canCheck(session, dimension)) {
+            "This turn is for teaching, not another check of $dimension. Give feedback without assessment, then explain a boundary or next concept. Do not ask for a rewrite."
+        }
+        val key = CoachLessonGuide.questionKey(turn.text)
+        require(session.turns.none { it.role == "coach" && it.purpose == "assessment" && CoachLessonGuide.questionKey(it.text) == key }) {
             "Independent practice needs a new question"
         }
         val reviewId = if (data.isNull("reviewOfSessionId")) "" else data.optString("reviewOfSessionId") // null 表示不是复习题
@@ -102,6 +116,8 @@ object CoachTeachingProtocol {
             require(previous.course.version == session.course.version && hasImmediateEvidence(previous, dimension)) {
                 "A delayed review needs valid earlier independent evidence in the same dimension"
             }
+            require(previous.turns.none { it.purpose == "assessment" && !it.sourceInvalidated &&
+                CoachLessonGuide.questionKey(it.text) == key }) { "Change a key condition for a delayed check. Do not reuse the original question." }
             true
         }
         return CoachAssessment(UUID.randomUUID().toString(), turn.id, dimension, reviewId, isDelayed)

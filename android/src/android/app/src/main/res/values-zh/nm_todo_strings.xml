@@ -1,6 +1,14 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="nm_todo_title">待办</string>
+    <string name="nm_todo_widget_pin">添加到桌面</string>
+    <string name="nm_todo_widget_manual">长按桌面空白处，打开小组件，在Nivo下选择“待办”。</string>
+    <string name="nm_todo_widget_description">在桌面查看、新建和完成待办。</string>
+    <string name="nm_todo_widget_done">今天已完成%1$d项</string>
+    <string name="nm_todo_widget_next">下一页，当前第%1$d页，共%2$d页</string>
+    <string name="nm_todo_widget_clear_today">今天没有待处理的任务</string>
+    <string name="nm_todo_widget_clear">暂无待处理的任务</string>
+    <string name="nm_todo_widget_retry">待办加载失败，点此重试</string>
     <string name="nm_todo_list">任务列表</string>
     <string name="nm_todo_calendar">日历</string>
     <string name="nm_todo_quadrants">四象限</string>

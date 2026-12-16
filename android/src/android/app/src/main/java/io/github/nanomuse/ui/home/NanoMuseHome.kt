@@ -143,7 +143,8 @@ fun NanoMuseHome(
         if (restoredImmersiveEpoch == focusOwnerEpoch) return@LaunchedEffect
         restoredImmersiveEpoch = focusOwnerEpoch
         // 明确的心得点击优先，不能在主导航打开编辑器前重新弹出计时窗口。
-        if (HomeBus.focusReflection.value != null) return@LaunchedEffect
+        if (HomeBus.focusReflection.value != null || io.github.nanomuse.widget.WidgetLinks.pending.value != null ||
+            io.github.nanomuse.todo.widget.TodoWidgetActions.destination.value != null) return@LaunchedEffect
         try {
             val focusStore=io.github.nanomuse.focus.FocusStore.get(context)
             val backgrounds=io.github.nanomuse.focus.FocusBackdropStore(context,focusStore.ownerKey,focusStore.ownerEpoch)
@@ -215,13 +216,15 @@ fun NanoMuseHome(
             try {
                 // 要开新课节时先由备课角色准备今天的教案；续上已有课节直接进入。
                 if (io.github.nanomuse.coach.CoachLessonPrep.startsNewLesson(context, courseId, request.choice)) {
+                    io.github.nanomuse.coach.CoachConversationCoordinator.checkBeforePrep(
+                        context, chatRepository, providerRepository, courseId, request.expectedStart)
                     io.github.nanomuse.ui.coach.CoachUi.preparing.value = courseId
                     io.github.nanomuse.coach.CoachLessonPrep.ensureToday(context, providerRepository, courseId,
-                        request.minutes, request.need)
+                        request.minutes, request.need, request.expectedStart)
                 }
                 io.github.nanomuse.ui.coach.CoachUi.preparing.value = null
                 val id = io.github.nanomuse.coach.CoachConversationCoordinator.open(
-                    context, chatRepository, providerRepository, courseId, request.choice)
+                    context, chatRepository, providerRepository, courseId, request.choice, request.expectedStart)
                 // 等待落盘期间已经离开教练页、换了技能或换了对话，就不再把人拉过去；练习留在抽屉里。
                 if (tab != fromTab || chatSessionId != fromSession ||
                     io.github.nanomuse.ui.coach.CoachUi.selectedCourseId.value != courseId) {
@@ -710,6 +713,7 @@ fun NanoMuseHome(
                                 HomeTab.MOSAIC -> io.github.nanomuse.ui.mosaic.MosaicTab(
                                     onOpenDrawer = { openDrawer() },
                                     onOpenEditor = { navController.safeNavigate(it) },
+                                    onAwaitNavigation = { HomeShell.awaitResumed(navController) },
                                     bottomInset = pageBottom,
                                 )
                                 HomeTab.FOCUS -> io.github.nanomuse.ui.focus.FocusTab(header = header, bottomInset = pageBottom)

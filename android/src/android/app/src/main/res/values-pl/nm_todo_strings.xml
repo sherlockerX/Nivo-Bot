@@ -85,4 +85,12 @@
     <string name="nm_todo_import_summary">Zaimportowano %1$d rekordów zadań i zachowano %2$d istniejących rekordów. %3$d powiązanych zapisków nie istnieje lub zostało usuniętych, więc ich powiązań nie przywrócono. Historia ukończenia zadań została zachowana.</string>
     <string name="nm_todo_unlink">Odłącz zadanie</string>
     <string name="nm_external_prompt_review_draft">Bieżący szkic lub edycja zostały zachowane. Sprawdź je na czacie przed rozpoczęciem tego żądania.</string>
+    <string name="nm_todo_widget_pin">Dodaj do ekranu głównego</string>
+    <string name="nm_todo_widget_manual">Przytrzymaj ekran główny i wybierz Widżety, Nivo i Zadania.</string>
+    <string name="nm_todo_widget_description">Przeglądaj, dodawaj i kończ zadania na ekranie głównym.</string>
+    <string name="nm_todo_widget_done">Dziś gotowe: %1$d</string>
+    <string name="nm_todo_widget_next">Dalej, strona %1$d z %2$d</string>
+    <string name="nm_todo_widget_clear_today">Na dziś wszystko zrobione</string>
+    <string name="nm_todo_widget_clear">Brak oczekujących zadań</string>
+    <string name="nm_todo_widget_retry">Nie udało się wczytać. Dotknij, aby ponowić.</string>
 </resources>

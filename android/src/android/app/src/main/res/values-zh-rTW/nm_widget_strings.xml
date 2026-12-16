@@ -1,0 +1,8 @@
+<resources>
+    <string name="nm_widget_manual">長按主畫面空白處，開啟小工具，然後在Nivo中選擇「%1$s」。</string>
+    <string name="nm_widget_duration">%1$d分鐘，點按可切換時長</string>
+    <string name="nm_widget_switch_course">切換能力</string>
+    <string name="nm_widget_focus_description">選擇待辦，開始、暫停或繼續專注計時。</string>
+    <string name="nm_widget_mosaic_description">寫下心得、拍照，或從相簿選取照片。</string>
+    <string name="nm_widget_coach_description">選擇能力，開始、繼續或回顧今天的訓練。</string>
+</resources>

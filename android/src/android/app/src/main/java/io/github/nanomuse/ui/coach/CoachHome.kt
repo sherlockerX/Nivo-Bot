@@ -47,41 +47,43 @@ import java.time.ZoneId
  * 教练首页：先给出要继续的那一节，再列出全部技能。每张技能卡只显示当前单元、
  * 进度和今天的状态，完整档案点开后再看，避免首页一次铺开所有内容。
  */
-internal fun LazyListScope.coachHomeItems(state: CoachState, isOpening: Boolean, onOpenPractice: (String) -> Unit) {
-    item(key = "home_intro") {
-        Text(stringResource(R.string.nm_coach_home_intro), style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp))
-    }
-    item(key = "home_continue") { ContinueCard(state, isOpening, onOpenPractice) }
+internal fun LazyListScope.coachHomeItems(state: CoachState, isOpening: Boolean, onOpenPractice: (String) -> Unit, today: String) {
+    item(key = "home_continue") { ContinueCard(state, isOpening, onOpenPractice, today) }
     if (state.tracks.isNotEmpty()) item(key = "home_skills_label") {
         Text(stringResource(R.string.nm_coach_home_skills, state.tracks.size), style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
     }
     items(state.tracks, key = { "home_skill:${it.course.id}" }, contentType = { "coach_skill_card" }) { track ->
-        SkillCard(state, track)
+        SkillCard(state, track, today)
     }
     item(key = "home_add") { AddSkillCard(isEmpty = state.tracks.isEmpty()) }
 }
 
 /** 有未完成的课节时，首页最上方只给一个继续入口，指向最近练过的那项技能。 */
 @Composable
-private fun ContinueCard(state: CoachState, isOpening: Boolean, onOpenPractice: (String) -> Unit) {
+private fun ContinueCard(state: CoachState, isOpening: Boolean, onOpenPractice: (String) -> Unit, today: String) {
     val zone = ZoneId.systemDefault()
-    val today = CoachDay.key(System.currentTimeMillis(), zone)
-    val open = remember(state, today) {
-        state.tracks.filter { !it.paused }.mapNotNull { track ->
+    val open = remember(state, today, zone) {
+        state.tracks.filter { it.canStartLesson() }.mapNotNull { track ->
             val facts = CoachSkillProfile.today(state, track.course.id, today, zone)
             facts.openLesson?.let { track to it }
         }.maxByOrNull { it.first.lastPracticedAt }
     } ?: return
     val (track, lesson) = open
     val unit = track.course.units.firstOrNull { it.id == lesson.unitId }
+    val date = CoachDay.of(lesson, zone)
+    val task = state.plans.firstOrNull { it.id == lesson.planId && it.matchesUnit(track) }?.task
     Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = RoundedCornerShape(22.dp), color = MuseTones.fill) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.nm_coach_home_continue_label), style = MaterialTheme.typography.labelMedium,
+            Text(stringResource(if (date == today) R.string.nm_coach_home_continue_label else R.string.nm_coach_home_status_unfinished),
+                style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(track.course.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-            unit?.let { Text(it.title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            unit?.let { Text(it.title, style = MaterialTheme.typography.bodyMedium) }
+            if (!task.isNullOrBlank() && task != unit?.title) {
+                Text(task, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             MusePrimaryButton(text = stringResource(R.string.nm_coach_profile_continue), enabled = !isOpening, onClick = {
                 CoachUi.requestStart(CoachStartRequest(track.course.id, CoachOpenChoice.CONTINUE))
                 onOpenPractice(track.course.id)
@@ -92,12 +94,12 @@ private fun ContinueCard(state: CoachState, isOpening: Boolean, onOpenPractice: 
 
 /** 一项技能的摘要卡：当前单元、达成进度和今天的状态；点开进入技能档案。 */
 @Composable
-private fun SkillCard(state: CoachState, track: CoachTrack) {
+private fun SkillCard(state: CoachState, track: CoachTrack, today: String) {
     val context = LocalContext.current
     val total = track.course.units.size
     val index = track.course.units.indexOfFirst { it.id == track.currentUnitId }
     val unit = track.course.units.getOrNull(index)
-    val status = skillStatus(state, track)
+    val status = skillStatus(state, track, today)
     Surface(onClick = { CoachUi.openSkill(context, track.course.id) },
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         shape = RoundedCornerShape(20.dp), color = MuseTones.surface, border = BorderStroke(1.dp, MuseTones.hairline.copy(alpha = .65f))) {
@@ -118,13 +120,12 @@ private fun SkillCard(state: CoachState, track: CoachTrack) {
 }
 
 @Composable
-private fun skillStatus(state: CoachState, track: CoachTrack): String? {
+private fun skillStatus(state: CoachState, track: CoachTrack, today: String): String? {
     if (track.paused) return stringResource(R.string.nm_coach_home_status_paused)
     if (track.course.needsCriteriaReview || track.course.units.any { it.needsCriteriaReview }) {
         return stringResource(R.string.nm_coach_home_status_review)
     }
     val zone = ZoneId.systemDefault()
-    val today = CoachDay.key(System.currentTimeMillis(), zone)
     return when (CoachSkillProfile.today(state, track.course.id, today, zone).state) {
         CoachTodayState.IN_PROGRESS -> stringResource(R.string.nm_coach_home_status_in_progress)
         CoachTodayState.EARLIER_UNFINISHED -> stringResource(R.string.nm_coach_home_status_unfinished)

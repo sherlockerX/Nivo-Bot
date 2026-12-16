@@ -53,6 +53,7 @@ internal fun todoViewIcon(view: TodoView): ImageVector = when (view) {
  */
 @Composable
 fun TodoHeader(onOpenDrawer: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val view by TodoUi.view.collectAsState()
     val isSearching by TodoUi.searchOpen.collectAsState()
     var isMenuOpen by remember { mutableStateOf(false) }
@@ -88,6 +89,9 @@ fun TodoHeader(onOpenDrawer: () -> Unit) {
                     }
                 }
                 HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MuseTones.hairline)
+                DropdownMenuItem(text = { Text(stringResource(R.string.nm_todo_widget_pin)) },
+                    leadingIcon = { Icon(Icons.Outlined.Widgets, null) },
+                    onClick = { isMenuOpen = false; io.github.nanomuse.todo.widget.TodoWidgetActions.pin(context) })
                 TodoMenuGroupTitle(stringResource(R.string.nm_todo_menu_data))
                 DropdownMenuItem(text = { Text(stringResource(R.string.nm_todo_export)) }, leadingIcon = { Icon(Icons.Outlined.FileUpload, null) },
                     onClick = { isMenuOpen = false; TodoUi.backupAction.value = "export" })

@@ -36,6 +36,25 @@ class CoachCommandServiceTest {
         assertEquals("尚未发送", service.state.value.sessions.single().draft)
     }
 
+    @Test fun should_keep_real_action_open_when_report_is_only_a_future_plan() {
+        val service = service()
+        run(service, "start")
+        val lesson = service.state.value.sessions.single()
+        val actionId = run(service, "action_plan", lesson.id, "给合作者发出进度确认邮件").targetId
+        for (message in listOf("我计划下周再做", "我会发邮件的", "I'm going to send it tomorrow.")) {
+            val result = run(service, "action_report", actionId, message,
+                user = CoachUserInput("report-${message.hashCode()}", message))
+            assertFalse(result.message, result.success)
+            assertEquals("planned", service.state.value.actions.single().status)
+            assertTrue(service.state.value.sessions.single().turns.none { it.context == "reported_real" })
+        }
+        val report = "今天我把进度确认邮件发给了合作者"
+        assertTrue(run(service, "action_report", actionId, report,
+            user = CoachUserInput("report-done", report)).success)
+        assertEquals("reported", service.state.value.actions.single().status)
+        assertEquals("reported_real", service.state.value.sessions.single().turns.last().context)
+    }
+
     @Test fun should_reject_invented_evidence_and_preserve_first_answer() {
         val service = service()
         run(service, "start")

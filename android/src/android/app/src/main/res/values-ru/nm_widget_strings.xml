@@ -1,0 +1,8 @@
+<resources>
+    <string name="nm_widget_manual">Нажмите и удерживайте пустое место на главном экране, откройте виджеты и выберите «%1$s» в Nivo.</string>
+    <string name="nm_widget_duration">%1$d мин. Нажмите, чтобы изменить длительность.</string>
+    <string name="nm_widget_switch_course">Сменить навык</string>
+    <string name="nm_widget_focus_description">Выберите задачу и запустите, приостановите или продолжите таймер фокуса.</string>
+    <string name="nm_widget_mosaic_description">Запишите вывод, сделайте фото или выберите его из галереи.</string>
+    <string name="nm_widget_coach_description">Выберите навык, чтобы начать, продолжить или просмотреть сегодняшнюю тренировку.</string>
+</resources>

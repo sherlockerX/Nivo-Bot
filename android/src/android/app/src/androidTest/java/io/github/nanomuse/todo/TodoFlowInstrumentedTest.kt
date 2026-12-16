@@ -92,6 +92,45 @@ class TodoFlowInstrumentedTest {
         TodoUi.backupAction.value = null
     }
 
+    /** 仅在已固定组件的独立模拟器上运行，验证真实桌面的按钮、过滤、分页和回写。 */
+    @Test fun should_refreshAndCompleteTasks_onPinnedHomeWidget() = runBlocking {
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("pinnedWidget") == "true")
+        val titles = listOf("确认组会时间", "整理本周实验记录", "预约图书馆座位", "给家里打电话", "跑步三公里", "归档参考文献", "准备周末采购清单")
+        val fixtures = titles.mapIndexed { index, title ->
+            store.saveTask(TodoTask(ownerKey = store.ownerKey, title = title,
+                dueDay = when (index) { 0 -> today - 1; 1 -> today; 6 -> today + 2; else -> null },
+                scheduledDay = if (index == 2) today else null,
+                status = if (index == 1) "in_progress" else "todo"), "$prefix-$index").also { taskIds += it.id }
+        }
+        // 重复按Home会把已显示组件的桌面退回首屏，先检查当前页。
+        val add = label("nm_todo_new_task")
+        if (findText(add) == null) {
+            instrumentation.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME)
+            waitFor { nodes().any { it.isScrollable } }
+            if (findText(add) == null) nodes().first { it.isScrollable }.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+        }
+        waitForText(add)
+        waitForText(titles.first())
+        screenshot("widget-home")
+        val pages = nodes().mapNotNull { it.text?.toString() }.first { it.startsWith("1/") }.substringAfter('/').substringBefore(' ').toInt()
+        for (page in 1 until pages) {
+            clickText("$page/$pages ›")
+            waitForText("${page + 1}/$pages ›")
+        }
+        waitForText(titles.last())
+        screenshot("widget-page-two")
+        clickText(label("nm_todo_filter_all") + " ⇄")
+        waitForText(titles.first())
+        waitFor { findText(titles.last()) == null }
+        screenshot("widget-today")
+        clickText(label("nm_todo_confirm_done") + ": " + titles.first())
+        waitFor { runBlocking { store.task(fixtures.first().id)?.status == "done" } && findText(titles.first()) == null }
+        screenshot("widget-completed")
+        clickText(label("nm_todo_section_today") + " ⇄")
+        waitForText(titles[1])
+        assertEquals("in_progress", store.task(fixtures[1].id)?.status)
+    }
+
     @Test fun should_createEditAndOpenEveryView_throughVisibleControls() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity -> activity.setContent {

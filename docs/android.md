@@ -48,6 +48,14 @@ folder; failed ownership queries report an error with a retry instead of exposin
 
 Open **Tasks** in the bar at the bottom. The upper-right menu opens Calendar, Priority matrix, Groups, Status and Completion statistics. Create a task with a title, then optionally add notes, a planned date, a due date, one group and multiple tags. Important and urgent are explicit choices. A due date does not create a reminder or scheduled AI run.
 
+Choose **Tasks → upper-right menu → Add to home screen** or long press the home screen and choose **Widgets → Nivo → Tasks**. Tap the filter to switch between all unfinished tasks and Today (overdue, due today or planned for today or earlier). Each widget remembers its own filter and page. Tap the page number to advance, the heading to open the list, a title to see details or **+** to create a task planned for today. Tapping the circle completes the task immediately. To undo, reopen it under Completed in the app. The widget shows titles on your home screen, without notes or tags.
+
+### Home screen widgets
+
+Add Focus from **Focus → More → Add to home screen**, or choose it in the Android widget picker. It lets you choose a task, select a 5, 25, 45 or 60 minute timer, and start, pause or resume it from the home screen. It uses the app's existing focus session, so ending a timer does not complete its linked task. During a forced-focus session the widget only opens the active session; it does not expose pause or finish controls. With exact-alarm access, the widget shows a live system countdown. Without it, the widget shows the estimated end time instead, so a delayed system alarm cannot make the display run below zero. Elapsed time still uses the monotonic clock and is capped at the selected duration; the completion notification may be late without exact-alarm access.
+
+Daily fragments opens a text draft, camera or Android photo picker. The draft is retained when you leave and reopen it; the widget shows today's saved-record count, not private text or photos. Add it from **Daily fragments → More → Add to home screen**, or choose it in the system widget picker. Today's practice follows a selected skill and its current unit. The primary action opens the exact start or continuation that was shown when the widget was updated; if the course, unit, day, account or open lesson changes while preparation is running, the app asks you to reopen the course rather than starting a different lesson. Add Today's practice from **Coach → Settings → Add to home screen**, or use the system widget picker. A model must be configured before a new teaching conversation is created.
+
 Tasks use a shared light/dark palette, status summaries and compact search. The floating quick-add capsule uses the same canvas and bottom fade as Ideas; the list reserves its measured height, including multi-line input and the keyboard. Tap the task's status control to complete or reopen it, or the capsule's options icon to open the full editor. Calendar dates are selectable and clearable; large text uses a scrollable date strip. The priority matrix opens each quadrant's task list. Task details and editing use scrollable bottom sheets.
 
 Groups and tags now have a saved directory. In the editor, tap Group for a single choice or Tags for multiple choices, search existing names, or explicitly create a new name. Created names stay available even when you cancel the task editor or delete the task. The upper-right **Groups and tags** module lets you create categories before using them. Empty groups also appear in the Groups view. Existing task categories are collected during the database upgrade; model-created tasks use the same directory.
@@ -74,13 +82,21 @@ The Coach page uses the chat canvas and compact upper-right actions; course and 
 The Coach page opens on a list of your skills. When a lesson is unfinished, **Today's lesson**
 continues it. Each skill card shows its name, current unit and one status line. *Add a skill*
 opens the course library, where you design a skill with AI and review drafts and sources.
-Tapping a skill opens its profile: progress, pause or review actions, today's training, the unit
-checklist, current performance and past lessons by date. **Start** or **Continue** stays at the
+Tapping a skill opens today's lesson or result, followed by performance, the unit list and history.
+All 121 built-in units have Chinese reading notes covering the mechanism, limits and a contrasting example.
+Previewing a unit never starts a conversation or changes progress. **Start** or **Continue** stays at the
 bottom while the profile scrolls, using the same duration and material choices as the preparation
 panel. Paused courses and courses awaiting review do not offer training; preparation or opening
 a chat disables duplicate starts. The training calendar and Coach settings stay in the header.
 Preparation explanations are under **How it works**. Only the training action opens a conversation;
 viewing a skill or its units never marks progress.
+
+Expand the lesson title in Daily practice to ask for the principle, a counterexample or the next
+explanation. These requests are not answers. A saved answer awaiting feedback has a separate
+**Resume feedback** action. Checks stop at an independent success or two attempts per dimension
+in the same lesson. A simulation can satisfy a practice criterion without satisfying a real action.
+Deferred tasks stay on file without taking over the next lesson. A delayed check requires at least
+24 hours after the earlier lesson ended. You decide when to advance after meeting the criteria.
 
 *Coach settings* says what the lesson-preparation agent does and what it cannot do, turns it on or off (off means lessons use the course's basic exercise without a model call), chooses its model (the chat's default unless you pick another text model) and sets the default lesson length. It also lists the skills each course loads with their versions, the last five preparations with the model, number of calls, time taken or the reason the basic exercise was used, and links to the course library, the training calendar and the legacy training settings.
 
@@ -459,6 +475,8 @@ The Coach tab is the skill profile and archive. Its upper-right controls open ev
 Teaching supports connected explanations, mechanisms, examples, competing theories, counterexamples and free questions before practice. Psychology, psychoanalysis and philosophy have distinct evidence boundaries: interpretations of a case are hypotheses, not proof of another person's hidden motives. The app supplies this protocol to the user's model; teaching quality still depends on that model and needs real-provider evaluation.
 
 Understanding and application are checked separately using exact saved user quotations. A formal independent attempt needs a question saved before the answer. Hinted answers, simulated responses, reported real actions and delayed reviews remain distinguishable. Final demonstrated status requires both dimensions and a valid review at least 24 hours later, timed by the host. Ending a lesson does not certify mastery or automatically advance the unit.
+
+Reporting a real-world action requires a description of something already done. Clear future plans and statements that the action has not happened keep the action open. A message may mention unfinished work and still report a separately described completed action; the coach then checks the quoted report against the course criteria.
 
 ### Daily lessons and lesson plans {#coach-daily-lessons}
 

@@ -85,4 +85,12 @@
     <string name="nm_todo_import_summary">%1$d registros de tarefas importados e %2$d registros existentes mantidos. %3$d fragmentos vinculados estão ausentes ou excluídos, então esses vínculos não foram restaurados. O histórico de conclusão foi mantido.</string>
     <string name="nm_todo_unlink">Desvincular tarefa</string>
     <string name="nm_external_prompt_review_draft">Seu rascunho ou edição foi mantido. Revise no chat antes de iniciar esta solicitação.</string>
+    <string name="nm_todo_widget_pin">Adicionar à tela inicial</string>
+    <string name="nm_todo_widget_manual">Toque e segure a tela inicial e selecione Widgets, Nivo e Tarefas.</string>
+    <string name="nm_todo_widget_description">Confira, adicione e conclua tarefas na tela inicial.</string>
+    <string name="nm_todo_widget_done">Concluídas hoje: %1$d</string>
+    <string name="nm_todo_widget_next">Próxima página, página %1$d de %2$d</string>
+    <string name="nm_todo_widget_clear_today">Nada pendente para hoje</string>
+    <string name="nm_todo_widget_clear">Nenhuma tarefa pendente</string>
+    <string name="nm_todo_widget_retry">Falha ao carregar. Toque para tentar de novo.</string>
 </resources>

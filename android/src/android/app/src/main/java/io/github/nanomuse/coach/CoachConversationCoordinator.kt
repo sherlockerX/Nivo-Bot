@@ -14,6 +14,7 @@ import io.github.nanomuse.chat.GroupNamePolicy
 import io.github.nanomuse.chat.SessionDeleteGuard
 import io.github.nanomuse.sync.ConversationSync
 import io.github.nanomuse.sync.SyncDatabase
+import java.time.ZoneId
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -24,40 +25,67 @@ import org.json.JSONObject
 /** 打开训练时对昨天未完课节的处理；默认接着原课节。 */
 enum class CoachOpenChoice { CONTINUE, START_TODAY }
 
+/** 只将真实的消息补录故障交给档案重试入口。 */
+internal class CoachArchiveFailure(message: String) : IllegalStateException(message)
+
 /** 专题、会话和课次的可恢复入口；导航与首次教学发送由界面宿主负责。 */
 object CoachConversationCoordinator {
     const val GROUP_ID = "daily-practice"
     const val SESSION_SOURCE = "coach_practice"
     private val opening = Mutex()
 
+    /** 只为新课检查模型。已经写入聊天库、但还没来得及绑定的专题仍可恢复。 */
+    internal suspend fun checkBeforePrep(context: Context, repo: ChatRepository, providers: ProviderRepository,
+        courseId: String, expected: CoachStartExpectation?) = withContext(Dispatchers.IO) {
+        val state = CoachRuntime.service(context.applicationContext).state.value
+        CoachLessonPrep.requireCurrentTarget(context, state, courseId, expected)
+        modelForNewChat(context, repo, providers, CoachSkillProfile.topic(state, courseId))
+        Unit
+    }
+
+    private suspend fun modelForNewChat(context: Context, repo: ChatRepository, providers: ProviderRepository,
+        topic: CoachTopic?): CoachLessonPrep.ConversationModel? {
+        if (topic != null && (topic.chatSessionId.isNotBlank() || repo.getSession(conversationId(topic.id)) != null)) return null
+        providers.awaitConfigLoaded()
+        return CoachLessonPrep.conversationModel(providers)
+            ?: error(context.getString(R.string.nm_growth_routine_needs_model))
+    }
+
     /** 主动打开课程时建立或复用专题聊天，并开始或恢复课次。 */
     suspend fun open(context: Context, repo: ChatRepository, providers: ProviderRepository,
-        courseId: String, choice: CoachOpenChoice = CoachOpenChoice.CONTINUE): String = withContext(Dispatchers.IO) {
+        courseId: String, choice: CoachOpenChoice = CoachOpenChoice.CONTINUE,
+        expectedStart: CoachStartExpectation? = null): String = withContext(Dispatchers.IO) {
         opening.withLock {
             ConversationSync.exclusive {
-                openInAccount(context.applicationContext, repo, providers, courseId, choice)
+                openInAccount(context.applicationContext, repo, providers, courseId, choice, expectedStart)
             }
         }
     }
 
     private suspend fun openInAccount(context: Context, repo: ChatRepository,
-        providers: ProviderRepository, courseId: String, choice: CoachOpenChoice): String {
-        repo.attachCoachContext(context)
+        providers: ProviderRepository, courseId: String, choice: CoachOpenChoice,
+        expectedStart: CoachStartExpectation?): String {
         val owner = AccountData.key(context)
         val epoch = CoachRuntime.epoch.value
+        requireAccount(context, owner, epoch)
+        repo.attachCoachContext(context)
         repo.recoverCoachDeletionsLocked()
+        requireAccount(context, owner, epoch)
         val service = CoachRuntime.service(context)
+        requireExpectedStart(context, service, courseId, expectedStart, owner, epoch)
+        val newConversationModel = modelForNewChat(context, repo, providers, CoachSkillProfile.topic(service.state.value, courseId))
+        requireExpectedStart(context, service, courseId, expectedStart, owner, epoch)
         val topic = selectTopic(service, courseId)
         val chatId = topic.chatSessionId.ifBlank { conversationId(topic.id) }
         requireVisible(chatId)
-        requireAccount(context, owner, epoch)
         val existing = repo.getSession(chatId)
         if (topic.chatSessionId.isNotBlank() && existing == null) {
             checked(service.invalidateConversation(chatId, "conversation_deleted"))
             error("This topic conversation was deleted. Open the course again to start a new topic.")
         }
         requireOwner(context, chatId, owner)
-        if (existing == null) createConversation(context, repo, providers, topic, chatId, owner, epoch)
+        if (existing == null) createConversation(context, repo, topic, chatId, owner, epoch,
+            checkNotNull(newConversationModel) { context.getString(R.string.nm_growth_routine_needs_model) })
         else if (topic.chatSessionId.isBlank()) {
             require(existing.source == SESSION_SOURCE && existing.id == conversationId(topic.id)) {
                 "The conversation identity is already in use"
@@ -67,30 +95,121 @@ object CoachConversationCoordinator {
         requireAccount(context, owner, epoch)
         requireVisible(chatId)
         checked(service.bindTopicConversation(topic.id, chatId))
-        val currentLesson = topic.activeSessionId?.let { id -> service.state.value.sessions.find { it.id == id } }
-        // 课程改版后锁定的旧课只供回看，恢复会被拒绝并卡住专题；交给 start_lesson 按新标准开始新课。
-        if (currentLesson?.status == "paused" && !currentLesson.requiresCourseReview &&
-            currentLesson.course.version == service.state.value.tracks.find { it.course.id == currentLesson.course.id }?.course?.version) {
-            execute(service, "resume_session", currentLesson.id)
-        }
-        CoachConversationArchive.retryLocked(context, repo, chatId)?.let { error(it) }
-        val zone = java.time.ZoneId.systemDefault()
-        val today = CoachDay.key(System.currentTimeMillis(), zone)
-        val bound = service.state.value.topics.single { it.id == topic.id }
-        val open = bound.activeSessionId?.let { id -> service.state.value.sessions.find { it.id == id } }
-            ?.takeIf { it.status in CoachSkillProfile.OPEN_STATUSES }
-        // 「开始今天」只封存更早日期的课节；同一天的课节始终续上，重复点击不产生第二节。
-        if (choice == CoachOpenChoice.START_TODAY && open != null && CoachDay.of(open, zone).let { it.isNotBlank() && it != today }) {
-            execute(service, "seal_lesson", open.id)
-        }
-        val stillOpen = service.state.value.topics.single { it.id == topic.id }.activeSessionId
-            ?.let { id -> service.state.value.sessions.find { it.id == id } }?.takeIf { it.status in CoachSkillProfile.OPEN_STATUSES }
-        if (stillOpen == null) execute(service, "retarget_topic", topic.id)
-        val lessonId = execute(service, "start_lesson", topic.id)
-        if (service.state.value.sessions.single { it.id == lessonId }.status == "paused") {
-            execute(service, "resume_session", lessonId)
+        requireExpectedStart(context, service, courseId, expectedStart, owner, epoch)
+        openBoundLesson(service, chatId, choice) {
+            val problem = CoachConversationArchive.retryLocked(context, repo, chatId)
+            if (problem == null) requireExpectedStart(context, service, courseId, expectedStart, owner, epoch)
+            problem
         }
         return chatId
+    }
+
+    /** 当前练习聊天续课；返回新课ID。恢复或并发重复打开时不重复发送开场白。 */
+    internal suspend fun startInChat(context: Context, repo: ChatRepository, providers: ProviderRepository,
+        chatId: String, epoch: Long): String? = withContext(Dispatchers.IO) {
+        val app = context.applicationContext
+        val owner = AccountData.key(app)
+        requireAccount(app, owner, epoch)
+        requireVisible(chatId)
+        val service = CoachRuntime.service(app)
+        val topic = service.activeBinding(chatId)
+        val state = service.state.value
+        val previous = state.sessions.lastOrNull { it.topicId == topic.id }
+        val track = state.track(topic.courseId)
+        // 模型备课不占用账户或开课互斥锁；备课结束后重新核对绑定和课次。
+        if (state.openLesson(topic) == null && !track.paused && !track.course.needsCriteriaReview &&
+            track.course.units.none { it.needsCriteriaReview }) {
+            requireOwner(app, chatId, owner)
+            requireAccount(app, owner, epoch)
+            val zone = ZoneId.systemDefault()
+            val today = CoachDay.key(System.currentTimeMillis(), zone)
+            val plan = state.plans.lastOrNull { it.courseId == topic.courseId && it.localDate == today &&
+                it.unitId == track.currentUnitId && it.courseVersion == track.course.version && it.status == "adopted" }
+            CoachLessonPrep.ensureToday(app, providers, topic.courseId,
+                plan?.minutes ?: CoachPrepSettings.read(app).defaultMinutes, plan?.need.orEmpty())
+        }
+        opening.withLock {
+            ConversationSync.exclusive {
+                requireAccount(app, owner, epoch)
+                requireVisible(chatId)
+                requireOwner(app, chatId, owner)
+                check(repo.getSession(chatId) != null && service.activeBinding(chatId).id == topic.id) {
+                    app.getString(R.string.nm_coach_chat_reopen)
+                }
+                val currentState = service.state.value
+                val latest = currentState.sessions.lastOrNull { it.topicId == topic.id }
+                // 另一入口抢先开课时只复用结果；备课期间有了追问或更换单元则让用户重新选择。
+                if (latest?.id != previous?.id) return@exclusive null
+                val currentTrack = currentState.track(topic.courseId)
+                check(latest?.revision == previous?.revision && currentTrack.currentUnitId == track.currentUnitId &&
+                    currentTrack.course.version == track.course.version) { app.getString(R.string.nm_coach_chat_reopen) }
+                openBoundLesson(service, chatId, CoachOpenChoice.CONTINUE) {
+                    CoachConversationArchive.retryLocked(app, repo, chatId)
+                }
+            }
+        }
+    }
+
+    private fun CoachCommandService.activeBinding(chatId: String): CoachTopic =
+        topicForConversation(chatId)?.takeIf { it.status == "active" } ?: error("Reopen this practice conversation")
+
+    /** 结课前先补录消息；若刚恢复了待评答卷，保留当前课节并交给聊天展示恢复入口。 */
+    internal suspend fun endInChat(context: Context, repo: ChatRepository, chatId: String,
+        lessonId: String, epoch: Long) = withContext(Dispatchers.IO) {
+        ConversationSync.exclusive {
+            check(CoachRuntime.epoch.value == epoch) { context.getString(R.string.nm_coach_chat_reopen) }
+            requireVisible(chatId)
+            CoachConversationArchive.retryLocked(context, repo, chatId)?.let { throw CoachArchiveFailure(it) }
+            val service = CoachRuntime.service(context)
+            val topic = service.activeBinding(chatId)
+            val state = service.state.value
+            val session = state.session(lessonId)
+            if (session.status == "complete") return@exclusive
+            check(topic.activeSessionId == lessonId && session.topicId == topic.id) {
+                context.getString(R.string.nm_coach_chat_reopen)
+            }
+            if (session.pendingFeedbackId() != null) return@exclusive
+            checked(service.execute(CoachCommand("end_lesson", "host-end:${UUID.randomUUID()}", state.revision,
+                lessonId), scope = CoachConversationScope(chatId)))
+            Unit
+        }
+    }
+
+    /** 按钮只发给仍在前台的原课次；迟到的重试不能变成下一次答卷的点评。 */
+    internal fun acceptsShortcut(state: CoachState, chatId: String, lessonId: String, feedbackId: String?): Boolean {
+        val topic = state.topics.singleOrNull { it.chatSessionId == chatId && chatId.isNotBlank() && it.status == "active" }
+            ?: return false
+        if (topic.activeSessionId != lessonId || state.track(topic.courseId).paused) return false
+        val current = state.openLesson(topic) ?: return false
+        return current.status == "active" && current.pendingFeedbackId() == feedbackId
+    }
+
+    private fun CoachState.openLesson(topic: CoachTopic): CoachSession? = topic.activeSessionId?.let { id ->
+        sessions.singleOrNull { it.id == id && it.topicId == topic.id }?.takeIf { it.canContinue(track(topic.courseId)) }
+    }
+
+    /** 教练页和聊天共用此入口。先恢复未完成课节再补录，只有新课跟随当前单元。调用方持有账户锁。 */
+    internal suspend fun openBoundLesson(service: CoachCommandService, chatId: String, choice: CoachOpenChoice,
+        retryArchive: suspend () -> String?): String? {
+        val topic = service.activeBinding(chatId)
+        val current = service.state.value.openLesson(topic)
+        if (current?.status == "paused") execute(service, "resume_session", current.id)
+        retryArchive()?.let { throw CoachArchiveFailure(it) }
+        val zone = ZoneId.systemDefault()
+        val today = CoachDay.key(System.currentTimeMillis(), zone)
+        val bound = service.activeBinding(chatId)
+        check(bound.id == topic.id) { "The topic changed; reopen this practice conversation" }
+        val open = service.state.value.openLesson(bound)
+        // 「开始今天」只封存更早日期的课节；同一天的课节始终续上，重复点击不产生第二节。
+        if (open != null) {
+            val date = CoachDay.of(open, zone)
+            if (choice != CoachOpenChoice.START_TODAY || date.isBlank() || date == today) return null
+            execute(service, "seal_lesson", open.id)
+        }
+        if (bound.unitId != service.state.value.track(bound.courseId).currentUnitId) {
+            execute(service, "retarget_topic", bound.id)
+        }
+        return execute(service, "start_lesson", bound.id)
     }
 
     private suspend fun ensurePracticeFolder(context: Context, repo: ChatRepository,
@@ -124,14 +243,10 @@ object CoachConversationCoordinator {
     }
 
     private suspend fun createConversation(context: Context, repo: ChatRepository,
-        providers: ProviderRepository, topic: CoachTopic, chatId: String, owner: String, epoch: Long) {
-        val defaultGroupId = providers.defaultPrimaryGroupId
-        val modelId = defaultGroupId?.let(providers::group)
-            ?.let { providers.availableMemberEntries(it).firstOrNull()?.model?.id }
-            ?: providers.allVisibleEntries().firstOrNull()?.baseModel?.id
-            ?: error("Configure an available model before starting teaching")
+        topic: CoachTopic, chatId: String, owner: String, epoch: Long, model: CoachLessonPrep.ConversationModel) {
+        val defaultGroupId = model.groupId
         val now = System.currentTimeMillis()
-        val session = ChatSessionEntity(id = chatId, title = topic.title, modelId = modelId,
+        val session = ChatSessionEntity(id = chatId, title = topic.title, modelId = model.entry.model.id,
             createdAt = now, updatedAt = now, source = SESSION_SOURCE, folderId = GROUP_ID,
             groupAssignedBy = "system", memoryEnabled = if (MemoryGlobalPrefs.isGlobalEnabled(context)) 1 else 0,
             modelBinding = defaultGroupId?.let { JSONObject().put("type", "group").put("groupId", it).toString() })
@@ -146,6 +261,13 @@ object CoachConversationCoordinator {
                 repo.dao.insertSessionWithFolder(session, folder)
             }
         }
+    }
+
+    /** 在建课前及模型备课后核对账号代次、课程版本、单元和原未完课节。 */
+    private fun requireExpectedStart(context: Context, service: CoachCommandService, courseId: String,
+        expected: CoachStartExpectation?, owner: String, epoch: Long) {
+        requireAccount(context, owner, epoch)
+        CoachLessonPrep.requireCurrentTarget(context, service.state.value, courseId, expected)
     }
 
     private suspend fun practiceFolder(context: Context, repo: ChatRepository, now: Long): FolderEntity {

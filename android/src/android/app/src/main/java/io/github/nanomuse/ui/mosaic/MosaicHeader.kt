@@ -16,7 +16,8 @@ import androidx.compose.ui.res.stringResource
 import com.openminis.app.R
 import io.github.nanomuse.ui.home.MuseHeaderAction
 import io.github.nanomuse.ui.home.MusePageHeader
-import java.time.LocalDate
+import io.github.nanomuse.widget.WidgetLinks
+import io.github.nanomuse.widget.WidgetTarget
 
 /**
  * The 碎片 tab's header (docs/design.md): ≡, the title, the calendar and a "…" that holds only the
@@ -24,6 +25,7 @@ import java.time.LocalDate
  */
 @Composable
 fun MosaicHeader(onOpenDrawer: () -> Unit, onCalendar: () -> Unit, onHabits: () -> Unit, onToday: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     var more by remember { mutableStateOf(false) }
     MusePageHeader(title = stringResource(R.string.nm_tab_mosaic), onNavigate = onOpenDrawer) {
         MuseHeaderAction(Icons.Outlined.CalendarMonth, stringResource(R.string.nm_mosaic_pick_date)) {
@@ -36,6 +38,8 @@ fun MosaicHeader(onOpenDrawer: () -> Unit, onCalendar: () -> Unit, onHabits: () 
                     onClick = { more = false; onToday() })
                 DropdownMenuItem(text = { Text(stringResource(R.string.nm_mosaic_habits_title)) },
                     onClick = { more = false; onHabits() })
+                DropdownMenuItem(text = { Text(stringResource(R.string.nm_todo_widget_pin)) },
+                    onClick = { more = false; WidgetLinks.pin(context, WidgetTarget.MOSAIC) })
             }
         }
     }

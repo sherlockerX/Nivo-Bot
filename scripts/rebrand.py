@@ -39,8 +39,8 @@ ANDROID_APP_ID = "io.github.nivo"
 IOS_APP_ID = "io.github.nanomuse.app"  # iOS保留已发行身份，不能随Android包名变动。
 NAME = "Nivo"  # 所有手机语言使用同一产品名，助手昵称另外本地化。
 CHINESE_NAME = NAME
-VERSION_NAME = "2.1.0"
-VERSION_CODE = 66
+VERSION_NAME = "2.1.1"
+VERSION_CODE = 67
 # 两端沿用同一版本源，后续发布脚本推进版本时不会留下旧Android覆盖值。
 ANDROID_VERSION_NAME = VERSION_NAME
 ANDROID_VERSION_CODE = VERSION_CODE

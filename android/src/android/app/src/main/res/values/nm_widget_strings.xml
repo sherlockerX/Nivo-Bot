@@ -1,0 +1,8 @@
+<resources>
+    <string name="nm_widget_manual">Long press the home screen, open Widgets, then choose Nivo and %1$s.</string>
+    <string name="nm_widget_duration">%1$d minutes. Tap to change duration.</string>
+    <string name="nm_widget_switch_course">Switch skill</string>
+    <string name="nm_widget_focus_description">Choose a task, start a focus timer, pause or resume.</string>
+    <string name="nm_widget_mosaic_description">Write a reflection, take a photo or pick one from your library.</string>
+    <string name="nm_widget_coach_description">Choose a skill and start, continue or review today\'s practice.</string>
+</resources>

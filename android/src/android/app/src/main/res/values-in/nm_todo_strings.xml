@@ -85,4 +85,12 @@
     <string name="nm_todo_import_summary">%1$d catatan tugas diimpor dan %2$d catatan yang ada dipertahankan. %3$d catatan harian tertaut hilang atau dihapus, sehingga tautannya tidak dipulihkan. Riwayat penyelesaian tugas tetap disimpan.</string>
     <string name="nm_todo_unlink">Lepaskan tautan tugas</string>
     <string name="nm_external_prompt_review_draft">Draf atau suntingan saat ini disimpan. Tinjau di chat sebelum memulai permintaan ini.</string>
+    <string name="nm_todo_widget_pin">Tambahkan ke layar utama</string>
+    <string name="nm_todo_widget_manual">Tekan lama layar utama, lalu pilih Widget, Nivo dan Tugas.</string>
+    <string name="nm_todo_widget_description">Lihat, tambahkan, dan selesaikan tugas di layar utama.</string>
+    <string name="nm_todo_widget_done">Selesai hari ini: %1$d</string>
+    <string name="nm_todo_widget_next">Berikutnya, halaman %1$d dari %2$d</string>
+    <string name="nm_todo_widget_clear_today">Tugas hari ini selesai</string>
+    <string name="nm_todo_widget_clear">Tidak ada tugas tertunda</string>
+    <string name="nm_todo_widget_retry">Gagal memuat. Ketuk untuk mencoba lagi.</string>
 </resources>
