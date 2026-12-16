@@ -7,6 +7,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.openminis.app.MinisApp
 import com.openminis.app.data.db.AppDatabase
 import com.openminis.app.data.db.ChatSessionEntity
+import com.openminis.app.data.model.LLMModel
+import com.openminis.app.data.model.ModelEntry
+import com.openminis.app.data.model.ProviderCredential
+import com.openminis.app.data.model.ProviderInstance
+import com.openminis.app.data.model.ProviderType
 import com.openminis.app.data.repository.ChatRepository
 import io.github.nanomuse.sync.ConversationSync
 import io.github.nanomuse.sync.RoomChats
@@ -69,6 +74,39 @@ class CoachConversationIntegrationTest {
             check(directory.canonicalPath.startsWith(app.cacheDir.canonicalPath + File.separator))
             directory.deleteRecursively()
         }
+    }
+
+    /** 桌面读取应用档案期间，独立工作目录中的开课与补录必须能继续。 */
+    @Test fun should_keepEachServiceValid_whenDesktopReadsTheApplicationArchive() {
+        val isolated = CoachRuntime.service(context)
+        val desktop = CoachRuntime.service(app)
+        assertTrue(desktop.state.value.tracks.none { it.course.id == course.id })
+        assertEquals(course.id, isolated.state.value.tracks.single().course.id)
+        assertTrue(isolated === CoachRuntime.service(context))
+        assertTrue(desktop === CoachRuntime.service(app))
+        CoachRuntime.reset()
+        assertTrue(isolated.state.value.tracks.isEmpty())
+        assertTrue(desktop.state.value.tracks.isEmpty())
+    }
+
+    /** 拒绝旧卡片时不绑定已有聊天，也不新建课节。 */
+    @Test fun should_keepExistingChatUnbound_whenWidgetTargetHasChanged() = runBlocking {
+        val chatId = seedInterruptedCreation()
+        val service = CoachRuntime.service(context)
+        val zone = java.time.ZoneId.systemDefault()
+        val day = CoachDay.key(System.currentTimeMillis(), zone)
+        val lesson = requireNotNull(io.github.nanomuse.widget.CoachWidget.select(service.state.value, course.id, day, zone))
+        val expected = lesson.expectation()
+        for (stale in listOf(expected.copy(courseVersion = "v0"), expected.copy(ownerEpoch = expected.ownerEpoch + 1))) {
+            val result = runCatching { CoachConversationCoordinator.open(context, repository, app.providerRepository,
+                course.id, expectedStart = stale) }
+            assertEquals(context.getString(com.openminis.app.R.string.nm_coach_chat_reopen), result.exceptionOrNull()?.message)
+            assertTrue(service.state.value.sessions.isEmpty())
+            assertTrue(service.state.value.topics.single().chatSessionId.isBlank())
+        }
+        assertEquals(chatId, CoachConversationCoordinator.open(context, repository, app.providerRepository,
+            course.id, expectedStart = expected))
+        assertEquals(1, service.state.value.sessions.size)
     }
 
     @Test fun should_resumeInterruptedCreation_withoutDuplicatingTopicOrLesson() = runBlocking {
@@ -172,15 +210,28 @@ class CoachConversationIntegrationTest {
         val displayName = context.getString(com.openminis.app.R.string.nm_coach_conversation_group)
         val userGroup = repository.findFolderByName(displayName) ?: repository.createFolder(displayName)
             .also { createdGroups.add(it.id) }
-        org.junit.Assume.assumeTrue(app.providerRepository.allVisibleEntries().isNotEmpty())
-        val id = CoachConversationCoordinator.conversationId(topic.id)
-        createdChats.add(id)
-        assertEquals(id, CoachConversationCoordinator.open(context, repository, app.providerRepository, course.id))
-        val practice = repository.getFolder(CoachConversationCoordinator.GROUP_ID)!!
-        assertNotEquals(userGroup.id, practice.id)
-        assertNotEquals(userGroup.name, practice.name)
-        assertEquals(userGroup, repository.getFolder(userGroup.id))
-        assertEquals(practice.id, repository.getSession(id)!!.folderId)
+        val providers = app.providerRepository
+        withTimeout(15_000) { providers.awaitConfigLoaded() }
+        val fixtureId = "coach-test-${UUID.randomUUID()}".takeIf { providers.allVisibleEntries().isEmpty() }
+        try {
+            // 建聊天只读取模型编号；在空白测试包提供离线条目，不配置密钥或发送请求。
+            if (fixtureId != null) {
+                providers.addInstance(ProviderInstance(fixtureId, "教练分组测试", ProviderType.openAI,
+                    ProviderCredential.apiKey, customBaseURL = "http://127.0.0.1:1"))
+                providers.addEntry(ModelEntry(fixtureId, LLMModel("coach-offline", "本地测试", "离线",
+                    contextWindow = 8192, maxOutputTokens = 256)))
+            }
+            val id = CoachConversationCoordinator.conversationId(topic.id)
+            createdChats.add(id)
+            assertEquals(id, CoachConversationCoordinator.open(context, repository, providers, course.id))
+            val practice = repository.getFolder(CoachConversationCoordinator.GROUP_ID)!!
+            assertNotEquals(userGroup.id, practice.id)
+            assertNotEquals(userGroup.name, practice.name)
+            assertEquals(userGroup, repository.getFolder(userGroup.id))
+            assertEquals(practice.id, repository.getSession(id)!!.folderId)
+        } finally {
+            if (fixtureId != null) providers.removeInstance(fixtureId)
+        }
     }
 
     @Test fun should_clearSpecificSyncSource_withoutReenteringAccountLock() = runBlocking {

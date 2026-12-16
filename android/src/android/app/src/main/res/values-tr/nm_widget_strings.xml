@@ -1,0 +1,8 @@
+<resources>
+    <string name="nm_widget_manual">Ana ekranda boş bir alana basılı tutun, Widget’ları açın ve Nivo’da “%1$s” öğesini seçin.</string>
+    <string name="nm_widget_duration">%1$d dakika. Süreyi değiştirmek için dokunun.</string>
+    <string name="nm_widget_switch_course">Yeteneği değiştir</string>
+    <string name="nm_widget_focus_description">Bir görev seçin ve odak sayacını başlatın, duraklatın veya sürdürün.</string>
+    <string name="nm_widget_mosaic_description">Bir değerlendirme yazın, fotoğraf çekin veya galeriden seçin.</string>
+    <string name="nm_widget_coach_description">Bir yetenek seçip bugünkü çalışmayı başlatın, sürdürün veya gözden geçirin.</string>
+</resources>

@@ -1,0 +1,8 @@
+<resources>
+    <string name="nm_widget_manual">Mantén pulsado un espacio vacío de la pantalla de inicio, abre Widgets y elige «%1$s» en Nivo.</string>
+    <string name="nm_widget_duration">%1$d minutos. Toca para cambiar la duración.</string>
+    <string name="nm_widget_switch_course">Cambiar habilidad</string>
+    <string name="nm_widget_focus_description">Elige una tarea e inicia, pausa o reanuda el temporizador de concentración.</string>
+    <string name="nm_widget_mosaic_description">Escribe una reflexión, toma una foto o elige una de la galería.</string>
+    <string name="nm_widget_coach_description">Elige una habilidad e inicia, continúa o revisa la práctica de hoy.</string>
+</resources>

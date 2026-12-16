@@ -85,4 +85,12 @@
     <string name="nm_todo_import_summary">%1$d görev kaydı içe aktarıldı ve %2$d mevcut kayıt korundu. %3$d bağlantılı günlük kaydı eksik veya silinmiş olduğundan bu bağlantılar geri yüklenmedi. Görev tamamlama geçmişi korundu.</string>
     <string name="nm_todo_unlink">Görev bağlantısını kaldır</string>
     <string name="nm_external_prompt_review_draft">Mevcut taslak veya düzenleme korundu. Bu isteği başlatmadan önce sohbette gözden geçirin.</string>
+    <string name="nm_todo_widget_pin">Ana ekrana ekle</string>
+    <string name="nm_todo_widget_manual">Ana ekrana basılı tutup widget listesinden Nivo görevlerini seçin.</string>
+    <string name="nm_todo_widget_description">Ana ekranda görevleri görün, ekleyin ve tamamlayın.</string>
+    <string name="nm_todo_widget_done">Bugün biten: %1$d</string>
+    <string name="nm_todo_widget_next">Sonraki sayfa, şu an %1$d/%2$d</string>
+    <string name="nm_todo_widget_clear_today">Bugün için görev kalmadı</string>
+    <string name="nm_todo_widget_clear">Bekleyen görev yok</string>
+    <string name="nm_todo_widget_retry">Yüklenemedi. Tekrar denemek için dokunun.</string>
 </resources>

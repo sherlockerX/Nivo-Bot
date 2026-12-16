@@ -3,6 +3,7 @@ package io.github.nanomuse.ui.coach
 import android.content.Context
 import com.openminis.app.speech.VoiceOutputState
 import io.github.nanomuse.coach.CoachOpenChoice
+import io.github.nanomuse.coach.CoachStartExpectation
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -12,6 +13,7 @@ data class CoachStartRequest(
     val choice: CoachOpenChoice = CoachOpenChoice.CONTINUE,
     val minutes: Int = CoachUi.DEFAULT_MINUTES,
     val need: String = "",
+    val expectedStart: CoachStartExpectation? = null,
 )
 
 /** 教练页面的临时导航状态，课程与训练数据由命令服务持有。 */

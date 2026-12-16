@@ -1,0 +1,8 @@
+<resources>
+    <string name="nm_widget_manual">Toque e segure um espaço vazio na tela inicial, abra Widgets e escolha “%1$s” no Nivo.</string>
+    <string name="nm_widget_duration">%1$d minutos. Toque para alterar a duração.</string>
+    <string name="nm_widget_switch_course">Trocar habilidade</string>
+    <string name="nm_widget_focus_description">Escolha uma tarefa e inicie, pause ou retome o cronômetro de foco.</string>
+    <string name="nm_widget_mosaic_description">Escreva uma reflexão, tire uma foto ou escolha uma da galeria.</string>
+    <string name="nm_widget_coach_description">Escolha uma habilidade e inicie, continue ou revise o treino de hoje.</string>
+</resources>

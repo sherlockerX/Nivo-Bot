@@ -85,4 +85,12 @@
     <string name="nm_todo_import_summary">S-au importat %1$d înregistrări de sarcini și s-au păstrat %2$d înregistrări existente. %3$d fragmente zilnice asociate lipsesc sau sunt șterse, deci legăturile nu au fost restaurate. Istoricul finalizării a fost păstrat.</string>
     <string name="nm_todo_unlink">Deconectează sarcina</string>
     <string name="nm_external_prompt_review_draft">Ciorna sau modificarea curentă este păstrată. Verific-o în chat înainte de a începe această solicitare.</string>
+    <string name="nm_todo_widget_pin">Adaugă pe ecranul principal</string>
+    <string name="nm_todo_widget_manual">Apasă lung pe ecranul principal și alege Widgeturi, Nivo și Sarcini.</string>
+    <string name="nm_todo_widget_description">Vezi, adaugă și încheie sarcini pe ecranul principal.</string>
+    <string name="nm_todo_widget_done">Gata azi: %1$d</string>
+    <string name="nm_todo_widget_next">Înainte, pagina %1$d din %2$d</string>
+    <string name="nm_todo_widget_clear_today">Nimic de făcut azi</string>
+    <string name="nm_todo_widget_clear">Nu ai sarcini în așteptare</string>
+    <string name="nm_todo_widget_retry">Nu s-a încărcat. Atinge pentru a reîncerca.</string>
 </resources>

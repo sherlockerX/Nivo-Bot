@@ -18,6 +18,17 @@
     <string name="nm_coach_chat_archive_failed">对话已保存，档案整理失败</string>
     <string name="nm_coach_chat_retry_archive">重试整理</string>
     <string name="nm_coach_chat_next_lesson">开始下一课</string>
+    <string name="nm_coach_chat_resume_lesson">继续本课</string>
+    <string name="nm_coach_chat_resume_feedback">继续点评</string>
+    <string name="nm_coach_chat_feedback_pending">原回答已保存，还没收到点评。</string>
+    <string name="nm_coach_chat_reopen">课程已变化，请重新打开这次练习。</string>
+    <string name="nm_coach_chat_explain">讲透原理</string>
+    <string name="nm_coach_chat_counterexample">换个反例</string>
+    <string name="nm_coach_chat_continue_teaching">继续往下讲</string>
+    <string name="nm_coach_chat_keep_draft">草稿已保留。发送或清空后可使用快捷指令。</string>
+    <string name="nm_coach_chat_empty_lesson">本课已结束，暂无可摘录的讲解或作答。</string>
+    <string name="nm_coach_chat_preparing">正在准备本课…</string>
+    <string name="nm_coach_chat_saving">正在保存本课…</string>
     <string name="nm_coach_chat_back_to_conversation">回到对话</string>
     <string name="nm_coach_chat_source_invalidated">来源已编辑或删除，这份摘录不再作为当前证据。</string>
     <string name="nm_coach_chat_summary">本课摘要</string>

@@ -22,7 +22,7 @@
 <p align="center">
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="GPL-3.0-or-later"></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B-green" alt="Android 8.0 or later">
-  <a href="../releases/v2.1.0.md"><img src="https://img.shields.io/badge/release-v2.1.0-blue" alt="Versión del código 2.1.0"></a>
+  <a href="../releases/v2.1.1.md"><img src="https://img.shields.io/badge/release-v2.1.1-blue" alt="Versión del código 2.1.1"></a>
   <br>
   <a href="https://nivo.8666886.xyz/">Sitio web</a> · <a href="https://github.com/sherlockerX/Nivo-Bot/issues">Problemas</a> · <a href="../../OPEN_SOURCE.md">Contribuir</a>
 </p>
@@ -86,13 +86,13 @@ El aprendizaje, las tareas, la concentración y las notas usan almacenamiento lo
 | Recurso | Enlace |
 |---|---|
 | Sitio del producto | [nivo.8666886.xyz](https://nivo.8666886.xyz/) |
-| Android 8.0 o posterior, arm64 | [APK de Nivo v2.1.0](https://nivo.8666886.xyz/downloads/Nivo-v2.1.0-arm64.apk) |
+| Android 8.0 o posterior, arm64 | [APK de Nivo v2.1.1](https://github.com/sherlockerX/Nivo-Bot/releases/download/v2.1.1/Nivo-v2.1.1-arm64.apk) |
 | iOS 16 o posterior, requiere firma personal | [IPA sin firmar v2.1.0 (Release)](https://nivo.8666886.xyz/downloads/Nivo-v2.1.0-unsigned.ipa) |
-| Código fuente de Android e iOS | [Paquete de código v2.1.0](https://nivo.8666886.xyz/downloads/Nivo-v2.1.0-source.zip) |
-| Sumas de verificación | [SHA256SUMS-v2.1.0.txt](https://nivo.8666886.xyz/downloads/SHA256SUMS-v2.1.0.txt) |
-| Detalles de la versión | [Android2.1.0](../releases/v2.1.0.md) · [iOS2.1.0](../releases/v2.1.0.md) · [Android CI](https://github.com/sherlockerX/Nivo-Bot/actions/workflows/android.yml) · [iOS CI](https://github.com/sherlockerX/Nivo-Bot/actions/workflows/ios-check.yml) |
+| Código fuente de Android e iOS | [Paquete de código v2.1.1](https://github.com/sherlockerX/Nivo-Bot/releases/download/v2.1.1/Nivo-v2.1.1-source.zip) |
+| Sumas de verificación | [SHA256SUMS-v2.1.1.txt](https://github.com/sherlockerX/Nivo-Bot/releases/download/v2.1.1/SHA256SUMS-v2.1.1.txt) |
+| Detalles de la versión | [Android2.1.1](../releases/v2.1.1.md) · [iOS2.1.0](../releases/v2.1.0.md) · [Android CI](https://github.com/sherlockerX/Nivo-Bot/actions/workflows/android.yml) · [iOS CI](https://github.com/sherlockerX/Nivo-Bot/actions/workflows/ios-check.yml) |
 
-Android e iOS comparten la versión 2.1.0 (66). Android conserva el certificado de firma original. Debes firmar el IPA de iOS antes de instalarlo; no se distribuye por TestFlight ni por el App Store.
+El paquete publicado más reciente de Android es 2.1.1 (67). El IPA de iOS publicado más recientemente sigue siendo 2.1.0 (66); requiere firma personal y no se distribuye por TestFlight ni App Store.
 
 Android conserva el identificador `io.github.nivo` y el certificado de 2.0.10, por lo que esa versión firmada se puede actualizar directamente. Las versiones con identificadores anteriores siguen siendo aplicaciones independientes. Consérvalas: la copia de seguridad general no transfiere el historial de concentración, los fragmentos diarios ni el progreso con el entrenador.
 

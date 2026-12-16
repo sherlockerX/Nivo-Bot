@@ -85,4 +85,12 @@
     <string name="nm_todo_import_summary">Se importaron %1$d registros de tareas y se conservaron %2$d registros existentes. Faltan o se eliminaron %3$d fragmentos vinculados, por lo que no se restauraron esos vínculos. Se conservó el historial de finalización.</string>
     <string name="nm_todo_unlink">Desvincular tarea</string>
     <string name="nm_external_prompt_review_draft">Se conserva tu borrador o edición. Revísalo en el chat antes de iniciar esta solicitud.</string>
+    <string name="nm_todo_widget_pin">Añadir a la pantalla de inicio</string>
+    <string name="nm_todo_widget_manual">Mantén pulsada la pantalla de inicio y elige Widgets, Nivo y Tareas.</string>
+    <string name="nm_todo_widget_description">Consulta, añade y completa tareas desde la pantalla de inicio.</string>
+    <string name="nm_todo_widget_done">Hechas hoy: %1$d</string>
+    <string name="nm_todo_widget_next">Página siguiente, página %1$d de %2$d</string>
+    <string name="nm_todo_widget_clear_today">Nada pendiente para hoy</string>
+    <string name="nm_todo_widget_clear">No hay tareas pendientes</string>
+    <string name="nm_todo_widget_retry">No se pudo cargar. Toca para reintentar.</string>
 </resources>

@@ -26,6 +26,8 @@ class FocusStore internal constructor(private val context: Context, internal val
     }
     /** 查询前结算已到时或重启后需要暂停的计时。 */
     suspend fun sessions(): List<FocusSession> = transaction { reconcile(); dao.sessions(ownerKey) }
+    /** 桌面只需当前会话，避免每次打开待办选项都加载历史或重置到时提醒。 */
+    internal suspend fun widgetSession(): FocusSession? = transaction { reconcile() }
     /** 导出完整计时与区间供个人备份，活动计时以导出时的已提交状态记录。 */
     suspend fun exportJson():String = transaction {
         reconcile()
@@ -57,6 +59,31 @@ class FocusStore internal constructor(private val context: Context, internal val
         val active=reconcile()
         try { FocusAlarm.schedule(context,active) } catch(_:SecurityException) { /* 没有通知能力仍保留真实计时。 */ }
         active
+    }
+
+    /** 原子结算到期闹钟并占用一次性通知标记，不扫描历史会话。 */
+    internal suspend fun settleAlarm(sessionId: String, scheduledRevision: Long): FocusAlarmSettlement = transaction {
+        val ignored = FocusAlarmSettlement(null, false)
+        val active = dao.active(ownerKey)
+        if (active != null && active.id != sessionId) return@transaction ignored
+        val original = active ?: dao.session(ownerKey, sessionId) ?: return@transaction ignored
+        // 自然结算只增加一次版本。暂停、恢复或更换计时后的旧广播一律忽略。
+        val expected = if (original.status == "finished") scheduledRevision + 1 else scheduledRevision
+        if (original.revision != expected || original.deletedAt != null || original.status == "paused") return@transaction ignored
+        if (database.lockDao().hasRunForSession(ownerKey, sessionId)) return@transaction ignored
+        if (active != null) reconcile()
+        val row = dao.session(ownerKey, sessionId) ?: return@transaction ignored
+        val isNaturalFinish = row.deletedAt == null && row.status == "finished" &&
+            row.endedAt != null && row.elapsedMs >= row.targetMs
+        if (!isNaturalFinish) return@transaction FocusAlarmSettlement(row, false)
+
+        // 斜线不属于外部命令的操作编号字符集。
+        val operationId = "alarm/$sessionId"
+        if (dao.operation(ownerKey, operationId) != null) {
+            return@transaction FocusAlarmSettlement(row, false)
+        }
+        dao.putOperation(FocusOperation(ownerKey, operationId, "alarm", "{}"))
+        FocusAlarmSettlement(row, true)
     }
 
     /** 控制命令只接受配置及目标ID，实际时长始终由设备计量。 */

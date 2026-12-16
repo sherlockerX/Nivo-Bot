@@ -365,7 +365,11 @@ abstract class MosaicDatabase : RoomDatabase() {
             instance ?: Room.databaseBuilder(context.applicationContext, MosaicDatabase::class.java, "mosaic.db")
                 .addMigrations(MIGRATION_1_2, MIGRATION_2_3, io.github.nanomuse.todo.TodoMigration.MIGRATION_3_4, io.github.nanomuse.todo.TodoMigration.MIGRATION_4_5, io.github.nanomuse.focus.FocusMigration.MIGRATION_5_6, io.github.nanomuse.focus.lock.LockMigration.MIGRATION_6_7)
                 .build()
-                .also { instance = it }
+                .also {
+                    instance = it
+                    io.github.nanomuse.todo.widget.TodoWidgetRefresh.observe(context.applicationContext, it)
+                    io.github.nanomuse.widget.QuickWidgets.observe(context.applicationContext, it)
+                }
         }
     }
 }

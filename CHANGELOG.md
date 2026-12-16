@@ -4,6 +4,14 @@ All notable changes to nanoMuse. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-16 · Sprout
+
+- Added a resizable Android Tasks widget with Today and All filters, paging, details, quick creation and completion, plus Focus, Daily fragments and Today's practice widgets with task-linked timers, retained drafts and skill-aware training shortcuts.
+- Fixed Focus alarm completion detection when another screen settles a timer first, made its widget refresh finish with the alarm receiver, preserved valid widget actions across duplicate taps, and bound practice starts to the current account and exact open lesson.
+- Kept the Focus home-screen countdown at zero when exact alarms are unavailable, and made repeated duration taps advance from the latest saved preset instead of an obsolete widget label. Documented real widget entry points and the delayed-notification limitation.
+- Added explanations, limits and contrasting examples for all 121 built-in Android Coach units. Added previews, answer excerpts and feedback recovery in Daily practice. Limited repeat checks, separated partial practice from completed application and kept deferred tasks out of lesson preparation.
+- Required Coach real-action reports to describe a completed event before recording evidence; future plans and explicit non-action statements leave the action open.
+
 ## [2.1.0] - 2026-12-08 · Vista
 
 - Fixed iOS Mosaic flower and star coordinate type inference so the portable Swift target can compile without changing saved layouts.

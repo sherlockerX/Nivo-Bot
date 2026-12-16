@@ -1,0 +1,9 @@
+<resources>
+    <color name="nm_widget_paper">#1B1D21</color>
+    <color name="nm_widget_ink">#F6F7F9</color>
+    <color name="nm_widget_muted">#B6BDC9</color>
+    <color name="nm_widget_ring">#99A2B0</color>
+    <color name="nm_widget_blue">#8AB7FF</color>
+    <color name="nm_widget_late">#FF938A</color>
+    <color name="nm_widget_rule">#383C44</color>
+</resources>

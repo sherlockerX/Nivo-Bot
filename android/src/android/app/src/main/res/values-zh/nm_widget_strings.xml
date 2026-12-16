@@ -1,0 +1,8 @@
+<resources>
+    <string name="nm_widget_manual">长按桌面空白处，打开小组件，在Nivo下选择“%1$s”。</string>
+    <string name="nm_widget_duration">%1$d分钟，点按切换时长</string>
+    <string name="nm_widget_switch_course">切换技能</string>
+    <string name="nm_widget_focus_description">选择待办，开始、暂停或继续专注。</string>
+    <string name="nm_widget_mosaic_description">写心得、拍照或从相册选图，记录今天的碎片。</string>
+    <string name="nm_widget_coach_description">切换技能，开始、继续或回顾今日训练。</string>
+</resources>

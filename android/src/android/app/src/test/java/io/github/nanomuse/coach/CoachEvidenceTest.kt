@@ -71,6 +71,9 @@ class CoachEvidenceTest {
         assertTrue(call(service, "coach_reply", id, "准备已保存，等待真实行动。", "{\"next\":\"complete\"}").success)
         assertEquals("waiting_real", service.state.value.sessions.single().status)
         val task = call(service, "action_plan", id, "今天向同事核对一项条件").targetId
+        assertFalse(call(service, "action_report", task, "Saved",
+            user = CoachUserInput("not-a-report", "Saved")).success)
+        assertEquals("planned", service.state.value.actions.single().status)
         assertTrue(call(service, "action_report", task, "今天实际问了同事，发现还缺两项数据",
             user = CoachUserInput("real1", "今天实际问了同事，发现还缺两项数据")).success)
         val real = service.state.value.sessions.single().turns.last()

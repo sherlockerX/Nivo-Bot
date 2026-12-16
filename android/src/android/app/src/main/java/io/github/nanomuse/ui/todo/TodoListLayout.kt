@@ -49,17 +49,8 @@ internal enum class TodoSection(@StringRes val label: Int) {
 }
 
 /** 逾期只看截止日；计划日已到或已过、还没完成的任务算作今天要做的事。 */
-internal fun todoSection(task: TodoTask, today: Long): TodoSection {
-    if (task.status == "done") return TodoSection.DONE
-    val due = task.dueDay
-    val scheduled = task.scheduledDay
-    return when {
-        due != null && due < today -> TodoSection.OVERDUE
-        due == today || (scheduled != null && scheduled <= today) -> TodoSection.TODAY
-        due != null || scheduled != null -> TodoSection.LATER
-        else -> TodoSection.NO_DATE
-    }
-}
+internal fun todoSection(task: TodoTask, today: Long): TodoSection = TodoSection.valueOf(
+    io.github.nanomuse.todo.widget.taskPeriod(task.status, task.scheduledDay, task.dueDay, today).name)
 
 /** 一行筛选chip：全部和三种状态，带真实计数；选中的用墨色，其余surface-2。再点一次取消筛选。 */
 @Composable

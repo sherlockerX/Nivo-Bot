@@ -21,6 +21,9 @@ data class FocusSpan(val ownerKey: String, val id: String, val sessionId: String
 @Entity(tableName = "focus_operations", primaryKeys = ["ownerKey", "id"])
 data class FocusOperation(val ownerKey: String, val id: String, val request: String, val result: String)
 
+/** 到期闹钟的原子结算结果，用持久操作标记保证通知最多出现一次。 */
+internal data class FocusAlarmSettlement(val session: FocusSession?, val shouldNotify: Boolean)
+
 /** 日记保留选择当时的专注快照，即使之后删除专注记录也可回顾。 */
 @Entity(tableName = "focus_entry_links", primaryKeys = ["ownerKey", "entryId", "sessionId"])
 data class FocusEntryLink(val ownerKey: String, val entryId: String, val sessionId: String, val title: String,

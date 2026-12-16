@@ -1,0 +1,8 @@
+<resources>
+    <string name="nm_widget_manual">Ține apăsat pe un spațiu liber de pe ecranul principal, deschide Widgeturi și alege „%1$s” din Nivo.</string>
+    <string name="nm_widget_duration">%1$d minute. Atinge pentru a schimba durata.</string>
+    <string name="nm_widget_switch_course">Schimbă abilitatea</string>
+    <string name="nm_widget_focus_description">Alege o sarcină și pornește, întrerupe sau reia cronometrul de concentrare.</string>
+    <string name="nm_widget_mosaic_description">Scrie o reflecție, fă o fotografie sau alege una din galerie.</string>
+    <string name="nm_widget_coach_description">Alege o abilitate și începe, continuă sau revizuiește exercițiul de azi.</string>
+</resources>

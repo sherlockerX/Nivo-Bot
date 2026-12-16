@@ -31,11 +31,15 @@ internal object CoachActionCommands {
 
     private fun report(state: CoachState, action: CoachAction, text: String, user: CoachUserInput?): Pair<CoachState, String> {
         requireUserQuote(text, user)
+        val input = requireNotNull(user)
+        require(CoachLessonGuide.isPlausibleReport(input.text) && CoachLessonGuide.isPlausibleReport(text)) {
+            "This is not an unambiguous real action. Keep the task open, explain or demonstrate instead."
+        }
         val session = state.session(action.sessionId)
         require(session.pendingTurnId == null) { "Wait for the current training reply before reporting" }
-        if (action.reports.any { it.originMessageId == user!!.messageId }) return state to action.id
+        if (action.reports.any { it.originMessageId == input.messageId }) return state to action.id
         val report = CoachTurn(UUID.randomUUID().toString(), "user", text, "real_report",
-            context = "reported_real", originMessageId = user!!.messageId)
+            context = "reported_real", originMessageId = input.messageId)
         val updated = action.copy(status = "reported", reports = action.reports + report)
         val updatedSession = session.copy(turns = session.turns + report, pendingTurnId = report.id,
             status = "active", stage = "real_report", revision = session.revision + 1)

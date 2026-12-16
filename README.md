@@ -22,7 +22,7 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="GPL-3.0-or-later"></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B-green" alt="Android 8.0 or later">
-  <a href="docs/releases/v2.1.0.md"><img src="https://img.shields.io/badge/release-v2.1.0-blue" alt="Release 2.1.0"></a>
+  <a href="docs/releases/v2.1.1.md"><img src="https://img.shields.io/badge/release-v2.1.1-blue" alt="Release 2.1.1"></a>
   <br>
   <a href="https://nivo.8666886.xyz/">Website</a> · <a href="https://github.com/sherlockerX/Nivo-Bot/issues">Issues</a> · <a href="OPEN_SOURCE.md">Contribute</a>
 </p>
@@ -86,13 +86,13 @@ Learning, tasks, focus records and fragments use local storage with module-speci
 | Resource | Link |
 |---|---|
 | Product website | [nivo.8666886.xyz](https://nivo.8666886.xyz/) |
-| Android 8.0+, arm64 | [Nivo v2.1.0 APK](https://nivo.8666886.xyz/downloads/Nivo-v2.1.0-arm64.apk) |
+| Android 8.0+, arm64 | [Nivo v2.1.1 APK](https://github.com/sherlockerX/Nivo-Bot/releases/download/v2.1.1/Nivo-v2.1.1-arm64.apk) |
 | iOS 16+, personal signing required | [Unsigned IPA v2.1.0 (Release)](https://nivo.8666886.xyz/downloads/Nivo-v2.1.0-unsigned.ipa) |
-| Android and iOS source | [v2.1.0 source bundle](https://nivo.8666886.xyz/downloads/Nivo-v2.1.0-source.zip) |
-| Download checksums | [SHA256SUMS-v2.1.0.txt](https://nivo.8666886.xyz/downloads/SHA256SUMS-v2.1.0.txt) |
-| Release details | [Android2.1.0](docs/releases/v2.1.0.md) · [iOS2.1.0](docs/releases/v2.1.0.md) · [Android CI](https://github.com/sherlockerX/Nivo-Bot/actions/workflows/android.yml) · [iOS CI](https://github.com/sherlockerX/Nivo-Bot/actions/workflows/ios-check.yml) |
+| Android release source | [v2.1.1 source bundle](https://github.com/sherlockerX/Nivo-Bot/releases/download/v2.1.1/Nivo-v2.1.1-source.zip) |
+| Download checksums | [SHA256SUMS-v2.1.1.txt](https://github.com/sherlockerX/Nivo-Bot/releases/download/v2.1.1/SHA256SUMS-v2.1.1.txt) |
+| Release details | [Android2.1.1](docs/releases/v2.1.1.md) · [iOS2.1.0](docs/releases/v2.1.0.md) · [Android CI](https://github.com/sherlockerX/Nivo-Bot/actions/workflows/android.yml) · [iOS CI](https://github.com/sherlockerX/Nivo-Bot/actions/workflows/ios-check.yml) |
 
-Android and iOS share version 2.1.0 (66). Android uses the original release signing certificate. The iOS Release IPA requires personal signing; it is not distributed through TestFlight or the App Store.
+Android 2.1.1 (67) is the latest published package. The latest published iOS Release IPA remains 2.1.0 (66) and requires personal signing; it is not distributed through TestFlight or the App Store.
 
 Android keeps the `io.github.nivo` identity and certificate used by 2.0.10, so the signed release can be updated in place. Versions with older package IDs remain separate apps. Keep those apps: focus history, daily fragments and Coach progress cannot be transferred with the general backup.
 

@@ -37,6 +37,11 @@ interface TodoDao {
     @Query("SELECT * FROM todo_tasks WHERE ownerKey = :owner AND deletedAt IS NULL ORDER BY updatedAt DESC, id")
     suspend fun tasks(owner: String): List<TodoTask>
 
+    /** 桌面只使用未完成项和今日完成项，历史正文不参与刷新。 */
+    @Query("""SELECT id,title,status,scheduledDay,dueDay,completedDay,isImportant,isUrgent,revision,updatedAt
+        FROM todo_tasks WHERE ownerKey = :owner AND deletedAt IS NULL AND (status != 'done' OR completedDay = :today)""")
+    suspend fun widgetTasks(owner: String, today: Long): List<io.github.nanomuse.todo.widget.WidgetTask>
+
     /** 备份保留软删除行，使历史事件和幂等结果仍可解释。 */
     @Query("SELECT * FROM todo_tasks WHERE ownerKey = :owner ORDER BY id")
     suspend fun allTasks(owner: String): List<TodoTask>

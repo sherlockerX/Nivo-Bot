@@ -1,0 +1,22 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@drawable/nm_widget_surface" android:paddingHorizontal="16dp" android:paddingVertical="4dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:id="@+id/focus_cancel" android:layout_width="wrap_content" android:layout_height="match_parent"
+            android:gravity="center_vertical" android:minWidth="48dp" android:textSize="14sp" android:textColor="@color/nm_widget_blue"
+            android:text="@string/nm_todo_cancel" />
+        <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:gravity="center" android:textSize="14sp" android:textStyle="bold" android:textColor="@color/nm_widget_ink"
+            android:maxLines="1" android:ellipsize="end" android:text="@string/nm_focus_choose_task" />
+        <TextView android:id="@+id/focus_next" android:layout_width="wrap_content" android:layout_height="match_parent"
+            android:minWidth="48dp" android:gravity="end|center_vertical" android:textSize="14sp" android:textColor="@color/nm_widget_blue" />
+    </LinearLayout>
+    <TextView android:id="@+id/focus_first" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:textSize="15sp" android:maxLines="1" android:ellipsize="end" android:textColor="@color/nm_widget_ink"
+        android:gravity="center_vertical" android:background="?android:attr/selectableItemBackground" />
+    <FrameLayout android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/nm_widget_rule" />
+    <TextView android:id="@+id/focus_second" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:textSize="15sp" android:maxLines="1" android:ellipsize="end" android:textColor="@color/nm_widget_ink"
+        android:gravity="center_vertical" android:background="?android:attr/selectableItemBackground" />
+</LinearLayout>

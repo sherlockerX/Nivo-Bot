@@ -600,6 +600,60 @@
         <!-- nanoMuse: keeps the phone on the hub in the background -->
         <!-- nanoMuse: 本地版不注册内置设备中继服务。 -->
 
+        <!-- nanoMuse: 系统桌面托管清单，任务修改仅通过应用签发的不可变按钮进入。 -->
+        <receiver android:name="io.github.nanomuse.todo.widget.TodoWidgetProvider" android:exported="false"
+            android:label="@string/nm_todo_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/nm_todo_widget_info" />
+        </receiver>
+        <!-- nanoMuse: 各桌面组件独立固定，数据变化由应用内观察器合并刷新。 -->
+        <receiver android:name="io.github.nanomuse.widget.FocusWidgetProvider" android:exported="false"
+            android:label="@string/nm_focus_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/nm_focus_widget_info" />
+        </receiver>
+        <receiver android:name="io.github.nanomuse.widget.MosaicWidgetProvider" android:exported="false"
+            android:label="@string/nm_tab_mosaic">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/nm_mosaic_widget_info" />
+        </receiver>
+        <receiver android:name="io.github.nanomuse.widget.CoachWidgetProvider" android:exported="false"
+            android:label="@string/nm_coach_profile_today">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/nm_coach_widget_info" />
+        </receiver>
         <!-- nanoMuse: 专注到时结算仅由系统PendingIntent触发，不接收外部广播。 -->
         <receiver android:name="io.github.nanomuse.focus.FocusAlarmReceiver" android:exported="false" />
         <activity android:name="io.github.nanomuse.ui.focus.FocusImmersiveActivity" android:exported="false"

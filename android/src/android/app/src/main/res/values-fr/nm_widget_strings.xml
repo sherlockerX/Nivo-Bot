@@ -1,0 +1,8 @@
+<resources>
+    <string name="nm_widget_manual">Maintenez une zone vide de l’écran d’accueil, ouvrez Widgets, puis choisissez « %1$s » dans Nivo.</string>
+    <string name="nm_widget_duration">%1$d minutes. Touchez pour changer la durée.</string>
+    <string name="nm_widget_switch_course">Changer de compétence</string>
+    <string name="nm_widget_focus_description">Choisissez une tâche, puis démarrez, mettez en pause ou reprenez le minuteur de concentration.</string>
+    <string name="nm_widget_mosaic_description">Écrivez une réflexion, prenez une photo ou choisissez-en une dans la galerie.</string>
+    <string name="nm_widget_coach_description">Choisissez une compétence et commencez, reprenez ou consultez la pratique du jour.</string>
+</resources>

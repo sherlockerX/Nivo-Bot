@@ -1,0 +1,8 @@
+<resources>
+    <string name="nm_widget_manual">Halte eine freie Stelle auf dem Startbildschirm gedrückt, öffne Widgets und wähle unter Nivo „%1$s“.</string>
+    <string name="nm_widget_duration">%1$d Minuten. Tippen, um die Dauer zu ändern.</string>
+    <string name="nm_widget_switch_course">Fähigkeit wechseln</string>
+    <string name="nm_widget_focus_description">Aufgabe wählen und den Fokustimer starten, pausieren oder fortsetzen.</string>
+    <string name="nm_widget_mosaic_description">Reflexion schreiben, ein Foto aufnehmen oder eines aus der Galerie auswählen.</string>
+    <string name="nm_widget_coach_description">Fähigkeit wählen und das heutige Training starten, fortsetzen oder ansehen.</string>
+</resources>

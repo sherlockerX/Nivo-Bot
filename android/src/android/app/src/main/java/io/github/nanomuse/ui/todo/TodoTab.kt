@@ -34,6 +34,7 @@ import io.github.nanomuse.account.AccountData
 import io.github.nanomuse.todo.TodoStore
 import io.github.nanomuse.todo.TodoTask
 import io.github.nanomuse.todo.TodoEditorSnapshot
+import io.github.nanomuse.todo.widget.TodoWidgetActions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.catch
@@ -109,6 +110,31 @@ private fun TodoPage(store: TodoStore, header: @Composable () -> Unit, bottomIns
     var importContent by remember { mutableStateOf<String?>(null) }
     var isImporting by remember { mutableStateOf(false) }
     var importSummary by remember { mutableStateOf<String?>(null) }
+    val destination by TodoWidgetActions.destination.collectAsState()
+    // 现有编辑器和确认弹窗优先，保留草稿，等任务实际载入后才解析桌面目标。
+    val isOccupied = editTask != null || deletingTask != null || isImportReview || importSummary != null
+    LaunchedEffect(destination, isLoading, hasLoadFailed, isOccupied) {
+        val target = destination ?: return@LaunchedEffect
+        if (target.isNew && editTask?.id == "") {
+            TodoWidgetActions.destination.compareAndSet(target, null)
+            return@LaunchedEffect
+        }
+        if (isLoading || isOccupied || hasLoadFailed) return@LaunchedEffect
+        if (!TodoWidgetActions.destination.compareAndSet(target, null)) return@LaunchedEffect
+        TodoUi.back()
+        TodoUi.searchOpen.value = false
+        selectedStatus = null
+        query = ""
+        selectedId = null
+        when {
+            target.owner.isNotEmpty() && target.owner != TodoWidgetActions.ownerToken(store.ownerKey) ->
+                snackbars.showSnackbar(context.getString(R.string.nm_todo_refresh_selection))
+            target.isNew -> editTask = TodoTask(ownerKey = store.ownerKey, title = quickTitle, scheduledDay = LocalDate.now().toEpochDay())
+            target.taskId == null -> listState.scrollToItem(0)
+            tasks.any { it.id == target.taskId } -> selectedId = target.taskId
+            else -> snackbars.showSnackbar(context.getString(R.string.nm_todo_refresh_selection))
+        }
+    }
     val selectedTask = tasks.firstOrNull { it.id == selectedId }
     // 排序和标签JSON解析只随数据变化执行，输入每个字时只匹配已缓存的字段。
     val searchable = remember(tasks) { tasks.sortedWith(compareBy<TodoTask> { it.status == "done" }

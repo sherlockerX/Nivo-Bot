@@ -85,4 +85,12 @@
     <string name="nm_todo_import_summary">Импортировано записей задач: %1$d. Сохранено существующих записей: %2$d. Связанные записи дня отсутствуют или удалены: %3$d, поэтому их связи не восстановлены. История выполнения задач сохранена.</string>
     <string name="nm_todo_unlink">Отвязать задачу</string>
     <string name="nm_external_prompt_review_draft">Текущий черновик или правка сохранены. Проверьте их в чате перед началом этого запроса.</string>
+    <string name="nm_todo_widget_pin">На главный экран</string>
+    <string name="nm_todo_widget_manual">Нажмите и удерживайте главный экран, откройте виджеты и выберите задачи Nivo.</string>
+    <string name="nm_todo_widget_description">Просмотр, добавление и завершение задач на главном экране.</string>
+    <string name="nm_todo_widget_done">Сегодня готово: %1$d</string>
+    <string name="nm_todo_widget_next">Далее, страница %1$d из %2$d</string>
+    <string name="nm_todo_widget_clear_today">На сегодня всё сделано</string>
+    <string name="nm_todo_widget_clear">Нет открытых задач</string>
+    <string name="nm_todo_widget_retry">Не удалось загрузить. Нажмите, чтобы повторить.</string>
 </resources>

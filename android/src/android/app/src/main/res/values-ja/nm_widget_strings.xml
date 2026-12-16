@@ -1,0 +1,8 @@
+<resources>
+    <string name="nm_widget_manual">ホーム画面の空きスペースを長押ししてウィジェットを開き、Nivoから「%1$s」を選びます。</string>
+    <string name="nm_widget_duration">%1$d分。タップして時間を変更します。</string>
+    <string name="nm_widget_switch_course">スキルを切り替え</string>
+    <string name="nm_widget_focus_description">タスクを選び、集中タイマーの開始、一時停止、再開ができます。</string>
+    <string name="nm_widget_mosaic_description">振り返りを書いたり、写真を撮ったり、アルバムから選んだりできます。</string>
+    <string name="nm_widget_coach_description">スキルを選び、今日の練習を開始、再開、または確認できます。</string>
+</resources>

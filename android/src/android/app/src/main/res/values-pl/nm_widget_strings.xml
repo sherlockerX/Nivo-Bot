@@ -1,0 +1,8 @@
+<resources>
+    <string name="nm_widget_manual">Naciśnij i przytrzymaj puste miejsce na ekranie głównym, otwórz widżety i wybierz „%1$s” w Nivo.</string>
+    <string name="nm_widget_duration">%1$d min. Dotknij, aby zmienić czas.</string>
+    <string name="nm_widget_switch_course">Zmień umiejętność</string>
+    <string name="nm_widget_focus_description">Wybierz zadanie i uruchom, wstrzymaj lub wznów minutnik skupienia.</string>
+    <string name="nm_widget_mosaic_description">Zapisz refleksję, zrób zdjęcie lub wybierz je z galerii.</string>
+    <string name="nm_widget_coach_description">Wybierz umiejętność, aby rozpocząć, wznowić lub przejrzeć dzisiejsze ćwiczenie.</string>
+</resources>

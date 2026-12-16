@@ -94,6 +94,64 @@ class FocusStoreInstrumentedTest {
         store.command("finish","rest-finish",rest.id,rest.revision)
         assertEquals(60000L,store.spans().sumOf { it.durationMs })
     }
+
+    /** 即使其他查询先结算，原定闹钟仍应找到真实到期记录，并且不能重复通知。 */
+    @Test fun should_claimNaturalCompletionOnce_when_alarmSettlesAfterQuery()=runBlocking {
+        val startedAt = Instant.parse("2026-12-15T12:00:00Z").toEpochMilli()
+        val clock = object : FocusClockSource {
+            var wallTime = startedAt
+            var elapsedTime = 10_000L
+            override fun wall() = wallTime
+            override fun elapsed() = elapsedTime
+            override fun boot() = 9
+        }
+        val timed = FocusStore(context, db, store.ownerKey, store.ownerEpoch, clock)
+        val started = timed.command("start", "alarm-start", title = "自然到时", minutes = 1)
+        clock.wallTime += 60_000
+        clock.elapsedTime += 60_000
+
+        assertEquals("finished", timed.sessions().single().status)
+        val settlement = timed.settleAlarm(started.id, started.revision)
+        assertEquals("finished", settlement.session?.status)
+        assertTrue(settlement.shouldNotify)
+        assertFalse(timed.settleAlarm(started.id, started.revision).shouldNotify)
+    }
+
+    /** 手动提前结束、删除或不存在的计时不能伪装成闹钟自然到时。 */
+    @Test fun should_notClaimAlarmNotification_whenSessionWasManuallyFinished()=runBlocking {
+        val started = store.command("start", "manual-alarm-start", title = "提前结束", minutes = 1)
+        val ended = store.command("finish", "manual-alarm-finish", started.id, started.revision)
+
+        assertFalse(store.settleAlarm(started.id, started.revision).shouldNotify)
+        store.command("delete", "manual-alarm-delete", ended.id, ended.revision)
+        assertFalse(store.settleAlarm(started.id, started.revision).shouldNotify)
+        assertNull(store.settleAlarm("missing-session", 1).session)
+    }
+
+    /** 暂停前或上一轮的闹钟迟到时，不能推进当前计时，也不能抢走本轮提醒。 */
+    @Test fun should_ignorePreviousAlarm_whenTimerHasResumedOrBeenReplaced() = runBlocking {
+        val first = store.command("start", "alarm-first", title = "第一轮", minutes = 1)
+        val paused = store.command("pause", "alarm-pause", first.id, first.revision)
+        val resumed = store.command("resume", "alarm-resume", paused.id, paused.revision)
+        store.dao.putSession(resumed.copy(runningElapsed = SystemClock.elapsedRealtime() - 61_000))
+        assertNull(store.settleAlarm(first.id, first.revision).session)
+        assertEquals("running", store.dao.active(store.ownerKey)?.status)
+        assertTrue(store.settleAlarm(first.id, resumed.revision).shouldNotify)
+        val next = store.command("start", "alarm-second", title = "第二轮", minutes = 1)
+        store.dao.putSession(next.copy(runningElapsed = SystemClock.elapsedRealtime() - 61_000))
+        assertNull(store.settleAlarm(first.id, resumed.revision).session)
+        assertEquals(next.id, store.dao.active(store.ownerKey)?.id)
+        assertTrue(store.settleAlarm(next.id, next.revision).shouldNotify)
+    }
+
+    /** 强制时段有自己的到期通知，普通闹钟不能再发一次。 */
+    @Test fun should_leaveLockedSessionNotificationToLockService() = runBlocking {
+        val lock = io.github.nanomuse.focus.lock.LockStore(context, db, store.ownerKey, store.ownerEpoch)
+            .start("强制专注", durationMs = 60_000)
+        assertNull(store.settleAlarm(lock.sessionId, 1).session)
+        assertEquals(lock.sessionId, store.dao.active(store.ownerKey)?.id)
+    }
+
     @Test fun should_pauseAfterReboot_withoutInventingTime()=runBlocking {
         val first=store.command("start","start",title="重启前")
         db.focusDao().putSession(first.copy(bootCount=first.bootCount-1,runningElapsed=0))

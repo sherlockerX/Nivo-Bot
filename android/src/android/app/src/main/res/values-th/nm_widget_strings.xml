@@ -1,0 +1,8 @@
+<resources>
+    <string name="nm_widget_manual">แตะพื้นที่ว่างบนหน้าจอหลักค้างไว้ เปิดวิดเจ็ต แล้วเลือก “%1$s” ใน Nivo</string>
+    <string name="nm_widget_duration">%1$d นาที แตะเพื่อเปลี่ยนระยะเวลา</string>
+    <string name="nm_widget_switch_course">เปลี่ยนทักษะ</string>
+    <string name="nm_widget_focus_description">เลือกงาน แล้วเริ่ม หยุดชั่วคราว หรือทำต่อด้วยตัวจับเวลาโฟกัส</string>
+    <string name="nm_widget_mosaic_description">เขียนข้อคิด ถ่ายภาพ หรือเลือกภาพจากแกลเลอรี</string>
+    <string name="nm_widget_coach_description">เลือกทักษะเพื่อเริ่ม ทำต่อ หรือทบทวนการฝึกวันนี้</string>
+</resources>

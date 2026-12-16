@@ -22,7 +22,7 @@
 <p align="center">
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="GPL-3.0-or-later"></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B-green" alt="Android 8.0 or later">
-  <a href="../releases/v2.1.0.md"><img src="https://img.shields.io/badge/release-v2.1.0-blue" alt="Версия исходников 2.1.0"></a>
+  <a href="../releases/v2.1.1.md"><img src="https://img.shields.io/badge/release-v2.1.1-blue" alt="Версия исходников 2.1.1"></a>
   <br>
   <a href="https://nivo.8666886.xyz/">Сайт</a> · <a href="https://github.com/sherlockerX/Nivo-Bot/issues">Проблемы</a> · <a href="../../OPEN_SOURCE.md">Участие</a>
 </p>
@@ -86,13 +86,13 @@ Nivo, пространство ИИ для повседневной жизни. 
 | Ресурс | Ссылка |
 |---|---|
 | Сайт продукта | [nivo.8666886.xyz](https://nivo.8666886.xyz/) |
-| Android 8.0 и новее, arm64 | [APK Nivo v2.1.0](https://nivo.8666886.xyz/downloads/Nivo-v2.1.0-arm64.apk) |
+| Android 8.0 и новее, arm64 | [APK Nivo v2.1.1](https://github.com/sherlockerX/Nivo-Bot/releases/download/v2.1.1/Nivo-v2.1.1-arm64.apk) |
 | iOS 16 и новее, требуется личная подпись | [Неподписанный IPA v2.1.0 (Release)](https://nivo.8666886.xyz/downloads/Nivo-v2.1.0-unsigned.ipa) |
-| Исходный код Android и iOS | [Архив исходников v2.1.0](https://nivo.8666886.xyz/downloads/Nivo-v2.1.0-source.zip) |
-| Контрольные суммы | [SHA256SUMS-v2.1.0.txt](https://nivo.8666886.xyz/downloads/SHA256SUMS-v2.1.0.txt) |
-| Сведения о выпуске | [Android2.1.0](../releases/v2.1.0.md) · [iOS2.1.0](../releases/v2.1.0.md) · [Android CI](https://github.com/sherlockerX/Nivo-Bot/actions/workflows/android.yml) · [iOS CI](https://github.com/sherlockerX/Nivo-Bot/actions/workflows/ios-check.yml) |
+| Исходный код Android и iOS | [Архив исходников v2.1.1](https://github.com/sherlockerX/Nivo-Bot/releases/download/v2.1.1/Nivo-v2.1.1-source.zip) |
+| Контрольные суммы | [SHA256SUMS-v2.1.1.txt](https://github.com/sherlockerX/Nivo-Bot/releases/download/v2.1.1/SHA256SUMS-v2.1.1.txt) |
+| Сведения о выпуске | [Android2.1.1](../releases/v2.1.1.md) · [iOS2.1.0](../releases/v2.1.0.md) · [Android CI](https://github.com/sherlockerX/Nivo-Bot/actions/workflows/android.yml) · [iOS CI](https://github.com/sherlockerX/Nivo-Bot/actions/workflows/ios-check.yml) |
 
-Android и iOS получили версию 2.1.0 (66). Для Android сохранён прежний сертификат подписи. IPA для iOS нужно подписать самостоятельно перед установкой; публикации в TestFlight и App Store нет.
+Последний выпущенный пакет Android — 2.1.1 (67). Последний выпущенный IPA для iOS остаётся версии 2.1.0 (66); перед установкой его нужно подписать самостоятельно. Через TestFlight и App Store приложение не распространяется.
 
 Android сохраняет идентификатор `io.github.nivo` и сертификат версии 2.0.10, поэтому этот подписанный выпуск можно обновить поверх установленного. Версии с прежними идентификаторами остаются отдельными приложениями. Сохраните их: общая резервная копия не переносит историю концентрации, ежедневные записи и прогресс занятий с тренером.
 

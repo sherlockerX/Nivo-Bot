@@ -70,37 +70,56 @@ object CoachSkillProfile {
     /** 判断今天该开始、继续、在两天之间选择，还是查看结果。 */
     fun today(state: CoachState, courseId: String, today: String, zone: ZoneId): CoachToday {
         val topic = topic(state, courseId)
-        val open = topic?.activeSessionId?.let { id -> state.sessions.singleOrNull { it.id == id } }
-            ?.takeIf { it.status in OPEN_STATUSES && !it.requiresCourseReview }
-        val todays = state.sessions.filter { it.course.id == courseId && it.teachingProtocol == CoachTeachingProtocol.VERSION &&
+        val track = state.tracks.singleOrNull { it.course.id == courseId }
+        val open = topic?.activeSessionId?.let { id -> state.sessions.singleOrNull { it.id == id && it.topicId == topic.id } }
+            ?.takeIf { track != null && it.course.id == courseId && it.canContinue(track) }
+        val todays = lessons(state, courseId).filter { it.unitId == track?.currentUnitId && it.topicId == topic?.id &&
             CoachDay.of(it, zone) == today }
-        val plan = state.plans.lastOrNull { it.courseId == courseId && it.localDate == today && it.status == "adopted" }
+        val plan = state.plans.lastOrNull { it.courseId == courseId && it.localDate == today && it.status == "adopted" &&
+            it.unitId == track?.currentUnitId && it.courseVersion == track.course.version }
         val openDate = open?.let { CoachDay.of(it, zone) }
         val kind = when {
             open != null && (openDate.isNullOrBlank() || openDate == today) -> CoachTodayState.IN_PROGRESS
             open != null -> CoachTodayState.EARLIER_UNFINISHED
-            todays.any { it.status == "complete" || it.status == "sealed" } -> CoachTodayState.DONE
+            todays.any { it.status == "complete" } -> CoachTodayState.DONE
             else -> CoachTodayState.NOT_STARTED
         }
         return CoachToday(kind, open, todays, plan)
+    }
+
+    /** 开课前重新核对桌面快捷按钮对应的课程、单元、日期与未完课节。 */
+    fun matchesStartExpectation(state: CoachState, expected: CoachStartExpectation, now: Long, zone: ZoneId): Boolean {
+        val track = state.tracks.singleOrNull { it.course.id == expected.courseId } ?: return false
+        if (track.course.version != expected.courseVersion || track.paused || track.course.needsCriteriaReview ||
+            track.course.units.any { it.needsCriteriaReview } || track.course.units.none { it.id == track.currentUnitId }) return false
+        val day = CoachDay.key(now, zone)
+        if (day != expected.localDate) return false
+        val facts = today(state, expected.courseId, day, zone)
+        val currentTargetUnit = facts.openLesson?.unitId ?: track.currentUnitId
+        return currentTargetUnit == expected.unitId && facts.state.name == expected.todayState &&
+            facts.openLesson?.id.orEmpty() == expected.openLessonId
     }
 
     /** 当前单元的理解、应用和延迟复核三项表现，各自附最近一条依据。 */
     fun performance(state: CoachState, courseId: String, now: Long): List<CoachPerformanceItem> {
         val track = state.tracks.singleOrNull { it.course.id == courseId } ?: return emptyList()
         val unit = track.course.units.singleOrNull { it.id == track.currentUnitId } ?: return emptyList()
-        val lessons = lessons(state, courseId).filter { it.unitId == unit.id }
+        val active = topic(state, courseId)
+        val lessons = lessons(state, courseId).filter { it.unitId == unit.id && it.topicId == active?.id }
         val dimensions = unit.criteria.map(CoachTeachingProtocol::dimension).filter { it.isNotBlank() }.distinct()
         val items = dimensions.map { dimension ->
-            val valid = latestValid(lessons, dimension)
-            val hinted = if (valid == null) latestAttempt(lessons, dimension) else null
+            val criteria = unit.criteria.filter { CoachTeachingProtocol.dimension(it) == dimension }
+            val passed = criteria.mapNotNull { latestValid(lessons, it.id) }
+            val valid = passed.maxByOrNull { it.at }
+            val hinted = latestAttempt(lessons, dimension)
             when {
+                valid != null && passed.size < criteria.size -> CoachPerformanceItem(dimension, "partial", valid)
                 valid != null -> CoachPerformanceItem(dimension, "independent", valid)
                 hinted != null -> CoachPerformanceItem(dimension, if (hinted.support == "hinted") "hinted" else "attempted", hinted)
                 else -> CoachPerformanceItem(dimension, "none", null)
             }
         }
-        val delayed = lessons.firstNotNullOfOrNull { session ->
+        val delayed = lessons.asReversed().firstNotNullOfOrNull { session ->
             session.evidence.lastOrNull { evidence -> evidence.met && !evidence.disputed &&
                 session.turns.any { it.id == evidence.turnId && CoachTeachingProtocol.isValidDelayedReview(state, session, it) } &&
                 runCatching { CoachTeachingProtocol.validateEvidence(session, evidence) }.isSuccess
@@ -123,13 +142,15 @@ object CoachSkillProfile {
     /** 按最近一次真实作答决定下次怎样练；没有作答时先诊断。时间相同时以记录顺序为准。 */
     fun nextStep(state: CoachState, courseId: String, now: Long): CoachNextStep {
         val track = state.tracks.singleOrNull { it.course.id == courseId } ?: return CoachNextStep(NEXT_DIAGNOSE, null)
-        val lessons = lessons(state, courseId).filter { it.unitId == track.currentUnitId }
+        val active = topic(state, courseId)
+        val lessons = lessons(state, courseId).filter { it.unitId == track.currentUnitId && it.topicId == active?.id }
         if (track.currentUnitId in track.demonstrated) return CoachNextStep(NEXT_ADVANCE, null)
-        val waiting = state.actions.lastOrNull { action -> action.status in setOf("planned", "deferred") &&
+        val waiting = state.actions.lastOrNull { action -> action.status == "planned" &&
             lessons.any { it.id == action.sessionId } }
         if (waiting != null) return CoachNextStep(NEXT_REAL_ACTION, null)
         val disputed = lessons.asReversed().firstNotNullOfOrNull { session ->
-            session.evidence.lastOrNull { it.disputed }?.let { ref(session, it) } }
+            session.evidence.lastOrNull { evidence -> evidence.disputed && session.turns.any {
+                it.id == evidence.turnId && !it.sourceInvalidated } }?.let { ref(session, it) } }
         val attempt = lessons.flatMap { session -> session.turns.filter { it.role == "user" && it.purpose == "attempt" &&
             !it.sourceInvalidated }.map { session to it } }.sortedBy { it.second.createdAt }.lastOrNull()
         if (disputed != null && (attempt == null || attempt.second.createdAt <= disputed.at)) return CoachNextStep(NEXT_DISPUTED, disputed)
@@ -140,8 +161,9 @@ object CoachSkillProfile {
         val independent = evidence != null && evidence.met && !evidence.disputed &&
             runCatching { CoachTeachingProtocol.validateEvidence(session, evidence) }.isSuccess
         if (!independent) return CoachNextStep(if (turn.support == "hinted") NEXT_INDEPENDENT_FIRST else NEXT_CONTINUE, basis)
-        val review = performance(state, courseId, now).singleOrNull { it.dimension == "delayed" }
-        val dimensionsMet = performance(state, courseId, now).filter { it.dimension != "delayed" }.all { it.status == "independent" }
+        val performance = performance(state, courseId, now)
+        val review = performance.singleOrNull { it.dimension == "delayed" }
+        val dimensionsMet = performance.filter { it.dimension != "delayed" }.all { it.status == "independent" }
         return when {
             dimensionsMet && review?.status == "due" -> CoachNextStep(NEXT_DELAYED_REVIEW, basis)
             dimensionsMet && review?.status == "waiting" -> CoachNextStep(NEXT_WAIT_REVIEW, basis)
@@ -163,9 +185,8 @@ object CoachSkillProfile {
             source = "base", degradeReason = reason, createdAt = now, inputRevision = state.revision)
     }
 
-    private fun latestValid(lessons: List<CoachSession>, dimension: String): CoachEvidenceRef? = lessons.flatMap { session ->
-        session.evidence.filter { evidence -> evidence.met && !evidence.disputed &&
-            session.turns.any { it.id == evidence.turnId && it.dimension == dimension } &&
+    private fun latestValid(lessons: List<CoachSession>, criterionId: String): CoachEvidenceRef? = lessons.flatMap { session ->
+        session.evidence.filter { evidence -> evidence.met && !evidence.disputed && evidence.criterionId == criterionId &&
             runCatching { CoachTeachingProtocol.validateEvidence(session, evidence) }.isSuccess }.map { ref(session, it) }
     }.sortedBy { it.at }.lastOrNull()
 

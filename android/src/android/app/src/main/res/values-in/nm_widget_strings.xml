@@ -1,0 +1,8 @@
+<resources>
+    <string name="nm_widget_manual">Tekan lama area kosong di layar utama, buka Widget, lalu pilih “%1$s” di Nivo.</string>
+    <string name="nm_widget_duration">%1$d menit. Ketuk untuk mengubah durasi.</string>
+    <string name="nm_widget_switch_course">Ganti kemampuan</string>
+    <string name="nm_widget_focus_description">Pilih tugas, lalu mulai, jeda, atau lanjutkan timer fokus.</string>
+    <string name="nm_widget_mosaic_description">Tulis refleksi, ambil foto, atau pilih foto dari galeri.</string>
+    <string name="nm_widget_coach_description">Pilih kemampuan, lalu mulai, lanjutkan, atau tinjau latihan hari ini.</string>
+</resources>

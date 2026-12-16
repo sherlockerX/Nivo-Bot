@@ -85,4 +85,12 @@
     <string name="nm_todo_import_summary">%1$d件のタスク記録を読み込み、既存の%2$d件を保持しました。%3$d件の関連記録が存在しないか削除済みのため、その関連付けは復元していません。タスクの完了履歴は保持しました。</string>
     <string name="nm_todo_unlink">関連付けを解除</string>
     <string name="nm_external_prompt_review_draft">現在の下書きや編集中の内容を保持しました。このリクエストを始める前にチャットで確認してください。</string>
+    <string name="nm_todo_widget_pin">ホーム画面に追加</string>
+    <string name="nm_todo_widget_manual">ホーム画面を長押しし、ウィジェットからNivoのタスクを選択します。</string>
+    <string name="nm_todo_widget_description">ホーム画面でタスクの確認、追加、完了ができます。</string>
+    <string name="nm_todo_widget_done">今日の完了：%1$d件</string>
+    <string name="nm_todo_widget_next">次のページ、現在%1$d/%2$dページ</string>
+    <string name="nm_todo_widget_clear_today">今日のタスクはありません</string>
+    <string name="nm_todo_widget_clear">未完了のタスクはありません</string>
+    <string name="nm_todo_widget_retry">タスクを読み込めません。タップして再試行してください。</string>
 </resources>

@@ -1,0 +1,39 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/nm_widget_surface" android:orientation="vertical"
+    android:paddingHorizontal="8dp" android:paddingTop="6dp" android:paddingBottom="5dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:gravity="center_vertical">
+        <LinearLayout android:id="@+id/widget_open" android:layout_width="0dp" android:layout_height="match_parent"
+            android:layout_weight="1" android:orientation="vertical" android:gravity="center_vertical"
+            android:paddingStart="10dp" android:paddingEnd="2dp" android:background="?android:attr/selectableItemBackground">
+            <TextView android:id="@+id/widget_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/nm_todo_title" android:textColor="@color/nm_widget_ink" android:textSize="17sp"
+                android:maxLines="1" android:ellipsize="end" android:textStyle="bold" android:includeFontPadding="false" />
+            <TextView android:id="@+id/widget_progress" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textColor="@color/nm_widget_muted" android:textSize="12sp" android:maxLines="1"
+                android:ellipsize="end" android:includeFontPadding="false" />
+        </LinearLayout>
+        <TextView android:id="@+id/widget_filter" android:layout_width="wrap_content" android:minWidth="48dp"
+            android:maxWidth="88dp" android:layout_height="match_parent" android:gravity="center" android:maxLines="1"
+            android:textColor="@color/nm_widget_blue" android:textSize="14sp" android:fontFamily="sans-serif-medium"
+            android:ellipsize="end" android:background="?android:attr/selectableItemBackground" android:text="@string/nm_todo_filter_all" />
+        <TextView android:id="@+id/widget_next" android:layout_width="wrap_content" android:minWidth="48dp"
+            android:layout_height="match_parent" android:gravity="center" android:maxLines="1" android:visibility="gone"
+            android:textColor="@color/nm_widget_muted" android:textSize="13sp" android:background="?android:attr/selectableItemBackground" />
+        <ImageView android:id="@+id/widget_add" android:layout_width="48dp" android:layout_height="48dp"
+            android:src="@drawable/nm_widget_add" android:scaleType="center" android:contentDescription="@string/nm_todo_new_task"
+            android:background="?android:attr/selectableItemBackground" />
+    </LinearLayout>
+    <FrameLayout android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginHorizontal="10dp"
+        android:background="@color/nm_widget_rule" />
+    <LinearLayout android:id="@+id/widget_rows" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical">
+        <!-- 选择器只展示清单轮廓，实际刷新先移除预览，不向选择器发送任务数据。 -->
+        <include layout="@layout/nm_todo_widget_preview_row" />
+        <include layout="@layout/nm_todo_widget_preview_row" />
+        <include layout="@layout/nm_todo_widget_preview_row" />
+    </LinearLayout>
+    <TextView android:id="@+id/widget_message" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:gravity="center" android:textSize="14sp" android:textColor="@color/nm_widget_muted" android:maxLines="2"
+        android:ellipsize="end" android:background="?android:attr/selectableItemBackground" />
+</LinearLayout>

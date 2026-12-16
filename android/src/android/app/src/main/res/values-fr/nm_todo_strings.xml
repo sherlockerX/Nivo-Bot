@@ -85,4 +85,12 @@
     <string name="nm_todo_import_summary">%1$d entrées de tâches importées et %2$d entrées existantes conservées. %3$d fragments liés sont absents ou supprimés, leurs liens ne sont donc pas restaurés. L’historique de finalisation est conservé.</string>
     <string name="nm_todo_unlink">Dissocier la tâche</string>
     <string name="nm_external_prompt_review_draft">Votre brouillon ou modification est conservé. Vérifiez-le dans la discussion avant de lancer cette demande.</string>
+    <string name="nm_todo_widget_pin">Ajouter à l\'écran d\'accueil</string>
+    <string name="nm_todo_widget_manual">Appuyez longuement sur l\'écran d\'accueil puis choisissez Widgets, Nivo et Tâches.</string>
+    <string name="nm_todo_widget_description">Consultez, ajoutez et terminez des tâches sur l\'écran d\'accueil.</string>
+    <string name="nm_todo_widget_done">Terminé ce jour : %1$d</string>
+    <string name="nm_todo_widget_next">Page suivante, page %1$d sur %2$d</string>
+    <string name="nm_todo_widget_clear_today">Plus rien à faire pour aujourd\'hui</string>
+    <string name="nm_todo_widget_clear">Aucune tâche en attente</string>
+    <string name="nm_todo_widget_retry">Échec du chargement. Appuyez pour réessayer.</string>
 </resources>

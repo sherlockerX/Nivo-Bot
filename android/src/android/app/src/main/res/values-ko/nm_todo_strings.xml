@@ -85,4 +85,12 @@
     <string name="nm_todo_import_summary">할 일 기록 %1$d개를 가져오고 기존 기록 %2$d개를 유지했습니다. 연결된 일상 기록 %3$d개가 없거나 삭제되어 해당 연결은 복원하지 않았습니다. 할 일 완료 이력은 유지했습니다.</string>
     <string name="nm_todo_unlink">작업 연결 해제</string>
     <string name="nm_external_prompt_review_draft">현재 초안이나 수정 내용을 유지했습니다. 이 요청을 시작하기 전에 채팅에서 확인하세요.</string>
+    <string name="nm_todo_widget_pin">홈 화면에 추가</string>
+    <string name="nm_todo_widget_manual">홈 화면을 길게 누르고 위젯에서 Nivo의 할 일을 선택하세요.</string>
+    <string name="nm_todo_widget_description">홈 화면에서 할 일을 확인하고 추가하거나 완료하세요.</string>
+    <string name="nm_todo_widget_done">오늘 완료: %1$d개</string>
+    <string name="nm_todo_widget_next">다음 페이지, 현재 %1$d/%2$d</string>
+    <string name="nm_todo_widget_clear_today">오늘 남은 할 일이 없습니다</string>
+    <string name="nm_todo_widget_clear">남은 할 일이 없습니다</string>
+    <string name="nm_todo_widget_retry">불러오지 못했습니다. 눌러서 다시 시도하세요.</string>
 </resources>
