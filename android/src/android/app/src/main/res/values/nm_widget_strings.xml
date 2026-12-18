@@ -3,6 +3,20 @@
     <string name="nm_widget_duration">%1$d minutes. Tap to change duration.</string>
     <string name="nm_widget_switch_course">Switch skill</string>
     <string name="nm_widget_focus_description">Choose a task, start a focus timer, pause or resume.</string>
+    <string name="nm_widget_focus_remaining_label">Remaining</string>
+    <string name="nm_widget_focus_decrease">Decrease by 5 minutes</string>
+    <string name="nm_widget_focus_increase">Increase by 5 minutes</string>
+    <string name="nm_widget_focus_lock_on">Lock on start</string>
+    <string name="nm_widget_focus_lock_off">Lock off</string>
+    <string name="nm_widget_focus_lock_setup">Set up lock</string>
+    <string name="nm_widget_focus_lock_active">Lock active</string>
+    <string name="nm_widget_focus_phone_available">Phone available</string>
+    <string name="nm_widget_focus_start_locked">Start and lock</string>
+    <string name="nm_widget_focus_lock_attention">Check lock</string>
+    <string name="nm_widget_focus_setup">Set up lock</string>
+    <string name="nm_widget_focus_view">View timer</string>
+    <string name="nm_widget_focus_choose_duration">Duration · %1$d min</string>
     <string name="nm_widget_mosaic_description">Write a reflection, take a photo or pick one from your library.</string>
     <string name="nm_widget_coach_description">Choose a skill and start, continue or review today\'s practice.</string>
+    <string name="nm_widget_priority_normal">Normal</string>
 </resources>

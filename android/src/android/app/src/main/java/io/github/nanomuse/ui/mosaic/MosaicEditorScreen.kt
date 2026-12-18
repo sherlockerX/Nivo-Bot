@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -137,7 +139,7 @@ fun mosaicEditRoute(
  * second, so a call, a rotation or the system reclaiming the app loses nothing; the draft becomes
  * a record only when Save succeeds, and a failure keeps the editor as it was.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun MosaicEditorScreen(
     day: Long,
@@ -469,7 +471,7 @@ fun MosaicEditorScreen(
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
-                        modifier = Modifier.size(side).clip(RoundedCornerShape(24.dp)).background(MuseTones.fill).padding(20.dp),
+                        modifier = Modifier.width(side).heightIn(min = side).clip(RoundedCornerShape(24.dp)).background(MuseTones.fill).padding(20.dp),
                     ) {
                         if (importing) {
                             CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -484,7 +486,8 @@ fun MosaicEditorScreen(
                                 textAlign = TextAlign.Center,
                             )
                             Spacer(Modifier.height(14.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 PhotoButton(Icons.Outlined.PhotoCamera, stringResource(R.string.nm_mosaic_action_camera)) { takePhoto() }
                                 PhotoButton(Icons.Outlined.Image, stringResource(R.string.nm_mosaic_action_album)) { pickPhoto() }
                             }
@@ -494,7 +497,7 @@ fun MosaicEditorScreen(
             }
 
             if (photo != null) {
-                Row(
+                FlowRow(
                     horizontalArrangement = Arrangement.Center,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                 ) {
@@ -818,7 +821,7 @@ fun MosaicEditorScreen(
 
 @Composable
 private fun PhotoButton(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = CircleShape, color = MuseTones.surface, modifier = Modifier.height(44.dp)) {
+    Surface(onClick = onClick, shape = CircleShape, color = MuseTones.surface, modifier = Modifier.heightIn(min = 48.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp)) {
             Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))

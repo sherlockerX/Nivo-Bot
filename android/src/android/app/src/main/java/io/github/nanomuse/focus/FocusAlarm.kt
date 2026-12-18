@@ -20,13 +20,14 @@ object FocusAlarm {
             .getOrDefault(false)
     }
 
-    fun schedule(context:Context,row:FocusSession?) {
+    /** 强制会话的时钟由守护通知承担，普通会话使用独立计时通知。 */
+    fun schedule(context:Context,row:FocusSession?, guarded: Boolean = false) {
         val manager=context.getSystemService(AlarmManager::class.java)
         val intent=Intent(context,FocusAlarmReceiver::class.java)
         val existing=PendingIntent.getBroadcast(context,REQUEST,intent,PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)
         existing?.let { manager.cancel(it);it.cancel() }
         // 锁屏与状态栏的实时计时随同一次调度更新；结束、删除或换账号时立即移除。
-        FocusLiveUpdate.show(context,row)
+        FocusLiveUpdate.show(context, row.takeUnless { guarded })
         if(row?.status!="running") return
         intent.putExtra("owner",row.ownerKey).putExtra("id",row.id).putExtra("revision",row.revision)
         val pending=PendingIntent.getBroadcast(context,REQUEST,intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

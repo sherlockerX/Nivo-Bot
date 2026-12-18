@@ -31,6 +31,10 @@ import io.github.nanomuse.ui.home.MusePrimaryButton
 import io.github.nanomuse.ui.home.MuseSecondaryButton
 import io.github.nanomuse.ui.home.MuseTones
 import io.github.nanomuse.ui.library.Segmented
+import io.github.nanomuse.widget.FocusWidget
+import io.github.nanomuse.widget.QuickWidgets
+import io.github.nanomuse.widget.WidgetLinks
+import io.github.nanomuse.widget.WidgetTarget
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.catch
 import java.time.*
@@ -41,10 +45,12 @@ import java.util.UUID
 @Composable
 fun FocusTab(header:@Composable ()->Unit,bottomInset:Dp=0.dp) {
     val context=LocalContext.current
-    val launch by io.github.nanomuse.widget.WidgetLinks.pending.collectAsState()
+    val launch by WidgetLinks.pending.collectAsState()
     LaunchedEffect(launch) {
-        val target = launch?.takeIf { it.target == io.github.nanomuse.widget.WidgetTarget.FOCUS } ?: return@LaunchedEffect
-        if (io.github.nanomuse.widget.WidgetLinks.take(context, target)) FocusUi.view.value = "timer"
+        val request = launch?.takeIf { it.target == WidgetTarget.FOCUS } ?: return@LaunchedEffect
+        if (!WidgetLinks.take(context, request)) return@LaunchedEffect
+        FocusUi.view.value = if (request.parts.singleOrNull() == "lock-permissions") "lock-permissions" else "timer"
+        if (request.parts.firstOrNull() == FocusWidget.START_LOCKED) QuickWidgets.startLocked(context, request)
     }
     val epoch by AccountData.epoch.collectAsState()
     key(epoch) {

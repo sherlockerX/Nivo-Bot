@@ -1160,7 +1160,7 @@
     <string name="settings_bg_overlay_footer">Nivo がバックグラウンドにある間、現在のツールを小さなフローティングのカプセルで表示します。他のアプリの上に重ねて表示する権限が必要です。カプセルをタップすると Nivo を前面に戻せます。ドラッグで位置を移動できます。</string>
     <string name="settings_bg_overlay_permission_needed">有効にするには、他のアプリの上に重ねて表示する権限を許可してください</string>
     <string name="settings_dynamic_island">Dynamic Island（ライブアップデート）</string>
-    <string name="settings_dynamic_island_footer">Android 16 のステータスチップにエージェントの状態をリアルタイムで表示します。オンにすると、状態表示が 2 つ同時に出ないよう、フローティングのオーバーレイに代わって表示されます。</string>
+    <string name="settings_dynamic_island_footer">Android 16以降ではステータスバーにAIの進捗を表示できます。通常の通知のみの場合は、有効にしたフローティング表示を引き続き利用できます。</string>
     <string name="settings_dynamic_island_unsupported">お使いのシステムバージョンはまだライブアップデートに対応していません（Android 16 以降で、この機能が有効になっている必要があります）。</string>
     <string name="agent_loop_section_title">Nivo が実行時に呼び出せるモデル</string>
     <string name="agent_loop_section_footer">Nivo のタスク中、Agent は画像生成や要約など、自身のモデルでは行えないサブタスクのためにこれらのモデルを呼び出します。ターミナルから minis-model-use でも呼び出せます。Agent が認識するのはこれらだけです。</string>

@@ -3,6 +3,20 @@
     <string name="nm_widget_duration">%1$d นาที แตะเพื่อเปลี่ยนระยะเวลา</string>
     <string name="nm_widget_switch_course">เปลี่ยนทักษะ</string>
     <string name="nm_widget_focus_description">เลือกงาน แล้วเริ่ม หยุดชั่วคราว หรือทำต่อด้วยตัวจับเวลาโฟกัส</string>
+    <string name="nm_widget_focus_remaining_label">เหลือ</string>
+    <string name="nm_widget_focus_decrease">ลด 5 นาที</string>
+    <string name="nm_widget_focus_increase">เพิ่ม 5 นาที</string>
+    <string name="nm_widget_focus_lock_on">ล็อกเมื่อเริ่ม</string>
+    <string name="nm_widget_focus_lock_off">ไม่ล็อก</string>
+    <string name="nm_widget_focus_lock_setup">ตั้งค่าการล็อก</string>
+    <string name="nm_widget_focus_lock_active">ล็อกอยู่</string>
+    <string name="nm_widget_focus_phone_available">ใช้มือถือได้</string>
+    <string name="nm_widget_focus_start_locked">เริ่มและล็อก</string>
+    <string name="nm_widget_focus_lock_attention">ตรวจการล็อก</string>
+    <string name="nm_widget_focus_setup">ตั้งค่าสิทธิ์</string>
+    <string name="nm_widget_focus_view">ดูเวลา</string>
+    <string name="nm_widget_focus_choose_duration">ระยะเวลา · %1$d นาที</string>
     <string name="nm_widget_mosaic_description">เขียนข้อคิด ถ่ายภาพ หรือเลือกภาพจากแกลเลอรี</string>
     <string name="nm_widget_coach_description">เลือกทักษะเพื่อเริ่ม ทำต่อ หรือทบทวนการฝึกวันนี้</string>
+    <string name="nm_widget_priority_normal">ปกติ</string>
 </resources>

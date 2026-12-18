@@ -98,7 +98,8 @@ class LockStore internal constructor(
     /** 创建已确认的定时会话；旧普通计时按已计量时长结束，不能重叠。 */
     internal suspend fun start(
         title: String, taskId: String? = null, durationMs: Long, usesWhitelist: Boolean = true,
-        planIds: Set<String> = emptySet(), occurrenceIds: Set<String> = emptySet(), mode: String = "pomodoro"
+        planIds: Set<String> = emptySet(), occurrenceIds: Set<String> = emptySet(), mode: String = "pomodoro",
+        expectedTaskRevision: Long? = null,
     ): LockRun = transaction {
         // 正计时也可强制执行：截止设为正计时上限，由用户在锁页主动结束。
         require(mode in setOf("pomodoro", "break", "stopwatch")) { "lock_mode_unsupported" }
@@ -106,10 +107,16 @@ class LockStore internal constructor(
         check(checkpointInTransaction() == null) { "focus_locked" }
         val task = taskId?.let { database.todoDao().task(ownerKey, it)?.takeIf { row -> row.deletedAt == null }
             ?: error("task_not_found") }
+        if (expectedTaskRevision != null) {
+            check(task != null && task.revision == expectedTaskRevision && task.status != "done") { "stale_task_revision" }
+            // 桌面卡片可能滞后于应用，不能替换另一个入口已经启动或暂停的计时。
+            check(database.focusDao().active(ownerKey) == null) { "active_session_exists" }
+        }
         val name = (task?.title ?: title).trim()
         require(name.isNotEmpty() && name.length <= 500) { "invalid_focus_title" }
-        val focus = FocusStore(context, database, ownerKey, ownerEpoch, clock)
-        focus.finishForLockInTransaction()
+        if (expectedTaskRevision == null) {
+            FocusStore(context, database, ownerKey, ownerEpoch, clock).finishForLockInTransaction()
+        }
         val wall = clock.wall()
         val elapsed = clock.elapsed()
         val boot = currentBoot()

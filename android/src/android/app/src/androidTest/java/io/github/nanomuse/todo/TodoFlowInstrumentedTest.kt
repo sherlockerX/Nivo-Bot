@@ -100,6 +100,7 @@ class TodoFlowInstrumentedTest {
             store.saveTask(TodoTask(ownerKey = store.ownerKey, title = title,
                 dueDay = when (index) { 0 -> today - 1; 1 -> today; 6 -> today + 2; else -> null },
                 scheduledDay = if (index == 2) today else null,
+                isImportant = index in 0..1, isUrgent = index == 0 || index == 2,
                 status = if (index == 1) "in_progress" else "todo"), "$prefix-$index").also { taskIds += it.id }
         }
         // 重复按Home会把已显示组件的桌面退回首屏，先检查当前页。
@@ -111,6 +112,8 @@ class TodoFlowInstrumentedTest {
         }
         waitForText(add)
         waitForText(titles.first())
+        waitForText(label("nm_todo_q1"))
+        waitForText(label("nm_todo_urgent"))
         screenshot("widget-home")
         val pages = nodes().mapNotNull { it.text?.toString() }.first { it.startsWith("1/") }.substringAfter('/').substringBefore(' ').toInt()
         for (page in 1 until pages) {

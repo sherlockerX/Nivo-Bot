@@ -3,6 +3,20 @@
     <string name="nm_widget_duration">%1$d menit. Ketuk untuk mengubah durasi.</string>
     <string name="nm_widget_switch_course">Ganti kemampuan</string>
     <string name="nm_widget_focus_description">Pilih tugas, lalu mulai, jeda, atau lanjutkan timer fokus.</string>
+    <string name="nm_widget_focus_remaining_label">Tersisa</string>
+    <string name="nm_widget_focus_decrease">Kurangi 5 menit</string>
+    <string name="nm_widget_focus_increase">Tambah 5 menit</string>
+    <string name="nm_widget_focus_lock_on">Kunci saat mulai</string>
+    <string name="nm_widget_focus_lock_off">Tanpa kunci</string>
+    <string name="nm_widget_focus_lock_setup">Atur izin kunci</string>
+    <string name="nm_widget_focus_lock_active">Terkunci</string>
+    <string name="nm_widget_focus_phone_available">Ponsel tersedia</string>
+    <string name="nm_widget_focus_start_locked">Mulai dan kunci</string>
+    <string name="nm_widget_focus_lock_attention">Periksa kunci</string>
+    <string name="nm_widget_focus_setup">Atur izin</string>
+    <string name="nm_widget_focus_view">Lihat timer</string>
+    <string name="nm_widget_focus_choose_duration">Durasi · %1$d menit</string>
     <string name="nm_widget_mosaic_description">Tulis refleksi, ambil foto, atau pilih foto dari galeri.</string>
     <string name="nm_widget_coach_description">Pilih kemampuan, lalu mulai, lanjutkan, atau tinjau latihan hari ini.</string>
+    <string name="nm_widget_priority_normal">Normal</string>
 </resources>

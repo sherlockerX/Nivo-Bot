@@ -90,6 +90,20 @@ internal object QuickWidgets {
         }
     }
 
+    /** 启动请求来自用户点击打开的前台页面，与同一张卡的时长和开关操作串行。 */
+    fun startLocked(context: Context, requestFromWidget: WidgetLaunch) {
+        val app = context.applicationContext
+        scope.launch {
+            try {
+                locks.getValue(WidgetTarget.FOCUS).withLock {
+                    FocusWidget.startLocked(app, requestFromWidget)
+                }
+            } finally {
+                request(app, WidgetTarget.FOCUS)
+            }
+        }
+    }
+
     /** 在闹钟广播仍有效时同步回写专注卡片，避免延迟刷新被系统回收。 */
     suspend fun refreshFocusNow(context: Context) {
         withTimeoutOrNull(5_000L) { update(context.applicationContext, WidgetTarget.FOCUS, null) }

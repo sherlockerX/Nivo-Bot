@@ -1160,7 +1160,7 @@
     <string name="settings_bg_overlay_footer">Zeigt eine kleine schwebende Kapsel mit dem aktuellen Werkzeug an, während Nivo im Hintergrund läuft. Erfordert die Berechtigung, über anderen Apps angezeigt zu werden. Tippen Sie auf die Kapsel, um Nivo in den Vordergrund zu holen; ziehen Sie sie, um sie zu verschieben.</string>
     <string name="settings_bg_overlay_permission_needed">Zum Aktivieren „Über anderen Apps anzeigen“ erlauben</string>
     <string name="settings_dynamic_island">Dynamic Island (Live-Updates)</string>
-    <string name="settings_dynamic_island_footer">Zeigt den Agenten-Status live im Statusleisten-Chip von Android 16 an. Wenn aktiviert, ersetzt dies das schwebende Overlay, damit nicht zwei Statusanzeigen gleichzeitig erscheinen.</string>
+    <string name="settings_dynamic_island_footer">Ab Android 16 kann der KI-Status in der Statusleiste erscheinen. Bei einer normalen Benachrichtigung bleibt die aktivierte schwebende Anzeige verfügbar.</string>
     <string name="settings_dynamic_island_unsupported">Ihre aktuelle Systemversion unterstützt Live-Updates noch nicht (erfordert Android 16 oder neuer mit aktivierter Funktion).</string>
     <string name="agent_loop_section_title">Modelle, die Nivo zur Laufzeit aufrufen kann</string>
     <string name="agent_loop_section_footer">Während einer Nivo-Aufgabe ruft der Agent diese Modelle für Teilaufgaben wie Bilderzeugung oder Zusammenfassung auf — Arbeiten, die sein eigenes Modell nicht leisten kann. Auch aus dem Terminal mit minis-model-use aufrufbar. Nur diese sind für den Agent sichtbar.</string>

@@ -218,7 +218,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .padding(top = 24.dp)
-            .height(44.dp)
+            .heightIn(min = 48.dp)
             .clip(CircleShape)
             .background(MuseTones.fill)
             .padding(start = 14.dp, end = 6.dp),
@@ -239,7 +239,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
             )
         }
         if (query.isNotEmpty()) {
-            IconButton(onClick = { onChange("") }, modifier = Modifier.size(32.dp)) {
+            IconButton(onClick = { onChange("") }, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Default.Close, contentDescription = stringResource(R.string.nm_models_search_clear), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
             }
         }

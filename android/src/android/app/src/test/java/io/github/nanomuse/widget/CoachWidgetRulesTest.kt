@@ -108,6 +108,17 @@ class CoachWidgetRulesTest {
         assertFalse(CoachSkillProfile.matchesStartExpectation(review, lesson.expectation(), epoch(), zone))
     }
 
+    /** 包括暂停和自建课程，按标识选择，不因同名或顺序变化选错课程。 */
+    @Test fun should_keepAllSkillsAndSelectById_when_titlesRepeatOrOrderChanges() {
+        val tracks = (1..12).map { CoachTrack(course.copy(id = "id-$it"), paused = it == 4) }
+        val current = state().copy(tracks = tracks)
+        val choices = CoachWidget.choices(current, date, zone)
+        assertEquals(tracks.map { it.course.id }, choices.map { it.track.course.id })
+        assertFalse(choices[3].canPractice)
+        assertEquals("id-11", CoachWidget.select(current.copy(tracks = tracks.reversed()), "id-11", date, zone)?.track?.course?.id)
+        assertTrue(CoachWidget.choices(current.copy(tracks = emptyList()), date, zone).isEmpty())
+    }
+
     private fun state(currentCourse: CoachCourse = course, sessions: List<CoachSession> = emptyList()): CoachState {
         val topicId = "topic-1"
         val savedSessions = sessions.map { it.copy(topicId = topicId) }

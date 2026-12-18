@@ -1160,7 +1160,7 @@
     <string name="settings_bg_overlay_footer">Magpakita ng maliit na lumulutang na kapsula na may kasalukuyang tool habang nasa background ang Nivo. Kailangan ng pahintulot na ipakita sa ibabaw ng ibang app. I-tap ang kapsula para ilabas ang Nivo; i-drag para ilipat ito.</string>
     <string name="settings_bg_overlay_permission_needed">Payagan ang pagpapakita sa ibabaw ng ibang app para ma-enable</string>
     <string name="settings_dynamic_island">Dynamic Island (Live Updates)</string>
-    <string name="settings_dynamic_island_footer">Ipakita ang live na status ng Agent sa status chip ng Android 16. Kapag naka-on, pinapalitan nito ang lumulutang na overlay para hindi ka makakita ng dalawang indicator nang sabay.</string>
+    <string name="settings_dynamic_island_footer">Sa Android 16 pataas, maaaring makita sa status bar ang aktibidad ng AI. Kung karaniwang notification lang ang lumabas, magagamit pa rin ang naka-on na lumulutang na kapsula.</string>
     <string name="settings_dynamic_island_unsupported">Hindi pa sinusuportahan ng kasalukuyang bersyon ng system mo ang Live Updates (kailangan ang Android 16+ na may naka-enable na feature).</string>
     <string name="agent_loop_section_title">Mga Model na Matatawag ng Nivo Habang Tumatakbo</string>
     <string name="agent_loop_section_footer">Habang may gawain, tinatawag ng Nivo ang mga model na ito para sa mga sub-task gaya ng paggawa ng larawan o pagbubuod ng teksto — mga bagay na hindi kayang gawin ng sarili nitong model. Matatawag din mula sa terminal sa pamamagitan ng minis-model-use. Ang mga ito lang ang nakikita ng Agent.</string>

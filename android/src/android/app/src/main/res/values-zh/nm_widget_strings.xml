@@ -3,6 +3,20 @@
     <string name="nm_widget_duration">%1$d分钟，点按切换时长</string>
     <string name="nm_widget_switch_course">切换技能</string>
     <string name="nm_widget_focus_description">选择待办，开始、暂停或继续专注。</string>
+    <string name="nm_widget_focus_remaining_label">剩余</string>
+    <string name="nm_widget_focus_decrease">减少5分钟</string>
+    <string name="nm_widget_focus_increase">增加5分钟</string>
+    <string name="nm_widget_focus_lock_on">开始时锁定</string>
+    <string name="nm_widget_focus_lock_off">不锁手机</string>
+    <string name="nm_widget_focus_lock_setup">设置锁机权限</string>
+    <string name="nm_widget_focus_lock_active">手机锁定中</string>
+    <string name="nm_widget_focus_phone_available">手机可用</string>
+    <string name="nm_widget_focus_start_locked">开始并锁定</string>
+    <string name="nm_widget_focus_lock_attention">检查锁机状态</string>
+    <string name="nm_widget_focus_setup">设置权限</string>
+    <string name="nm_widget_focus_view">查看专注</string>
+    <string name="nm_widget_focus_choose_duration">时长·当前%1$d分钟</string>
     <string name="nm_widget_mosaic_description">写心得、拍照或从相册选图，记录今天的碎片。</string>
     <string name="nm_widget_coach_description">切换技能，开始、继续或回顾今日训练。</string>
+    <string name="nm_widget_priority_normal">普通</string>
 </resources>

@@ -22,7 +22,7 @@
 <p align="center">
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="GPL-3.0-or-later"></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B-green" alt="Android 8.0 or later">
-  <a href="../releases/v2.1.1.md"><img src="https://img.shields.io/badge/release-v2.1.1-blue" alt="正式版本2.1.1"></a>
+  <a href="../releases/v2.1.2.md"><img src="https://img.shields.io/badge/release-v2.1.2-blue" alt="正式版本2.1.2"></a>
   <br>
   <a href="https://nivo.8666886.xyz/">产品网站</a> · <a href="https://github.com/sherlockerX/Nivo-Bot/issues">问题反馈</a> · <a href="../../OPEN_SOURCE.md">参与贡献</a>
 </p>
@@ -86,13 +86,13 @@ AI通过应用工具保存任务变更，聊天里说“建好了”不等于任
 |资源|链接|
 |---|---|
 |产品网站|[nivo.8666886.xyz](https://nivo.8666886.xyz/)|
-|Android8.0及以上，arm64|[Nivo v2.1.1安装包](https://github.com/sherlockerX/Nivo-Bot/releases/download/v2.1.1/Nivo-v2.1.1-arm64.apk)|
+|Android8.0及以上，arm64|[Nivo v2.1.2安装包](https://github.com/sherlockerX/Nivo-Bot/releases/download/v2.1.2/Nivo-v2.1.2-arm64.apk)|
 |iOS16及以上，需自行签名|[v2.1.0未签名IPA（Release）](https://nivo.8666886.xyz/downloads/Nivo-v2.1.0-unsigned.ipa)|
-|Android版源码|[v2.1.1源码包](https://github.com/sherlockerX/Nivo-Bot/releases/download/v2.1.1/Nivo-v2.1.1-source.zip)|
-|下载校验和|[SHA256SUMS-v2.1.1.txt](https://github.com/sherlockerX/Nivo-Bot/releases/download/v2.1.1/SHA256SUMS-v2.1.1.txt)|
-|发行详情|[Android2.1.1](../releases/v2.1.1.md)·[iOS2.1.0](../releases/v2.1.0.md)·[Android CI](https://github.com/sherlockerX/Nivo-Bot/actions/workflows/android.yml)·[iOS CI](https://github.com/sherlockerX/Nivo-Bot/actions/workflows/ios-check.yml)|
+|Android版源码|[v2.1.2源码包](https://github.com/sherlockerX/Nivo-Bot/releases/download/v2.1.2/Nivo-v2.1.2-source.zip)|
+|下载校验和|[SHA256SUMS-v2.1.2.txt](https://github.com/sherlockerX/Nivo-Bot/releases/download/v2.1.2/SHA256SUMS-v2.1.2.txt)|
+|发行详情|[Android2.1.2](../releases/v2.1.2.md)·[iOS2.1.0](../releases/v2.1.0.md)·[Android CI](https://github.com/sherlockerX/Nivo-Bot/actions/workflows/android.yml)·[iOS CI](https://github.com/sherlockerX/Nivo-Bot/actions/workflows/ios-check.yml)|
 
-Android最新正式包为2.1.1(67)，使用原正式证书；目前最新发布的iOS Release IPA仍为2.1.0(66)，安装前需要自行签名，不通过TestFlight或App Store分发。
+Android最新正式包为2.1.2(68)，使用原正式证书；目前最新发布的iOS Release IPA仍为2.1.0(66)，安装前需要自行签名，不通过TestFlight或App Store分发。
 
 Android沿用2.0.10的`io.github.nivo`包名和证书，可在该正式版本上覆盖升级。更早的包名仍为独立应用，请保留这些旧应用：通用备份不能迁移专注历史、生活碎片和教练进度。
 

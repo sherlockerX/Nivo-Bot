@@ -26,6 +26,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.MutableStateFlow
+import io.github.nanomuse.status.LiveStatus
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
@@ -68,11 +70,6 @@ class AgentForegroundService : Service() {
         private const val EXTRA_SESSION_COUNT = "session_count"
         private const val EXTRA_TOOL_STATUS = "tool_status"
 
-        // [T-android-dynamic-island] Framework extras key read by
-        // Notification.isRequestPromotedOngoing() (Android 16). Not exported as
-        // a public SDK constant; value verified by decompiling the on-device
-        // framework.jar (const-string "android.requestPromotedOngoing").
-        private const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
         private const val ACTION_STOP = "com.openminis.app.STOP_AGENT_SERVICE"
 
         // nanoMuse: 启动、提升和停止统一登记，停止不会抢在startForeground之前。
@@ -181,7 +178,7 @@ class AgentForegroundService : Service() {
         overlayScope.launch {
             SessionActivityTracker.conversationRuns.runs.collectLatest { runs ->
                 refreshOngoingNotification()
-                if (runs.isNotEmpty()) while (isActive) {
+                if (runs.size > 1) while (isActive) {
                     delay(1000)
                     refreshOngoingNotification()
                 }
@@ -257,7 +254,8 @@ class AgentForegroundService : Service() {
             return START_NOT_STICKY
         }
 
-        val sessionCount = intent?.getIntExtra(EXTRA_SESSION_COUNT, 0) ?: 0
+        // nanoMuse: 启动参数也可能包含正在浏览的会话，计时只认当前仍在执行的任务。
+        val sessionCount = SessionActivityTracker.activeSessions.value.size
         val toolStatus = intent?.getStringExtra(EXTRA_TOOL_STATUS) ?: "Idle"
 
         val notification = buildNotification(sessionCount, toolStatus)
@@ -429,9 +427,49 @@ class AgentForegroundService : Service() {
                     hasActiveStream = activeSessions.isNotEmpty(),
                     dynamicIslandEnabled = values[14] as Boolean,
                 )
-            }.distinctUntilChanged().collect { state -> applyOverlayState(state) }
+            }.distinctUntilChanged().collect { state ->
+                // nanoMuse: 高频工具进度只更新文案，系统提升探测不随进度反复重启。
+                val previous = latestOverlay
+                latestOverlay = state
+                if (previous == null || previous.dynamicIslandEnabled != state.dynamicIslandEnabled ||
+                    previous.isForeground != state.isForeground || previous.isRunning != state.isRunning ||
+                    previous.toolName != state.toolName || previous.hasActiveStream != state.hasActiveStream
+                ) refreshOngoingNotification()
+                val shouldProbe = Build.VERSION.SDK_INT >= 36 && state.dynamicIslandEnabled &&
+                    state.enabled && !state.isForeground && !state.cameraSuppress && (state.hasActiveStream || state.isRunning)
+                if (shouldProbe != probeActive.value) {
+                    awaitingProbe = shouldProbe
+                    probeActive.value = shouldProbe
+                    systemPromoted = false
+                    if (shouldProbe) return@collect
+                }
+                if (!shouldProbe || !awaitingProbe) applyOverlayState(state, systemPromoted)
+            }
+        }
+        overlayScope.launch {
+            probeActive.collectLatest { active ->
+                awaitingProbe = active
+                if (!active) return@collectLatest
+                delay(450)
+                while (isActive) {
+                    val promoted = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                        LiveStatus.promoted(this@AgentForegroundService, NOTIFICATION_ID)
+                    }
+                    if (awaitingProbe || promoted != systemPromoted) {
+                        awaitingProbe = false
+                        systemPromoted = promoted
+                        latestOverlay?.let { applyOverlayState(it, promoted) }
+                    }
+                    delay(5000)
+                }
+            }
         }
     }
+
+    private val probeActive = MutableStateFlow(false)
+    private var awaitingProbe = false
+    private var systemPromoted = false
+    private var latestOverlay: OverlayState? = null
 
     private data class OverlayState(
         val isForeground: Boolean,
@@ -460,41 +498,16 @@ class AgentForegroundService : Service() {
         val dynamicIslandEnabled: Boolean,
     )
 
-    private fun applyOverlayState(state: OverlayState) {
+    private fun applyOverlayState(state: OverlayState, promoted: Boolean) {
         val controller = overlayController ?: return
         val hasPerm = controller.hasOverlayPermission()
-
-        // [T-android-dynamic-island] MUTUAL EXCLUSION (critical): when the
-        // Android 16 Live Updates "dynamic island" surface is the active status
-        // UI — i.e. the user enabled the toggle AND the device is capable
-        // (canPostPromotedNotifications) — we must NOT also show the floating
-        // overlay capsule, or the user sees two duplicate real-time status UIs
-        // at once. This is a hard short-circuit that overrides even an
-        // explicitly-enabled backgroundOverlayEnabled toggle: the higher-tier
-        // dynamic-island wins. Re-checked reactively because
-        // state.dynamicIslandEnabled comes through the combined flow and
-        // capability is re-probed here, so toggling either the app switch or
-        // the system Live-Updates grant hides/reveals the overlay live.
-        if (DynamicIslandSupport.isDynamicIslandActive(this, state.dynamicIslandEnabled)) {
-            if (controller.isShown) controller.hide()
+        // nanoMuse: 已确认提升的运行任务由系统呈现，完成后不补弹重复摘要。
+        if (promoted) {
+            controller.hide()
             lingerJob?.cancel()
             lingerJob = null
             hasCompletionPending = false
-            wasBusy = state.hasActiveStream || state.isRunning
-            // [T-android-dynamic-island] The overlay hid reactively above; make
-            // the notification switch to the promoted text style promptly too
-            // (rather than waiting for the next tool/status tick that rebuilds
-            // it). Only when we're actually foregrounded as a service — a bare
-            // notify() here would post a non-FGS notification. Guard on active
-            // sessions since that's when the FG service is alive.
-            if (SessionActivityTracker.activeSessions.value.isNotEmpty()) {
-                refreshOngoingNotification()
-            }
-            Log.d(
-                TAG,
-                "applyOverlayState: dynamic-island active — overlay suppressed " +
-                    "(dynamicIslandEnabled=${state.dynamicIslandEnabled})",
-            )
+            wasBusy = false
             return
         }
         // [T-android-overlay-show-if-busy] Overlay surfaces while the
@@ -560,28 +573,19 @@ class AgentForegroundService : Service() {
         if (shouldShow) {
             lingerJob?.cancel()
             lingerJob = null
-            // [T-android-overlay-show-if-busy] When a tool is active the
-            // tracker has live toolName/toolTitle/toolStatus; otherwise
-            // (stream-only, no tool yet) those may be null/Idle, in which
-            // case we fall back to the lastTool* snapshot from the most
-            // recent tool of THIS turn so the capsule isn't a bare
-            // spinner.
+            // nanoMuse: 等待下一步时不继续显示已结束工具的动作。
             val effectiveToolName = state.toolName ?: state.lastToolName
             val effectiveToolTitle = state.toolTitle ?: state.lastToolTitle
-            val effectiveStatus = if (!state.toolStatus.equals("Idle", ignoreCase = true)) {
-                state.toolStatus
-            } else {
-                state.lastToolStatus ?: state.toolStatus
-            }
+            val effectiveStatus = state.lastToolStatus ?: state.toolStatus
             if (isBusy) {
                 controller.show(
-                    toolName = effectiveToolName,
-                    statusText = effectiveStatus,
+                    toolName = state.toolName.takeIf { state.isRunning },
+                    statusText = state.toolStatus,
                     isRunning = true,
                     outcome = ToolOutcome.Unknown,
                     replyExcerpt = null,
                     targetSessionId = state.currentSessionId,
-                    toolTitle = effectiveToolTitle,
+                    toolTitle = state.toolTitle.takeIf { state.isRunning },
                 )
             } else {
                 // [T-android-overlay-completion-pending] Completion linger:
@@ -752,7 +756,7 @@ class AgentForegroundService : Service() {
         // island kept ticking as though it were still running.
         val finishedAtMs = SessionActivityTracker.lastTaskFinishedAtMs.value
         val isCompleted = finishedAtMs != null && SessionActivityTracker.activeSessions.value.isEmpty()
-        val endMs = if (isCompleted) finishedAtMs!! else SystemClock.elapsedRealtime()
+        val endMs = if (isCompleted) finishedAtMs else SystemClock.elapsedRealtime()
         // Anchor to the current run's start, not the service's. The service is
         // created once per presence window and outlives individual tasks, so
         // startTimeMs would report "time spent in this chat" — and a second task
@@ -798,12 +802,8 @@ class AgentForegroundService : Service() {
             R.plurals.bg_service_sessions, sessionCount, sessionCount,
         )
 
-        // T-bg-overlay phase 1: enrich the ongoing notification.
-        // Title:   "nanoMuse is using <Tool>"  (or session-count summary when idle/between turns)
-        // Text:    one-line "<sessionLabel> · <elapsed>" so the always-visible row stays compact
-        // BigText: full status string from SessionActivityTracker.currentToolStatus when expanded
-        // Progress: indeterminate while a tool is in flight (isToolRunning), hidden otherwise
-        // The system Doze-friendly setOnlyAlertOnce keeps repeated rebuilds silent.
+        // nanoMuse: 单任务由系统走秒，只有并行会话才逐行更新各自用时。
+        val clockStart = if (runLines.size == 1 && !isCompleted) System.currentTimeMillis() - elapsedMs else null
         val toolName = SessionActivityTracker.currentToolName.value
         val isToolRunning = SessionActivityTracker.isToolRunning.value
 
@@ -814,25 +814,21 @@ class AgentForegroundService : Service() {
         // through to the wrench (toolSmallIconRes' else branch) — a finished
         // task rendered exactly like a running one.
         val titleText = when {
-            runLines.isNotEmpty() -> getString(R.string.nm_notif_active_chats, runLines.size) // nanoMuse: 紧凑的多任务标题。
+            runLines.size > 1 -> getString(R.string.nm_notif_active_chats, runLines.size) // nanoMuse: 紧凑的多任务标题。
             isCompleted -> getString(R.string.bg_service_notification_title_completed)
-            toolName != null && runLines.isNotEmpty() -> toolDisplayLabel(toolName)
+            toolName != null && isToolRunning -> toolDisplayLabel(toolName)
+            sessionCount > 0 -> getString(R.string.nm_steps_title_thinking)
             // nanoMuse: "<name> is working", the way Muse phrases it.
             else -> getString(R.string.nm_notif_ready)
         }
-        val collapsedText = if (runLines.isNotEmpty()) runLines.first() else if (isCompleted) {
-            getString(R.string.bg_service_notification_text_completed, sessionLabel, timeString)
-        } else {
-            getString(R.string.nm_notif_waiting)
+        val collapsedText = when {
+            clockStart != null -> runLines.first().substringBeforeLast(" · ")
+            runLines.isNotEmpty() -> runLines.first()
+            isCompleted -> getString(R.string.bg_service_notification_text_completed, sessionLabel, timeString)
+            isToolRunning || sessionCount > 0 -> getString(R.string.nm_status_working)
+            else -> getString(R.string.nm_notif_waiting)
         }
-
-        // [T-android-dynamic-island] Short critical text — the ~7-char glyph
-        // the system shows on the always-on / compact chip. Available since
-        // Android 12 (API 31) on the native Builder, so we compute it for all
-        // branches and apply it wherever the API exists. Prefer the elapsed
-        // time (most glanceable); fall back to a tool hint.
-        val expandedText = runLines.takeIf { it.isNotEmpty() }?.joinToString("\n") ?: collapsedText // nanoMuse: 展开后每条对话只占一行。
-        val shortCritical = timeString
+        val expandedText = if (runLines.size > 1) runLines.joinToString("\n") else collapsedText
 
         // [T-android-dynamic-island] Tier 3: Android 16 (Baklava) Live Updates.
         // When the device is capable AND the user enabled the toggle, build the
@@ -858,15 +854,13 @@ class AgentForegroundService : Service() {
             this,
             dynamicIslandUserEnabled,
         )
-        if (dynamicIslandOn && Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+        if (dynamicIslandOn && !isCompleted && (sessionCount > 0 || isToolRunning) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
             return buildPromotedNotification(
                 titleText = titleText,
                 collapsedText = collapsedText,
                 expandedText = expandedText, // nanoMuse
-                shortCritical = shortCritical,
+                clockStart = clockStart,
                 smallIcon = smallIconRes(toolName, isCompleted),
-                isToolRunning = isToolRunning,
-                isCompleted = isCompleted,
                 contentIntent = pendingIntent,
                 stopIntent = stopPendingIntent,
             )
@@ -879,7 +873,8 @@ class AgentForegroundService : Service() {
             .setContentText(collapsedText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(expandedText))
             .setOngoing(true)
-            .setShowWhen(false)
+            .setShowWhen(clockStart != null)
+            .apply { if (clockStart != null) setWhen(clockStart).setUsesChronometer(true) }
             .setOnlyAlertOnce(true)
             .setContentIntent(pendingIntent)
             .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -900,25 +895,15 @@ class AgentForegroundService : Service() {
         return builder.build()
     }
 
-    /**
-     * [T-android-dynamic-island] Build the Android 16 promoted / Live Updates
-     * variant of the ongoing status notification using the native
-     * Notification.Builder (androidx.core 1.15 lacks these APIs). Requires
-     * API >= 36 — callers gate on Build.VERSION.SDK_INT before invoking.
-     *
-     * Uses Notification.ProgressStyle with an indeterminate segment while a
-     * tool is running (tools are open-ended: shell/browser/a11y rarely report
-     * determinate progress), and requests promotion via FLAG_PROMOTED_ONGOING.
-     */
+    /** 使用系统支持的文本样式，单任务交由系统绘制计时。 */
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.BAKLAVA)
     private fun buildPromotedNotification(
         titleText: String,
         collapsedText: String,
         expandedText: String, // nanoMuse: 标准多行内容支持 Live Updates。
-        shortCritical: String,
+        clockStart: Long?,
         smallIcon: Int,
-        isToolRunning: Boolean,
-        isCompleted: Boolean,
+
         contentIntent: PendingIntent,
         stopIntent: PendingIntent,
     ): Notification {
@@ -932,13 +917,16 @@ class AgentForegroundService : Service() {
             .setContentText(collapsedText)
             .setStyle(detailStyle)
             .setOngoing(true)
-            .setShowWhen(false)
+            .setShowWhen(clockStart != null)
+            .apply { if (clockStart != null) setWhen(clockStart).setUsesChronometer(true) }
             .setOnlyAlertOnce(true)
             .setContentIntent(contentIntent)
             // Explicitly NOT colorized and NOT a group summary — both would
             // disqualify the notification from promotion.
             .setColorized(false)
-            .setShortCriticalText(shortCritical)
+            .apply { if (clockStart == null && SessionActivityTracker.activeSessions.value.size > 1) {
+                setShortCriticalText(SessionActivityTracker.activeSessions.value.size.toString())
+            } }
 
         // [T-android-live-update-completed] "Stop" is meaningless once the task
         // has finished — there is nothing left to stop, and offering it invites
@@ -954,39 +942,8 @@ class AgentForegroundService : Service() {
             )
         }
 
-        // [T-android-dynamic-island] Request the always-visible "dynamic island"
-        // promotion. The public builder method `setRequestPromotedOngoing(true)`
-        // is NOT in the android-36 SDK stubs yet (@FlaggedApi / not exported),
-        // and — importantly — this is NOT the same as FLAG_PROMOTED_ONGOING:
-        // decompiling the on-device framework showed
-        // Notification.hasPromotableCharacteristics() gates on
-        // isRequestPromotedOngoing(), which reads the extras boolean
-        // "android.requestPromotedOngoing" — the FLAG is what the *system* sets
-        // AFTER it decides to promote, not the request. So we set the extras
-        // key directly (verified against the decompiled getBoolean call).
-        builder.addExtras(android.os.Bundle().apply {
-            putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true)
-        })
-
-        val notification = builder.build()
-        if (!notification.hasPromotableCharacteristics()) {
-            // Not fatal — the notification still posts as a normal ongoing FGS
-            // row; it just won't get the promoted chip. Dump each individual
-            // promotion precondition so the failing one is diagnosable.
-            val flags = notification.flags
-            Log.w(
-                TAG,
-                "promoted notification lacks promotable characteristics — diag: " +
-                    "requestPromotedOngoing=${notification.extras.getBoolean(EXTRA_REQUEST_PROMOTED_ONGOING)} " +
-                    "FLAG_ONGOING_EVENT=${(flags and Notification.FLAG_ONGOING_EVENT) != 0} " +
-                    "hasTitle=${!notification.extras.getCharSequence(Notification.EXTRA_TITLE).isNullOrEmpty()} " +
-                    "smallIcon=${notification.smallIcon != null} " +
-                    "isGroupSummary=${(flags and Notification.FLAG_GROUP_SUMMARY) != 0} " +
-                    "styleTemplate=${notification.extras.getString(Notification.EXTRA_TEMPLATE)}",
-            )
-        } else {
-            Log.d(TAG, "promoted notification OK — hasPromotableCharacteristics=true")
-        }
+        // nanoMuse: 由系统决定是否提升，内容变化不重复记录诊断日志。
+        val notification = LiveStatus.request(builder.build(), true)
         return notification
     }
 

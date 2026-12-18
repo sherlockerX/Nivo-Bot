@@ -4,6 +4,14 @@ All notable changes to nanoMuse. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [2.1.2] - 2026-12-17 · Pulse
+
+- Android Focus now keeps a silent system timer when Live Updates are unavailable. Pausing freezes the clock. Background AI tasks use a movable frosted capsule when enabled and the system has not promoted their notification.
+
+- Added explicit priorities and deadlines to the Android Tasks widget and a scrollable skill picker to Today’s training. Improved task labels, photo actions and touch targets on smaller screens.
+
+- Updated the Android Focus widget with five-minute controls, eight duration presets and an explicit phone-lock choice. Cleared the lock choice when switching tasks and prevented stale widget starts from replacing a running or paused timer.
+
 ## [2.1.1] - 2026-12-16 · Sprout
 
 - Added a resizable Android Tasks widget with Today and All filters, paging, details, quick creation and completion, plus Focus, Daily fragments and Today's practice widgets with task-linked timers, retained drafts and skill-aware training shortcuts.

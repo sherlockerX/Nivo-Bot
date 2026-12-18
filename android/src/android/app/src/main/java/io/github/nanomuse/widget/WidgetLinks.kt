@@ -23,7 +23,10 @@ internal enum class WidgetTarget(val path: String, val receiver: Class<*>, val l
 }
 
 /** 每次点击单独消费，避免重组重复进入编辑器或训练。 */
-internal class WidgetLaunch(val target: WidgetTarget, val owner: String, val parts: List<String>)
+internal class WidgetLaunch(
+    val target: WidgetTarget, val owner: String, val parts: List<String>,
+    val widgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID,
+)
 
 /** 桌面只保存不可变按钮，外部普通链接只能打开标签页。 */
 internal object WidgetLinks {
@@ -75,7 +78,7 @@ internal object WidgetLinks {
             runCatching { AccountData.requireAvailable() }.isFailure) return false
         intent.removeExtra(EXTRA_TICKET)
         TodoWidgetActions.destination.value = null
-        pending.value = WidgetLaunch(target, owner, uri.getQueryParameters("arg"))
+        pending.value = WidgetLaunch(target, owner, uri.getQueryParameters("arg"), id)
         // 凭证在进程恢复后也不能重放；刷新后桌面会拿到下一枚实例凭证。
         instance.edit().putString(EXTRA_TICKET, UUID.randomUUID().toString()).apply()
         QuickWidgets.request(context, target)

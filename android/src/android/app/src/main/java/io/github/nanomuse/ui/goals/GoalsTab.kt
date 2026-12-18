@@ -344,8 +344,7 @@ private fun GoalRow(goal: Goal, onOpenSession: (String) -> Unit) {
         val doneState = stringResource(if (done) R.string.nm_a11y_done else R.string.nm_a11y_not_done)
         IconButton(
             onClick = { GoalFlow.markDone(context, goal, !done) },
-            // a 44 dp target round the 22 dp box (report 7.6); the start padding shrank to keep it in place
-            modifier = Modifier.size(44.dp).semantics { stateDescription = doneState },
+            modifier = Modifier.size(48.dp).semantics { stateDescription = doneState },
         ) {
             Icon(
                 if (done) Icons.Outlined.CheckBox else Icons.Outlined.CheckBoxOutlineBlank,

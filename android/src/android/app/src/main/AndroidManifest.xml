@@ -641,6 +641,10 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/nm_mosaic_widget_info" />
         </receiver>
+        <!-- nanoMuse: 选择训练技能后直接返回桌面，避免把主窗口带到前台。 -->
+        <activity android:name="io.github.nanomuse.widget.CoachPickerActivity" android:exported="false"
+            android:excludeFromRecents="true" android:taskAffinity="" android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <receiver android:name="io.github.nanomuse.widget.CoachWidgetProvider" android:exported="false"
             android:label="@string/nm_coach_profile_today">
             <intent-filter>

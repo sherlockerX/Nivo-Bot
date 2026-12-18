@@ -1160,7 +1160,7 @@
     <string name="settings_bg_overlay_footer">Paparkan kapsul terapung kecil berisi alat semasa ketika Nivo berada di latar belakang. Memerlukan kebenaran untuk dipaparkan di atas aplikasi lain. Ketik kapsul untuk membawa Nivo ke hadapan; seret untuk mengalihkannya.</string>
     <string name="settings_bg_overlay_permission_needed">Benarkan paparan di atas aplikasi lain untuk mendayakannya</string>
     <string name="settings_dynamic_island">Dynamic Island (Live Updates)</string>
-    <string name="settings_dynamic_island_footer">Paparkan status Ejen secara langsung pada cip status Android 16. Apabila dihidupkan, ini menggantikan tindanan terapung supaya anda tidak melihat dua penunjuk status serentak.</string>
+    <string name="settings_dynamic_island_footer">Pada Android 16 dan lebih baharu, aktiviti AI boleh dipaparkan dalam bar status. Jika hanya pemberitahuan biasa dipaparkan, kapsul terapung yang diaktifkan kekal tersedia.</string>
     <string name="settings_dynamic_island_unsupported">Versi sistem anda buat masa ini belum menyokong Live Updates (memerlukan Android 16+ dengan ciri tersebut didayakan).</string>
     <string name="agent_loop_section_title">Model yang Boleh Dipanggil Nivo Semasa Berjalan</string>
     <string name="agent_loop_section_footer">Sepanjang menjalankan tugasan, Nivo memanggil model-model ini untuk sub-tugasan seperti menjana imej atau meringkaskan teks — kerja yang tidak dapat dilakukan modelnya sendiri. Boleh juga dipanggil daripada terminal melalui minis-model-use. Hanya model inilah yang boleh dilihat oleh Ejen.</string>

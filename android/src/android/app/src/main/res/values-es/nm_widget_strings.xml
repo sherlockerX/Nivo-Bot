@@ -3,6 +3,20 @@
     <string name="nm_widget_duration">%1$d minutos. Toca para cambiar la duración.</string>
     <string name="nm_widget_switch_course">Cambiar habilidad</string>
     <string name="nm_widget_focus_description">Elige una tarea e inicia, pausa o reanuda el temporizador de concentración.</string>
+    <string name="nm_widget_focus_remaining_label">Restante</string>
+    <string name="nm_widget_focus_decrease">Reducir 5 minutos</string>
+    <string name="nm_widget_focus_increase">Añadir 5 minutos</string>
+    <string name="nm_widget_focus_lock_on">Bloquear al iniciar</string>
+    <string name="nm_widget_focus_lock_off">Sin bloqueo</string>
+    <string name="nm_widget_focus_lock_setup">Configurar bloqueo</string>
+    <string name="nm_widget_focus_lock_active">Bloqueado</string>
+    <string name="nm_widget_focus_phone_available">Móvil disponible</string>
+    <string name="nm_widget_focus_start_locked">Iniciar y bloquear</string>
+    <string name="nm_widget_focus_lock_attention">Revisar bloqueo</string>
+    <string name="nm_widget_focus_setup">Configurar</string>
+    <string name="nm_widget_focus_view">Ver tiempo</string>
+    <string name="nm_widget_focus_choose_duration">Duración · %1$d min</string>
     <string name="nm_widget_mosaic_description">Escribe una reflexión, toma una foto o elige una de la galería.</string>
     <string name="nm_widget_coach_description">Elige una habilidad e inicia, continúa o revisa la práctica de hoy.</string>
+    <string name="nm_widget_priority_normal">Normal</string>
 </resources>

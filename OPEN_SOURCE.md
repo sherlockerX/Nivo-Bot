@@ -1,6 +1,6 @@
 # Nivo开源入口
 
-Nivo是基于nanoMuse与OpenMinis持续开发的Android与iOS应用，内置伙伴为十七／Shiqi。此分支聚焦AI聊天、教练训练、待办、专注与生活碎片，保留GPL许可和上游归属。Android2.1.1沿用2.0.10的`io.github.nivo`包名与正式证书，支持覆盖该正式版本；iOS安装身份不变，目前最新发布的iOS IPA仍为2.1.0。以下下载记录保留各版本发布时的名称与文件。
+Nivo是基于nanoMuse与OpenMinis持续开发的Android与iOS应用，内置伙伴为十七／Shiqi。此分支聚焦AI聊天、教练训练、待办、专注与生活碎片，保留GPL许可和上游归属。Android2.1.2沿用2.0.10的`io.github.nivo`包名与正式证书，支持覆盖该正式版本；iOS安装身份不变，目前最新发布的iOS IPA仍为2.1.0。以下下载记录保留各版本发布时的名称与文件。
 
 **历史记录：**Android2.0.9(60)Companion使用包名`io.github.sherlockerx.nelan`，与旧包`io.github.nanomuse.app`并存，不能覆盖更新。新应用有独立私有目录、Keystore及系统权限，同一签名不会自动转移旧数据。新包名下1660项JVM测试完成，1658通过、2跳过、0失败或错误，Debug与正式Release构建通过。最终APK、源码归档及校验文件已完成本地核验，正式证书与原版本一致，旧包名候选已作废。[公网发行页](https://nivo.8666886.xyz/releases/android-2.0.9.html)已部署，3份完整下载的大小与SHA256核验通过。双应用安装和迁移仍需真机验收；原Android2.0.7(58)产物保留为历史记录。
 
@@ -12,6 +12,7 @@ iOS2.1.0(66)使用原Bundle ID提供未签名Release IPA。历史iOS2.0.8(59)的
 
 |平台|安装包|对应源码|校验文件|
 |---|---|---|---|
+|Android2.1.2(68)，正式签名|[APK](https://github.com/sherlockerX/Nivo-Bot/releases/download/v2.1.2/Nivo-v2.1.2-arm64.apk)|[源码包](https://github.com/sherlockerX/Nivo-Bot/releases/download/v2.1.2/Nivo-v2.1.2-source.zip)|[校验清单](https://github.com/sherlockerX/Nivo-Bot/releases/download/v2.1.2/SHA256SUMS-v2.1.2.txt)|
 |Android2.1.1(67)，正式签名|[APK](https://github.com/sherlockerX/Nivo-Bot/releases/download/v2.1.1/Nivo-v2.1.1-arm64.apk)|[源码包](https://github.com/sherlockerX/Nivo-Bot/releases/download/v2.1.1/Nivo-v2.1.1-source.zip)|[校验清单](https://github.com/sherlockerX/Nivo-Bot/releases/download/v2.1.1/SHA256SUMS-v2.1.1.txt)|
 |iOS2.1.0(66)，需自行签名|[IPA](https://nivo.8666886.xyz/downloads/Nivo-v2.1.0-unsigned.ipa)|[双端源码](https://nivo.8666886.xyz/downloads/Nivo-v2.1.0-source.zip)|[校验清单](https://nivo.8666886.xyz/downloads/SHA256SUMS-v2.1.0.txt)|
 |Android2.0.9(60)，历史版本|[APK](https://nivo.8666886.xyz/downloads/Nelan-v2.0.9-arm64.apk)|[源码](https://nivo.8666886.xyz/downloads/Nelan-v2.0.9-source.zip)|[校验清单](https://nivo.8666886.xyz/downloads/SHA256SUMS-v2.0.9.txt)|

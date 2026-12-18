@@ -3,6 +3,20 @@
     <string name="nm_widget_duration">%1$d min. Dotknij, aby zmienić czas.</string>
     <string name="nm_widget_switch_course">Zmień umiejętność</string>
     <string name="nm_widget_focus_description">Wybierz zadanie i uruchom, wstrzymaj lub wznów minutnik skupienia.</string>
+    <string name="nm_widget_focus_remaining_label">Pozostało</string>
+    <string name="nm_widget_focus_decrease">Odejmij 5 minut</string>
+    <string name="nm_widget_focus_increase">Dodaj 5 minut</string>
+    <string name="nm_widget_focus_lock_on">Zablokuj przy starcie</string>
+    <string name="nm_widget_focus_lock_off">Bez blokady</string>
+    <string name="nm_widget_focus_lock_setup">Ustaw blokadę</string>
+    <string name="nm_widget_focus_lock_active">Zablokowano</string>
+    <string name="nm_widget_focus_phone_available">Telefon dostępny</string>
+    <string name="nm_widget_focus_start_locked">Start z blokadą</string>
+    <string name="nm_widget_focus_lock_attention">Sprawdź blokadę</string>
+    <string name="nm_widget_focus_setup">Ustaw</string>
+    <string name="nm_widget_focus_view">Pokaż czas</string>
+    <string name="nm_widget_focus_choose_duration">Czas · %1$d min</string>
     <string name="nm_widget_mosaic_description">Zapisz refleksję, zrób zdjęcie lub wybierz je z galerii.</string>
     <string name="nm_widget_coach_description">Wybierz umiejętność, aby rozpocząć, wznowić lub przejrzeć dzisiejsze ćwiczenie.</string>
+    <string name="nm_widget_priority_normal">Zwykłe</string>
 </resources>

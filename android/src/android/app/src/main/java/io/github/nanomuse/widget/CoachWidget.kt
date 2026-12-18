@@ -56,11 +56,16 @@ internal object CoachWidget {
         return select(state, id, day, zone)?.takeIf { it.canPractice && it.practiceRoute() == parts }
     }
 
-    /** 点击切换时指定下一门课的标识，列表重排不会改变按钮指向。 */
+    /** 选择器包含全部技能，暂停和待审阅的课程仍可打开档案。 */
+    fun choices(state: CoachState, day: String, zone: ZoneId) = state.tracks.map { track ->
+        WidgetLesson(track, CoachSkillProfile.today(state, track.course.id, day, zone), day)
+    }
+
+    /** 桌面点击只保存当前组件选择的课程，不更改训练档案。 */
     fun render(context: Context, id: Int, owner: String, intent: Intent?): RemoteViews {
         val state = CoachRuntime.service(context).state.value
         val prefs = WidgetLinks.prefs(context, WidgetTarget.COACH, id)
-        val selected = intent?.takeIf { it.action == "coach.next" }?.data?.pathSegments?.getOrNull(1)
+        val selected = intent?.takeIf { it.action == "coach.pick" }?.data?.pathSegments?.getOrNull(1)
         if (state.tracks.any { it.course.id == selected }) prefs.edit().putString(COURSE, selected).apply()
         val zone = ZoneId.systemDefault()
         val day = CoachDay.key(System.currentTimeMillis(), zone)
@@ -79,10 +84,8 @@ internal object CoachWidget {
             val courses = state.tracks
             setViewVisibility(R.id.coach_next, if (courses.size > 1) View.VISIBLE else View.GONE)
             if (courses.size > 1) {
-                val index = courses.indexOfFirst { it.course.id == courseId }
-                val nextId = courses[(index + 1) % courses.size].course.id
-                setTextViewText(R.id.coach_next, "${index + 1}/${courses.size}  ⇄")
-                setOnClickPendingIntent(R.id.coach_next, WidgetLinks.command(context, id, "coach.next", owner, nextId))
+                setTextViewText(R.id.coach_next, context.getString(R.string.nm_widget_switch_course) + " ▾")
+                setOnClickPendingIntent(R.id.coach_next, CoachPickerActivity.open(context, id, owner, courseId))
             }
         }
     }
@@ -95,7 +98,8 @@ internal object CoachWidget {
         else -> R.string.nm_coach_profile_start_today
     }
 
-    private fun unitLabel(context: Context, lesson: WidgetLesson?): String {
+    /** 卡片与选择器使用相同的进度和暂停提示。 */
+    fun unitLabel(context: Context, lesson: WidgetLesson?): String {
         val track = lesson?.track ?: return context.getString(R.string.nm_coach_home_add_hint)
         if (track.paused) return context.getString(R.string.nm_coach_home_status_paused)
         val units = track.course.units

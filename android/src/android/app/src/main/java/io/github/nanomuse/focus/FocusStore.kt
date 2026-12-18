@@ -27,7 +27,14 @@ class FocusStore internal constructor(private val context: Context, internal val
     /** 查询前结算已到时或重启后需要暂停的计时。 */
     suspend fun sessions(): List<FocusSession> = transaction { reconcile(); dao.sessions(ownerKey) }
     /** 桌面只需当前会话，避免每次打开待办选项都加载历史或重置到时提醒。 */
-    internal suspend fun widgetSession(): FocusSession? = transaction { reconcile() }
+    internal suspend fun widgetSession(): WidgetSession? = transaction {
+        val session = reconcile() ?: return@transaction null
+        val locked = database.lockDao().activeForSession(ownerKey, session.id) != null
+        WidgetSession(session, locked)
+    }
+
+    /** 同一事务内读取计时与锁机，避免结束时混用两次查询结果。 */
+    internal data class WidgetSession(val row: FocusSession, val isLocked: Boolean)
     /** 导出完整计时与区间供个人备份，活动计时以导出时的已提交状态记录。 */
     suspend fun exportJson():String = transaction {
         reconcile()
@@ -57,7 +64,8 @@ class FocusStore internal constructor(private val context: Context, internal val
     /** 结算到时记录并更新当前账号的提醒。 */
     suspend fun refresh(): FocusSession? = transaction {
         val active=reconcile()
-        try { FocusAlarm.schedule(context,active) } catch(_:SecurityException) { /* 没有通知能力仍保留真实计时。 */ }
+        val guarded = active != null && database.lockDao().activeForSession(ownerKey, active.id) != null
+        try { FocusAlarm.schedule(context, active, guarded) } catch(_:SecurityException) { /* 没有通知能力仍保留真实计时。 */ }
         active
     }
 

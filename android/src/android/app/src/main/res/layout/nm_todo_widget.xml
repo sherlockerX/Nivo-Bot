@@ -7,15 +7,15 @@
             android:layout_weight="1" android:orientation="vertical" android:gravity="center_vertical"
             android:paddingStart="10dp" android:paddingEnd="2dp" android:background="?android:attr/selectableItemBackground">
             <TextView android:id="@+id/widget_title" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="@string/nm_todo_title" android:textColor="@color/nm_widget_ink" android:textSize="17sp"
+                android:text="@string/nm_todo_title" android:textColor="@color/nm_widget_ink" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="11dp" android:autoSizeMaxTextSize="17sp"
                 android:maxLines="1" android:ellipsize="end" android:textStyle="bold" android:includeFontPadding="false" />
             <TextView android:id="@+id/widget_progress" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:textColor="@color/nm_widget_muted" android:textSize="12sp" android:maxLines="1"
                 android:ellipsize="end" android:includeFontPadding="false" />
         </LinearLayout>
         <TextView android:id="@+id/widget_filter" android:layout_width="wrap_content" android:minWidth="48dp"
-            android:maxWidth="88dp" android:layout_height="match_parent" android:gravity="center" android:maxLines="1"
-            android:textColor="@color/nm_widget_blue" android:textSize="14sp" android:fontFamily="sans-serif-medium"
+            android:maxWidth="60dp" android:layout_height="match_parent" android:gravity="center" android:maxLines="1"
+            android:textColor="@color/nm_widget_blue" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="11dp" android:autoSizeMaxTextSize="14sp" android:fontFamily="sans-serif-medium"
             android:ellipsize="end" android:background="?android:attr/selectableItemBackground" android:text="@string/nm_todo_filter_all" />
         <TextView android:id="@+id/widget_next" android:layout_width="wrap_content" android:minWidth="48dp"
             android:layout_height="match_parent" android:gravity="center" android:maxLines="1" android:visibility="gone"

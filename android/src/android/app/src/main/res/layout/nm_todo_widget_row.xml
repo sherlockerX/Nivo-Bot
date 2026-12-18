@@ -4,12 +4,20 @@
         android:scaleType="center" android:src="@drawable/nm_widget_check" android:contentDescription="@string/nm_todo_confirm_done"
         android:background="?android:attr/selectableItemBackground" />
     <LinearLayout android:id="@+id/widget_detail" android:layout_width="0dp" android:layout_height="48dp"
-        android:layout_weight="1" android:gravity="center_vertical" android:paddingEnd="10dp"
+        android:layout_weight="1" android:orientation="vertical" android:gravity="center_vertical" android:paddingEnd="4dp"
         android:background="?android:attr/selectableItemBackground">
-        <TextView android:id="@+id/widget_task" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-            android:textColor="@color/nm_widget_ink" android:textSize="15sp" android:maxLines="1" android:ellipsize="end" />
-        <TextView android:id="@+id/widget_status" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginStart="8dp" android:textSize="12sp" android:textColor="@color/nm_widget_muted"
-            android:maxWidth="94dp" android:maxLines="1" android:ellipsize="end" />
+        <TextView android:id="@+id/widget_task" android:layout_width="match_parent" android:layout_height="24dp"
+            android:gravity="center_vertical" android:textColor="@color/nm_widget_ink" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="14dp" android:autoSizeMaxTextSize="15sp"
+            android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="20dp" android:gravity="center_vertical">
+            <TextView android:id="@+id/widget_priority" android:layout_width="0dp" android:layout_weight="1"
+                android:layout_height="match_parent" android:gravity="center_vertical" android:layout_marginEnd="2dp"
+                android:fontFamily="sans-serif-medium" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false"
+                android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10dp" android:autoSizeMaxTextSize="12sp" />
+            <TextView android:id="@+id/widget_status" android:layout_width="0dp" android:layout_weight="1.68"
+                android:layout_height="match_parent" android:gravity="center_vertical|end" android:includeFontPadding="false"
+                android:fontFeatureSettings="tnum" android:maxLines="1" android:ellipsize="end" android:textSize="12sp"
+                android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10dp" android:autoSizeMaxTextSize="12sp" />
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>

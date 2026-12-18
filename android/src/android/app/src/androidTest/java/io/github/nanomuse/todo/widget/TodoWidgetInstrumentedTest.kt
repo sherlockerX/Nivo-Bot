@@ -2,6 +2,9 @@ package io.github.nanomuse.todo.widget
 
 import android.content.Context
 import android.net.Uri
+import android.view.View
+import android.content.res.Configuration
+import java.util.Locale
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.room.Room
@@ -75,6 +78,57 @@ class TodoWidgetInstrumentedTest {
         assertEquals(setOf(visible.id, done.id), rows.map { it.id }.toSet())
         assertEquals(2, rows.size)
         assertEquals(1, TodoWidgetRules.select(rows, today, true).completedToday)
+    }
+
+    /** 窄卡片和筛选切换都保留优先级、真实截止日与跨年信息。 */
+    @Test fun should_distinguishDeadlinesFromPlans_when_reusingCompactRows() {
+        val date = LocalDate.of(2026, 12, 30)
+        val factory = TodoWidgetViews(context, token, date.toEpochDay())
+        val task = WidgetTask("one", "整理笔记", "in_progress", date.toEpochDay(), date.plusDays(3).toEpochDay(),
+            null, true, true, 1, 0)
+        val display = WidgetDisplay(1, true, 0, 110, 220)
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            fun render(row: WidgetTask) = factory.render(display, WidgetPage(listOf(row), 0, 1), 1, 0)
+            val view = render(task).apply(context, LinearLayout(context))
+            fun label(id: Int) = view.findViewById<TextView>(id).text.toString()
+            assertEquals(context.getString(R.string.nm_todo_q1), label(R.id.widget_priority))
+            assertEquals(context.getString(R.string.nm_todo_due_value, "2027/1/2"), label(R.id.widget_status))
+            render(task.copy(dueDay = null, isUrgent = false)).reapply(context, view)
+            assertEquals(context.getString(R.string.nm_todo_important), label(R.id.widget_priority))
+            assertEquals(context.getString(R.string.nm_todo_scheduled_value, "12/30"), label(R.id.widget_status))
+            render(task.copy(dueDay = date.minusDays(1).toEpochDay(), isImportant = false)).reapply(context, view)
+            assertEquals(context.getString(R.string.nm_todo_urgent), label(R.id.widget_priority))
+            assertTrue(label(R.id.widget_status).contains("12/29"))
+            assertTrue(label(R.id.widget_status).contains(context.getString(R.string.nm_todo_section_overdue)))
+            render(task.copy(dueDay = null, scheduledDay = null, isImportant = false, isUrgent = false)).reapply(context, view)
+            assertEquals(context.getString(R.string.nm_widget_priority_normal), label(R.id.widget_priority))
+            assertEquals(context.getString(R.string.nm_todo_section_no_date), label(R.id.widget_status))
+        }
+    }
+
+    /** 中文最窄桌面设置大字号后，优先级与跨年截止日应同时读完。 */
+    @Test fun should_showChinesePriorityAndDeadline_when_textIsEnlarged() {
+        val scaled = context.createConfigurationContext(Configuration(context.resources.configuration).apply {
+            setLocale(Locale.SIMPLIFIED_CHINESE)
+            fontScale = 1.6f
+        })
+        val date = LocalDate.of(2026, 12, 30)
+        val task = WidgetTask("test", "整理很长的年度学习记录", "todo", null, date.plusYears(1).toEpochDay(),
+            null, true, true, 1, 1)
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val view = TodoWidgetViews(scaled, token, date.toEpochDay())
+                .render(WidgetDisplay(1, false, 0, 110, 220), WidgetPage(listOf(task), 0, 2), 2, 0)
+                .apply(scaled, LinearLayout(scaled))
+            fun exact(dp: Int) = View.MeasureSpec.makeMeasureSpec((dp * scaled.resources.displayMetrics.density).toInt(),
+                View.MeasureSpec.EXACTLY)
+            view.measure(exact(220), exact(110))
+            view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+            listOf(R.id.widget_priority, R.id.widget_status).forEach { id ->
+                val label = view.findViewById<TextView>(id)
+                assertEquals(label.text.toString(), 1, label.lineCount)
+                assertEquals(label.text.toString(), 0, label.layout.getEllipsisCount(0))
+            }
+        }
     }
 
     @Test fun should_removeOldRows_when_reapplyingViews() = runBlocking {

@@ -1160,7 +1160,7 @@
     <string name="settings_bg_overlay_footer">Nivo arka plandayken geçerli aracı gösteren küçük bir yüzen kapsül gösterir. Diğer uygulamaların üzerinde gösterme izni gerekir. Nivo\'i öne getirmek için kapsüle dokunun; taşımak için sürükleyin.</string>
     <string name="settings_bg_overlay_permission_needed">Etkinleştirmek için diğer uygulamaların üzerinde göstermeye izin verin</string>
     <string name="settings_dynamic_island">Dynamic Island (Live Updates)</string>
-    <string name="settings_dynamic_island_footer">Agent durumunu Android 16 durum çipinde canlı gösterir. Açıkken yüzen yer paylaşımının yerini alır, böylece aynı anda iki durum göstergesi görmezsiniz.</string>
+    <string name="settings_dynamic_island_footer">Android 16 ve üzeri sürümlerde yapay zekâ etkinliği durum çubuğunda görünebilir. Yalnızca normal bildirim gösterilirse etkinleştirilen kayan kapsül kullanılabilir.</string>
     <string name="settings_dynamic_island_unsupported">Geçerli sistem sürümünüz Live Updates özelliğini henüz desteklemiyor (Android 16+ ve özelliğin etkin olması gerekir).</string>
     <string name="agent_loop_section_title">Nivo\'in Çalışırken Çağırabileceği Modeller</string>
     <string name="agent_loop_section_footer">Bir görev sırasında Nivo, kendi modelinin yapamadığı görsel üretme ya da metin özetleme gibi alt görevler için bu modelleri çağırır. Ayrıca terminalden minis-model-use ile de çağrılabilirler. Agent yalnızca bunları görür.</string>

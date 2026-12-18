@@ -3,6 +3,20 @@
     <string name="nm_widget_duration">%1$d minit. Ketik untuk menukar tempoh.</string>
     <string name="nm_widget_switch_course">Tukar kemahiran</string>
     <string name="nm_widget_focus_description">Pilih tugasan, kemudian mulakan, jeda atau sambung pemasa fokus.</string>
+    <string name="nm_widget_focus_remaining_label">Baki</string>
+    <string name="nm_widget_focus_decrease">Kurangkan 5 minit</string>
+    <string name="nm_widget_focus_increase">Tambah 5 minit</string>
+    <string name="nm_widget_focus_lock_on">Kunci semasa mula</string>
+    <string name="nm_widget_focus_lock_off">Tanpa kunci</string>
+    <string name="nm_widget_focus_lock_setup">Tetapkan kunci</string>
+    <string name="nm_widget_focus_lock_active">Dikunci</string>
+    <string name="nm_widget_focus_phone_available">Boleh digunakan</string>
+    <string name="nm_widget_focus_start_locked">Mula dan kunci</string>
+    <string name="nm_widget_focus_lock_attention">Semak kunci</string>
+    <string name="nm_widget_focus_setup">Tetapkan</string>
+    <string name="nm_widget_focus_view">Lihat pemasa</string>
+    <string name="nm_widget_focus_choose_duration">Tempoh · %1$d min</string>
     <string name="nm_widget_mosaic_description">Tulis refleksi, ambil foto atau pilih foto daripada galeri.</string>
     <string name="nm_widget_coach_description">Pilih kemahiran untuk memulakan, menyambung atau menyemak latihan hari ini.</string>
+    <string name="nm_widget_priority_normal">Biasa</string>
 </resources>

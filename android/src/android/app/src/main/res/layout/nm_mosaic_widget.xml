@@ -1,28 +1,28 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:background="@drawable/nm_widget_surface" android:orientation="vertical" android:paddingHorizontal="16dp" android:paddingVertical="8dp">
+    android:background="@drawable/nm_widget_surface" android:orientation="vertical" android:paddingHorizontal="16dp" android:paddingVertical="6dp">
     <LinearLayout android:id="@+id/mosaic_open" android:layout_width="match_parent" android:layout_height="0dp"
         android:layout_weight="1" android:gravity="center_vertical" android:orientation="horizontal">
-        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/nm_tab_mosaic"
-                android:textSize="17sp" android:textStyle="bold" android:textColor="@color/nm_widget_ink" android:maxLines="1" android:ellipsize="end" />
-            <TextView android:id="@+id/mosaic_date" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:textSize="12sp" android:textColor="@color/nm_widget_muted" android:maxLines="1" android:ellipsize="end" android:text="@string/nm_mosaic_today" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical">
+            <TextView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1.1" android:gravity="bottom" android:text="@string/nm_tab_mosaic"
+                android:autoSizeTextType="uniform" android:autoSizeMinTextSize="12dp" android:autoSizeMaxTextSize="17sp" android:textStyle="bold" android:textColor="@color/nm_widget_ink" android:maxLines="1" android:ellipsize="end" />
+            <TextView android:id="@+id/mosaic_date" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+                android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10dp" android:autoSizeMaxTextSize="12sp" android:textColor="@color/nm_widget_muted" android:maxLines="1" android:ellipsize="end" android:text="@string/nm_mosaic_today" />
         </LinearLayout>
-        <TextView android:id="@+id/mosaic_count" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:textSize="14sp" android:textColor="@color/nm_widget_blue" android:maxWidth="122dp" android:maxLines="2" android:ellipsize="end" />
+        <TextView android:id="@+id/mosaic_count" android:layout_width="0dp" android:layout_weight="0.8" android:layout_height="match_parent" android:gravity="center_vertical|end"
+            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10dp" android:autoSizeMaxTextSize="14sp" android:textColor="@color/nm_widget_blue" android:maxWidth="122dp" android:maxLines="2" android:ellipsize="end" />
     </LinearLayout>
-    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1.05"
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
         android:orientation="horizontal" android:gravity="center_vertical">
         <TextView android:id="@+id/mosaic_note" android:layout_width="0dp" android:layout_weight="1.08" android:layout_height="48dp"
             android:background="@drawable/nm_widget_button" android:textColor="@color/nm_widget_paper" android:text="@string/nm_mosaic_action_text"
-            android:gravity="center" android:textStyle="bold" android:textSize="15sp" android:maxLines="2" android:ellipsize="end" />
+            android:gravity="center" android:textStyle="bold" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10dp" android:autoSizeMaxTextSize="15sp" android:maxLines="2" android:ellipsize="end" />
         <TextView android:id="@+id/mosaic_camera" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp"
             android:background="?android:attr/selectableItemBackground" android:textColor="@color/nm_widget_ink" android:text="@string/nm_mosaic_action_camera"
-            android:gravity="center" android:textSize="15sp" android:maxLines="2" android:ellipsize="end" />
+            android:gravity="center" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10dp" android:autoSizeMaxTextSize="15sp" android:maxLines="2" android:ellipsize="end" />
         <FrameLayout android:layout_height="18dp" android:layout_width="1dp" android:background="@color/nm_widget_rule" />
         <TextView android:id="@+id/mosaic_album" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp"
             android:background="?android:attr/selectableItemBackground" android:textColor="@color/nm_widget_ink" android:text="@string/nm_mosaic_action_album"
-            android:gravity="center" android:textSize="15sp" android:maxLines="2" android:ellipsize="end" />
+            android:gravity="center" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10dp" android:autoSizeMaxTextSize="15sp" android:maxLines="2" android:ellipsize="end" />
     </LinearLayout>
 </LinearLayout>

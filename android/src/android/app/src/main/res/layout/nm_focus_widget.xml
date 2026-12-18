@@ -1,39 +1,55 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical" android:gravity="center_vertical" android:background="@drawable/nm_widget_surface"
-    android:paddingHorizontal="14dp" android:paddingVertical="7dp">
+    android:paddingHorizontal="10dp" android:paddingVertical="4dp">
     <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
         android:orientation="horizontal" android:gravity="center_vertical">
         <TextView android:id="@+id/focus_open" android:layout_width="wrap_content" android:layout_height="match_parent"
-            android:gravity="center_vertical" android:paddingEnd="10dp" android:paddingStart="2dp" android:maxWidth="102dp"
+            android:gravity="center_vertical" android:paddingEnd="8dp" android:paddingStart="2dp" android:maxWidth="110dp"
             android:maxLines="1" android:ellipsize="end" android:minWidth="48dp" android:textColor="@color/nm_widget_blue"
-            android:textSize="15sp" android:textStyle="bold" android:text="@string/nm_focus_title" />
+            android:textSize="14sp" android:textStyle="bold" android:text="@string/nm_focus_title" />
         <LinearLayout android:id="@+id/focus_pick" android:layout_width="0dp" android:layout_weight="1"
             android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal"
             android:background="?android:attr/selectableItemBackground">
             <TextView android:id="@+id/focus_task" android:layout_width="0dp" android:layout_weight="1"
-                android:layout_height="wrap_content" android:gravity="end" android:maxLines="2" android:ellipsize="end"
-                android:textColor="@color/nm_widget_ink" android:textSize="15sp" android:text="@string/nm_focus_choose_task" />
-            <TextView android:id="@+id/focus_switch" android:layout_width="22dp" android:layout_height="wrap_content"
+                android:layout_height="wrap_content" android:gravity="end" android:maxLines="1" android:ellipsize="end"
+                android:textColor="@color/nm_widget_ink" android:textSize="14sp" android:text="@string/nm_focus_choose_task" />
+            <TextView android:id="@+id/focus_switch" android:layout_width="24dp" android:layout_height="match_parent"
                 android:gravity="center" android:textSize="18sp" android:textColor="@color/nm_widget_muted" android:text="⌄" />
         </LinearLayout>
     </LinearLayout>
-    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1.1"
-        android:orientation="horizontal" android:gravity="center_vertical">
-        <TextView android:id="@+id/focus_time" android:layout_width="0dp" android:layout_weight="1"
-            android:layout_height="match_parent" android:gravity="center_vertical" android:text="25:00" android:maxLines="1"
-            android:textColor="@color/nm_widget_ink" android:fontFamily="sans-serif-medium" android:fontFeatureSettings="tnum"
-            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="16sp" android:autoSizeMaxTextSize="38sp" android:autoSizeStepGranularity="1sp" />
-        <TextView android:id="@+id/focus_duration_hint" android:layout_width="26dp" android:layout_height="match_parent"
-            android:gravity="center" android:text="⌄" android:textSize="16sp" android:textColor="@color/nm_widget_muted"
-            android:contentDescription="@string/nm_widget_duration" />
-        <Chronometer android:id="@+id/focus_clock" android:layout_width="0dp" android:layout_weight="1"
-            android:layout_height="match_parent" android:gravity="center_vertical" android:maxLines="1" android:visibility="gone"
-            android:textColor="@color/nm_widget_ink" android:fontFamily="sans-serif-medium" android:fontFeatureSettings="tnum"
-            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="16sp" android:autoSizeMaxTextSize="38sp" android:autoSizeStepGranularity="1sp" />
-        <TextView android:id="@+id/focus_primary" android:layout_width="wrap_content" android:layout_height="48dp"
-            android:layout_marginStart="6dp" android:gravity="center" android:minWidth="86dp" android:maxWidth="125dp"
-            android:paddingHorizontal="14dp" android:maxLines="2" android:ellipsize="end" android:background="@drawable/nm_widget_button"
-            android:textColor="@color/nm_widget_paper" android:textSize="14sp" android:textStyle="bold" android:text="@string/nm_focus_start" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:id="@+id/focus_duration_label" android:visibility="gone" android:layout_width="wrap_content" android:maxWidth="88dp" android:ellipsize="end" android:layout_height="match_parent"
+            android:gravity="center_vertical" android:maxLines="1" android:textColor="@color/nm_widget_muted" android:textSize="11sp"
+            />
+        <TextView android:id="@+id/focus_decrease" android:layout_width="48dp" android:layout_height="match_parent"
+            android:background="@drawable/nm_widget_stepper" android:gravity="center" android:text="−5" android:contentDescription="@string/nm_widget_focus_decrease"
+            android:textColor="@color/nm_widget_ink" android:textSize="13sp" android:textStyle="bold" />
+        <TextView android:id="@+id/focus_time" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:gravity="center" android:maxLines="1" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="13sp"
+            android:autoSizeMaxTextSize="22sp" android:autoSizeStepGranularity="1sp" android:textColor="@color/nm_widget_ink"
+            android:fontFamily="sans-serif-medium" android:fontFeatureSettings="tnum" android:text="25:00" />
+        <Chronometer android:id="@+id/focus_clock" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:gravity="center" android:maxLines="1" android:visibility="gone" android:autoSizeTextType="uniform"
+            android:autoSizeMinTextSize="13sp" android:autoSizeMaxTextSize="22sp" android:autoSizeStepGranularity="1sp"
+            android:textColor="@color/nm_widget_ink" android:fontFamily="sans-serif-medium" android:fontFeatureSettings="tnum" />
+        <TextView android:id="@+id/focus_increase" android:layout_width="48dp" android:layout_height="match_parent"
+            android:background="@drawable/nm_widget_stepper" android:gravity="center" android:text="+5" android:contentDescription="@string/nm_widget_focus_increase"
+            android:textColor="@color/nm_widget_ink" android:textSize="13sp" android:textStyle="bold" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="4dp" android:orientation="horizontal" android:gravity="center_vertical">
+        <LinearLayout android:id="@+id/focus_lock" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:orientation="horizontal" android:gravity="center_vertical" android:paddingHorizontal="5dp" android:background="@drawable/nm_widget_stepper">
+            <ImageView android:id="@+id/focus_lock_icon" android:layout_width="20dp" android:layout_height="20dp" android:contentDescription="@null" android:src="@drawable/nm_widget_unlock" />
+            <TextView android:id="@+id/focus_lock_state" android:layout_width="0dp" android:layout_weight="1"
+                android:layout_height="match_parent" android:gravity="center" android:paddingStart="3dp"
+                android:maxLines="2" android:ellipsize="end" android:includeFontPadding="false"
+                android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="14sp"
+                android:textColor="@color/nm_widget_ink" android:textStyle="bold" android:text="@string/nm_widget_focus_lock_off" />
+        </LinearLayout>
+        <TextView android:id="@+id/focus_primary" android:layout_width="0dp" android:layout_weight="0.85" android:layout_height="match_parent" android:layout_marginStart="6dp"
+            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="14sp"
+            android:includeFontPadding="false" android:gravity="center" android:paddingHorizontal="5dp" android:maxLines="2" android:ellipsize="end"
+            android:background="@drawable/nm_widget_button" android:textColor="@color/nm_widget_paper" android:textSize="13sp" android:textStyle="bold" android:text="@string/nm_focus_start" />
     </LinearLayout>
 </LinearLayout>

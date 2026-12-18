@@ -1162,7 +1162,7 @@
     <string name="settings_bg_overlay_footer">Pokazuje małą pływającą kapsułę z bieżącym narzędziem, gdy Nivo działa w tle. Wymaga uprawnienia do wyświetlania nad innymi aplikacjami. Dotknij kapsuły, aby przywrócić Nivo na pierwszy plan; przeciągnij, aby ją przesunąć.</string>
     <string name="settings_bg_overlay_permission_needed">Aby włączyć, zezwól na wyświetlanie nad innymi aplikacjami</string>
     <string name="settings_dynamic_island">Dynamic Island (Live Updates)</string>
-    <string name="settings_dynamic_island_footer">Pokazuje stan Agenta na żywo na pasku stanu Androida 16. Gdy włączone, zastępuje pływającą nakładkę, więc nie zobaczysz dwóch wskaźników naraz.</string>
+    <string name="settings_dynamic_island_footer">Od Androida 16 aktywność AI może być widoczna na pasku stanu. Przy zwykłym powiadomieniu włączona pływająca kapsułka pozostaje dostępna.</string>
     <string name="settings_dynamic_island_unsupported">Twoja wersja systemu nie obsługuje jeszcze Live Updates (wymagany Android 16+ z włączoną funkcją).</string>
     <string name="agent_loop_section_title">Modele, które Nivo może wywołać w trakcie pracy</string>
     <string name="agent_loop_section_footer">Podczas zadania Nivo wywołuje te modele do podzadań, takich jak generowanie obrazu czy streszczanie tekstu — czyli tego, czego jego własny model nie potrafi. Można je też wywołać z terminala przez minis-model-use. Agent widzi wyłącznie te modele.</string>
