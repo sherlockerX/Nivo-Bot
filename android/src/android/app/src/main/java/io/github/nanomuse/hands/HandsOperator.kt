@@ -35,8 +35,6 @@ import io.github.nanomuse.hands.vscreen.platform.ScreenFailure
 import io.github.nanomuse.hands.vscreen.policy.ScreenControl
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -136,7 +134,8 @@ class HandsOperator(private val context: Context) {
     private val hasRun = AtomicBoolean(false)
     private val controlVersion = AtomicLong(0)
     private val stopReason = AtomicReference<String?>(null)
-    private val activeJob = AtomicReference<Job?>(null)
+    private val modelCallsJob = Job()
+    private val activeDecision = AtomicReference<HandsDecisionHandle?>(null)
     private val activeController = AtomicReference<VirtualScreenController?>(null)
     private val waitingQuestion = AtomicReference<String?>(null)
     private val resumeAnswer = AtomicReference<String?>(null)
@@ -148,6 +147,7 @@ class HandsOperator(private val context: Context) {
         stopReason.compareAndSet(null, reason)
         isStopped.set(true)
         invalidateInFlight()
+        modelCallsJob.cancel()
         wakeWorker()
     }
 
@@ -217,6 +217,7 @@ class HandsOperator(private val context: Context) {
                 else Outcome.Failed(problem.message?.take(300) ?: problem.javaClass.simpleName)
         } finally {
             invalidateInFlight()
+            modelCallsJob.cancel()
             runCatching { ScreenRuntime.release(opts.runId) }
             activeController.set(null)
         }
@@ -372,7 +373,11 @@ class HandsOperator(private val context: Context) {
         val parsed = parseAction(session, reply) ?: return
         session.controller.validateObservation(frame.snapshotId)
         session.rereads = 0
-        checkLoop(session, frame, parsed.action)
+        if (!canDispatch(session, frame, parsed.action)) {
+            session.progress = session.progress.checkpoint("loop_blocked", SystemClock.elapsedRealtime())
+            trace(session, actionCode(parsed.action), "loop_blocked")
+            return
+        }
         publish(session, "running", parsed.action.describe().take(140))
         if (!handleControlAction(session, parsed.action)) performAction(session, parsed.action, frame)
         session.progress = session.progress.checkpoint(actionCode(parsed.action), SystemClock.elapsedRealtime())
@@ -578,24 +583,26 @@ class HandsOperator(private val context: Context) {
     }
 
     private fun <T> cancellable(session: RunSession, timeoutMs: Long = MODEL_TIMEOUT_MS, action: suspend () -> T): T {
-        val job = Job()
         val version: Long
         synchronized(monitor) {
             if (isStopped.get() || isPaused.get()) throw StepInterrupted()
             version = controlVersion.get()
-            activeJob.set(job)
         }
         try {
             val timeout = minOf(timeoutMs, remaining(session)).coerceAtLeast(1)
-            val result = runBlocking(job) { withTimeout(timeout) { action() } }
+            val result = HandsModelCall.await(
+                parentJob = modelCallsJob,
+                timeoutMs = timeout,
+                shouldCancel = { isStopped.get() || isPaused.get() || version != controlVersion.get() },
+                onAttach = { activeDecision.set(it) },
+                onDetach = { activeDecision.compareAndSet(it, null) },
+                block = action,
+            )
             if (version != controlVersion.get()) throw StepInterrupted()
             return result
         } catch (problem: CancellationException) {
-            if (version != controlVersion.get()) throw StepInterrupted()
+            if (isStopped.get() || isPaused.get() || version != controlVersion.get()) throw StepInterrupted()
             throw problem
-        } finally {
-            activeJob.compareAndSet(job, null)
-            job.cancel()
         }
     }
 
@@ -641,7 +648,7 @@ class HandsOperator(private val context: Context) {
 
     private fun invalidateInFlight() {
         controlVersion.incrementAndGet()
-        activeJob.get()?.cancel(CancellationException("screen control changed"))
+        activeDecision.get()?.cancel()
         RiskGate.pending.value?.takeIf { it.kind == GuardKind.SCREEN && it.sessionId == gateSession }
             ?.let { RiskGate.decide(it.id, RiskDecision.DENY) }
     }
@@ -676,11 +683,14 @@ class HandsOperator(private val context: Context) {
         (Color.red(color) * 299 + Color.green(color) * 587 + Color.blue(color) * 114) / 1_000
     }
 
-    private fun checkLoop(session: RunSession, frame: Frame, action: HandsAction) {
-        when (session.watch.step(frame.fingerprint, action)) {
-            HandsLoopWatch.Verdict.STOP -> throw RunEnded(Outcome.Infeasible(HandsLoopWatch.stopReason(action)))
-            HandsLoopWatch.Verdict.NOTE -> session.lastResult = HandsLoopWatch.NOTE
-            HandsLoopWatch.Verdict.FINE -> Unit
+    private fun canDispatch(session: RunSession, frame: Frame, action: HandsAction): Boolean {
+        return when (session.watch.step(frame.fingerprint, action)) {
+            HandsLoopWatch.Verdict.STOP -> throw RunEnded(Outcome.Infeasible(session.watch.reason(action)))
+            HandsLoopWatch.Verdict.NOTE -> {
+                session.lastResult = session.watch.guidance()
+                false
+            }
+            HandsLoopWatch.Verdict.FINE -> true
         }
     }
 

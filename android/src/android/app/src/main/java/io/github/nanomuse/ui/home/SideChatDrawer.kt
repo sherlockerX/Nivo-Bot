@@ -1,57 +1,16 @@
 package io.github.nanomuse.ui.home
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Archive
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.Devices
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.Forum
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.LibraryAddCheck
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.MoreHoriz
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Terminal
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,40 +18,31 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.openminis.app.R
 import com.openminis.app.data.db.ChatSessionEntity
 import com.openminis.app.data.repository.ChatRepository
+import com.openminis.app.data.repository.ProviderRepository
 import com.openminis.app.ui.theme.ChatColors
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.delay
 
-private val MIN_EXPANDED_DRAWER_HEIGHT = 400.dp
-
-/**
- * The drawer (docs/design.md): the agent's name; New chat and search; the three pages that are
- * not in the bar (Goals, Library, Ideas) with a one-line summary each; then the conversations, the
- * main chat pinned first and the side chats by group; Settings and system files at the bottom.
- * The side chats' "…" holds new group, select and the full OpenMinis session list.
- */
-@OptIn(ExperimentalFoundationApi::class)
+/** 主要聊天固定在列表上方，五个工具入口独立于会话滚动区域。 */
 @Composable
 fun SideChatDrawer(
     agentName: String,
     chatRepository: ChatRepository,
-    providerRepository: com.openminis.app.data.repository.ProviderRepository,
+    providerRepository: ProviderRepository,
     mainSessionId: String?,
     currentSessionId: String?,
     onOpenMain: () -> Unit,
@@ -100,270 +50,239 @@ fun SideChatDrawer(
     onNewChat: () -> Unit,
     onAllChats: () -> Unit,
     onSettings: () -> Unit,
+    onScheduledTasks: () -> Unit,
+    onNewSchedule: () -> Unit,
+    onBots: (Boolean) -> Unit,
+    onPinnedBot: (String) -> Unit,
     onSetMain: (String) -> Unit,
-    onSystemFiles: (() -> Unit)? = null,
-    onDevices: (() -> Unit)? = null,
-    onCoding: (() -> Unit)? = null,
-    onGoals: (() -> Unit)? = null,
-    onLibrary: (() -> Unit)? = null,
-    onIdeas: (() -> Unit)? = null,
+    onSystemFiles: () -> Unit,
+    onGoals: () -> Unit,
+    onLibrary: () -> Unit,
+    onIdeas: () -> Unit,
     currentTab: HomeTab = HomeTab.CHAT,
     isShowing: Boolean = true,
 ) {
-    // 只有聊天页可见时，会话行才表示当前位置；目标、资源库和点子各自标出所在页面。
     val visibleSessionId = currentSessionId.takeIf { currentTab == HomeTab.CHAT }
-    // Mosaic: subscribe once; the drawer recomposes on every frame of a drag.
     val sessions by remember(chatRepository) { chatRepository.observeSessions() }.collectAsState(initial = emptyList())
-    // nanoMuse: the account's other devices, for the row under the main chat
-    val hubConnected by io.github.nanomuse.hub.Hub.connected.collectAsState()
-    val hubDevices by io.github.nanomuse.hub.Hub.devices.collectAsState()
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val othersOnline = remember(hubDevices) { hubDevices.count { it.online && it.kind != "web" && it.id != io.github.nanomuse.hub.Hub.deviceId(context) } }
-    // nanoMuse: computers whose runtime can show and steer coding agents (Cursor, Codex, Claude Code)
-    val codingComputers = remember(hubDevices) {
-        hubDevices.count { it.online && it.actions.contains("coding.sessions") && it.id != io.github.nanomuse.hub.Hub.deviceId(context) }
-    }
     var query by remember { mutableStateOf("") }
     var isSearching by remember { mutableStateOf(false) }
     var isCreatingGroup by remember { mutableStateOf(false) }
-    var requestChatSelection by remember { mutableStateOf(false) } // nanoMuse: 明确多选入口，不藏在长按菜单内。
+    var requestSelection by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
-    val keyboard = LocalSoftwareKeyboardController.current
-    val searchFocus = remember { FocusRequester() }
-    LaunchedEffect(isSearching) { if (isSearching) runCatching { searchFocus.requestFocus() } }
-    val sideChats = remember(sessions, mainSessionId, query) {
-        sessions
-            .filter { it.id != mainSessionId }
-            .filter { query.isBlank() || (it.title ?: "").contains(query, ignoreCase = true) }
+    val search = query.trim()
+    val sideChats = remember(sessions, mainSessionId) {
+        sessions.filter { it.id != mainSessionId }
             .sortedWith(compareByDescending<ChatSessionEntity> { it.pinnedAt ?: 0L }.thenByDescending { it.updatedAt })
     }
-    val goalCount = rememberActiveGoalCount()
-    val libraryNew = rememberLibraryNewCount(chatRepository, isShowing)
-    val selectChats = {
-        focusManager.clearFocus()
-        keyboard?.hide()
-        requestChatSelection = true
+    val matches = remember(sideChats, search) {
+        if (search.isEmpty()) sideChats else sideChats.filter { it.title.orEmpty().contains(search, ignoreCase = true) }
     }
-
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ChatColors.background)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .imePadding(),
-    ) {
-        // 搜索和低高度窗口只保留一行工具，将入口收进菜单，为结果列表留出空间。
-        val isCompact = isSearching || maxHeight < MIN_EXPANDED_DRAWER_HEIGHT * LocalDensity.current.fontScale
+    val closeSearch = {
+        focusManager.clearFocus()
+        query = ""
+        isSearching = false
+    }
+    BackHandler(enabled = isShowing && isSearching, onBack = closeSearch)
+    LaunchedEffect(isShowing) {
+        if (!isShowing) {
+            isSearching = false
+            query = ""
+        }
+    }
+    val tools = listOf(
+        DrawerAction(R.string.nm_drawer_settings, Icons.Outlined.Settings, onSettings),
+        DrawerAction(HomeTab.GOALS.label, HomeTab.GOALS.icon, onGoals, currentTab == HomeTab.GOALS),
+        DrawerAction(HomeTab.IDEAS.label, HomeTab.IDEAS.icon, onIdeas, currentTab == HomeTab.IDEAS),
+        DrawerAction(HomeTab.LIBRARY.label, HomeTab.LIBRARY.icon, onLibrary, currentTab == HomeTab.LIBRARY),
+        DrawerAction(R.string.nm_sysfiles_title, Icons.Outlined.Description, onSystemFiles),
+    )
+    BoxWithConstraints(Modifier.fillMaxSize().background(ChatColors.background)
+        .statusBarsPadding().navigationBarsPadding().imePadding()) {
+        val compact = maxHeight < 320.dp * LocalDensity.current.fontScale
+        val showDock = maxHeight >= 190.dp
+        val showSchedule = !isSearching && maxHeight >= 242.dp
+        val compactSchedule = compact || maxHeight < 430.dp
+        val showBots = !compact && !isSearching && maxHeight >= 470.dp
+        val showPinned = showBots && isShowing && maxHeight >= 540.dp
+        val mainSelected = currentTab == HomeTab.CHAT && (currentSessionId == null || currentSessionId == mainSessionId)
+        val menu = buildList {
+            if (!showBots) {
+                add(DrawerAction(R.string.nm_bot_library, Icons.Outlined.SmartToy, { onBots(false) }))
+                add(DrawerAction(R.string.nm_bot_new, Icons.Outlined.Add, { onBots(true) }))
+            }
+            if (!showSchedule) {
+                add(DrawerAction(R.string.scheduled_tasks_title, Icons.Outlined.Schedule, onScheduledTasks))
+                add(DrawerAction(R.string.scheduled_task_new, Icons.Outlined.Add, onNewSchedule))
+            }
+            if (compact || isSearching) {
+                add(DrawerAction(R.string.nm_drawer_main_chat, Icons.Outlined.Home, onOpenMain, mainSelected))
+            }
+            if (isSearching) add(DrawerAction(R.string.nm_drawer_new_chat, Icons.Outlined.Edit, onNewChat))
+            add(DrawerAction(R.string.group_new_name_hint, Icons.Outlined.Forum, { isCreatingGroup = true }))
+            add(DrawerAction(R.string.nm_batch_select, Icons.Outlined.LibraryAddCheck, {
+                focusManager.clearFocus()
+                requestSelection = true
+            }))
+            add(DrawerAction(R.string.nm_drawer_all_chats, Icons.Outlined.Archive, onAllChats))
+            if (!showDock) addAll(tools)
+        }
         Column(Modifier.fillMaxSize()) {
-            val nmDark = ChatColors.isDark
-            val nmRowSelected = if (nmDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.06f)
-            val nmInk = ChatColors.primaryText
-            val nmMuted = MuseTones.muted
-            if (!isCompact) {
-                Text(
-                    text = agentName,
-                    fontSize = MaterialTheme.typography.headlineMedium.fontSize,
-                    fontWeight = FontWeight.Bold,
-                    color = nmInk,
-                    modifier = Modifier.padding(start = 20.dp, top = 22.dp, end = 20.dp, bottom = 14.dp),
-                )
-                // 新聊天是抽屉里唯一的主按钮，搜索紧挨着它。
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
-                ) {
-                    MusePrimaryButton(stringResource(R.string.nm_drawer_new_chat), onNewChat, Modifier.weight(1f), icon = Icons.Outlined.Edit)
-                    Box(
-                        modifier = Modifier
-                            .size(50.dp)
-                            .clip(CircleShape)
-                            .background(MuseTones.surface2)
-                            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.nm_drawer_search)) { isSearching = true },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Outlined.Search, contentDescription = stringResource(R.string.nm_drawer_search), tint = nmInk, modifier = Modifier.size(22.dp))
+            if (isSearching) {
+                SearchHeader(query, { query = it }, closeSearch, menu)
+            } else {
+                if (!compact) {
+                    Text(agentName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
+                        color = ChatColors.primaryText, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 22.dp, end = 20.dp, top = 18.dp, bottom = 14.dp))
+                }
+                if (!compact) {
+                    MainChatShortcut(mainSessionId, mainSelected, onOpenMain)
+                }
+                if (showBots) {
+                    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 10.dp, top = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape)
+                            .clickable(role = Role.Button) { onBots(false) }.padding(start = 18.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Icon(Icons.Outlined.SmartToy, null, Modifier.size(22.dp), tint = MuseTones.ink)
+                            Text(stringResource(R.string.nm_bot_library), color = MuseTones.ink, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+                        }
+                        DrawerButton(Icons.Outlined.Add, R.string.nm_bot_new, { onBots(true) })
                     }
+                    if (showPinned) io.github.nanomuse.ui.bots.BotShortcuts(onPinnedBot)
                 }
-                Spacer(Modifier.height(10.dp))
-                onGoals?.let { DrawerPageRow(HomeTab.GOALS, goalCount.takeIf { it > 0 }?.let { n -> stringResource(R.string.nm_drawer_goals_active, n) }, currentTab == HomeTab.GOALS, nmRowSelected, it) }
-                onLibrary?.let { DrawerPageRow(HomeTab.LIBRARY, libraryNew.takeIf { it > 0 }?.let { n -> stringResource(R.string.nm_drawer_library_new, n) }, currentTab == HomeTab.LIBRARY, nmRowSelected, it) }
-                onIdeas?.let { DrawerPageRow(HomeTab.IDEAS, null, currentTab == HomeTab.IDEAS, nmRowSelected, it) }
-
-                // 连接其他设备时提供入口，并保留在线状态。
-                if (onDevices != null) {
-                    DrawerRow(Icons.Outlined.Devices, stringResource(R.string.nm_devices_title), when {
-                        !hubConnected -> stringResource(R.string.nm_devices_off)
-                        othersOnline == 0 -> stringResource(R.string.nm_hub_service_alone_short)
-                        else -> pluralStringResource(R.plurals.nm_hub_service_devices, othersOnline, othersOnline)
-                    }, isSelected = false, nmRowSelected, onDevices)
-                }
-                // 仅在可用编程设备在线时显示对应入口。
-                if (onCoding != null && codingComputers > 0) {
-                    DrawerRow(Icons.Outlined.Terminal, stringResource(R.string.nm_coding_title), codingComputers.toString(),
-                        isSelected = false, nmRowSelected, onCoding)
-                }
-
-                HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = MuseTones.hairline)
-
-                // 对话历史：主对话置顶，只在聊天页显示主聊天时选中。
-                val mainSelected = currentTab == HomeTab.CHAT && (currentSessionId == null || currentSessionId == mainSessionId)
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .padding(horizontal = 12.dp)
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (mainSelected) nmRowSelected else Color.Transparent)
-                        .semantics { selected = mainSelected }
-                        .clickable(onClick = onOpenMain)
-                        .padding(horizontal = 14.dp, vertical = 13.dp),
-                ) {
-                    Icon(Icons.Outlined.Home, contentDescription = null, modifier = Modifier.size(22.dp), tint = nmInk)
-                    Spacer(Modifier.size(14.dp))
-                    Text(
-                        text = stringResource(R.string.nm_drawer_main_chat),
-                        modifier = Modifier.weight(1f),
-                        fontSize = MaterialTheme.typography.bodyLarge.fontSize,
-                        fontWeight = FontWeight.Medium,
-                        color = nmInk,
-                    )
-                    mainSessionId?.let { SessionTaskDot(it) }
-                }
+                SideChatHeader(sideChats.size, onNewChat, { isSearching = true }, menu, compact)
             }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(start = 26.dp, end = 12.dp, top = if (isCompact) 4.dp else 6.dp),
-            ) {
-                if (isSearching) {
-                    BasicTextField(
-                        value = query, onValueChange = { query = it }, singleLine = true,
-                        textStyle = LocalTextStyle.current.copy(color = nmInk, fontSize = MaterialTheme.typography.bodyLarge.fontSize),
-                        cursorBrush = SolidColor(nmInk), modifier = Modifier.weight(1f).focusRequester(searchFocus),
-                        decorationBox = { field ->
-                            Box {
-                                if (query.isEmpty()) Text(stringResource(R.string.nm_drawer_search), color = nmMuted)
-                                field()
-                            }
-                        },
-                    )
-                    IconButton(onClick = { isSearching = false; query = "" }) {
-                        Icon(Icons.Outlined.Close, stringResource(R.string.nm_drawer_close_search), tint = nmMuted)
-                    }
-                } else {
-                    Text(stringResource(R.string.nm_drawer_side_chats), color = nmMuted,
-                        modifier = Modifier.weight(1f), fontSize = MaterialTheme.typography.labelSmall.fontSize,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    // 低高度窗口没有顶部的搜索按钮，在这一行补上。
-                    if (isCompact) IconButton(onClick = { isSearching = true }) {
-                        Icon(Icons.Outlined.Search, stringResource(R.string.nm_drawer_search), tint = nmMuted)
-                    }
-                }
-                DrawerMenu(
-                    entries = if (isCompact) listOfNotNull(
-                        DrawerMenuEntry(R.string.nm_drawer_main_chat, Icons.Outlined.Home, onOpenMain,
-                            currentTab == HomeTab.CHAT && (currentSessionId == null || currentSessionId == mainSessionId)),
-                        DrawerMenuEntry(R.string.nm_drawer_new_chat, Icons.Outlined.Edit, onNewChat),
-                        onGoals?.let { DrawerMenuEntry(HomeTab.GOALS.label, HomeTab.GOALS.icon, it, currentTab == HomeTab.GOALS) },
-                        onLibrary?.let { DrawerMenuEntry(HomeTab.LIBRARY.label, HomeTab.LIBRARY.icon, it, currentTab == HomeTab.LIBRARY) },
-                        onIdeas?.let { DrawerMenuEntry(HomeTab.IDEAS.label, HomeTab.IDEAS.icon, it, currentTab == HomeTab.IDEAS) },
-                        DrawerMenuEntry(R.string.group_new_name_hint, Icons.Outlined.Forum, { isCreatingGroup = true }),
-                        DrawerMenuEntry(R.string.nm_batch_select, Icons.Outlined.LibraryAddCheck, selectChats),
-                        DrawerMenuEntry(R.string.nm_drawer_all_chats, Icons.Outlined.Archive, onAllChats),
-                        onDevices?.let { DrawerMenuEntry(R.string.nm_devices_title, Icons.Outlined.Devices, it) },
-                        onCoding?.takeIf { codingComputers > 0 }?.let { DrawerMenuEntry(R.string.nm_coding_title, Icons.Outlined.Terminal, it) },
-                        onSystemFiles?.let { DrawerMenuEntry(R.string.nm_sysfiles_title, Icons.Outlined.Description, it) },
-                        DrawerMenuEntry(R.string.nm_drawer_settings, Icons.Outlined.Settings, onSettings),
-                    ) else listOf(
-                        DrawerMenuEntry(R.string.group_new_name_hint, Icons.Outlined.Forum, { isCreatingGroup = true }),
-                        DrawerMenuEntry(R.string.nm_batch_select, Icons.Outlined.LibraryAddCheck, selectChats),
-                        DrawerMenuEntry(R.string.nm_drawer_all_chats, Icons.Outlined.Archive, onAllChats),
-                    ),
-                )
-            }
-
             DrawerSessions(
-                sessions = sideChats, repository = chatRepository, providers = providerRepository,
-                currentSessionId = visibleSessionId, query = query,
+                sessions = matches, repository = chatRepository, providers = providerRepository,
+                currentSessionId = visibleSessionId, query = search,
                 isCreatingGroup = isCreatingGroup, onCreatedGroup = { isCreatingGroup = false },
                 onOpen = onOpenSession, onSetMain = onSetMain,
-                requestSelection = requestChatSelection, onSelectionHandled = { requestChatSelection = false },
+                requestSelection = requestSelection, onSelectionHandled = { requestSelection = false },
+                schedule = if (showSchedule) DrawerScheduleActions(isShowing, compactSchedule, onScheduledTasks, onNewSchedule) else null,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
+            if (showDock) DrawerDock(tools, isShowing)
+        }
+    }
+}
 
-            // 底部只留设置和系统文件；紧凑布局里它们在菜单中。
-            if (!isCompact) {
-                HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = MuseTones.hairline)
-                DrawerRow(Icons.Outlined.Settings, stringResource(R.string.nm_drawer_settings), null, isSelected = false, nmRowSelected, onSettings)
-                if (onSystemFiles != null) {
-                    DrawerRow(Icons.Outlined.Description, stringResource(R.string.nm_sysfiles_title), null, isSelected = false, nmRowSelected, onSystemFiles)
+/** 入口使用同一份名称和操作，极短窗口也能通过更多菜单访问。 */
+private data class DrawerAction(val label: Int, val icon: ImageVector, val action: () -> Unit, val isCurrent: Boolean = false)
+
+/** 主聊突出当前位置，运行中的任务仍在右侧显示状态点。 */
+@Composable
+private fun MainChatShortcut(sessionId: String?, isCurrent: Boolean, onOpen: () -> Unit) {
+    Row(Modifier.padding(horizontal = 12.dp).fillMaxWidth().heightIn(min = 60.dp)
+        .clip(CircleShape).background(if (isCurrent) MuseTones.ink else MuseTones.surface2)
+        .semantics { selected = isCurrent }.clickable(role = Role.Button, onClick = onOpen)
+        .padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        val ink = if (isCurrent) MuseTones.onInk else MuseTones.ink
+        Icon(HomeTab.CHAT.icon, null, Modifier.size(22.dp), tint = ink)
+        Text(stringResource(R.string.nm_drawer_main_chat), modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.titleMedium, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        sessionId?.let { SessionTaskDot(it) }
+        if (isCurrent) Icon(Icons.Outlined.Check, null, Modifier.size(18.dp), tint = ink)
+    }
+}
+
+/** 新建与搜索始终位于旁聊标题右侧。 */
+@Composable
+private fun SideChatHeader(count: Int, onNew: () -> Unit, onSearch: () -> Unit, menu: List<DrawerAction>, compact: Boolean) {
+    Row(Modifier.padding(start = 22.dp, end = 10.dp, top = if (compact) 0.dp else 12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        val title = stringResource(R.string.nm_drawer_side_chats)
+        Text(if (count == 0) title else "$title  $count", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
+            color = MuseTones.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        DrawerButton(Icons.Outlined.Search, R.string.nm_drawer_search, onSearch)
+        DrawerButton(Icons.Outlined.Edit, R.string.nm_drawer_new_chat, onNew)
+        DrawerMenu(menu)
+    }
+}
+
+/** 搜索只占一行，查询时为键盘和结果留出空间。 */
+@Composable
+private fun SearchHeader(query: String, onChange: (String) -> Unit, onClose: () -> Unit, menu: List<DrawerAction>) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(focus) { focus.requestFocus() }
+    Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).clip(CircleShape).background(MuseTones.surface2).padding(start = 16.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(Icons.Outlined.Search, null, Modifier.size(20.dp), tint = MuseTones.muted)
+            BasicTextField(value = query, onValueChange = onChange, singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MuseTones.ink),
+                cursorBrush = SolidColor(MuseTones.ink), modifier = Modifier.weight(1f).focusRequester(focus),
+                decorationBox = { field ->
+                    Box {
+                        if (query.isEmpty()) Text(stringResource(R.string.nm_drawer_search), color = MuseTones.muted, maxLines = 1)
+                        field()
+                    }
+                })
+            DrawerButton(Icons.Outlined.Close, R.string.nm_drawer_close_search, onClose)
+        }
+        DrawerMenu(menu)
+    }
+}
+
+/** 在点击处理之前裁剪，水波纹和长按反馈都不会露出直角。 */
+@Composable
+private fun DrawerButton(icon: ImageVector, label: Int, onClick: () -> Unit) {
+    Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center) {
+        Icon(icon, stringResource(label), Modifier.size(22.dp), tint = MuseTones.ink)
+    }
+}
+
+/** 工具栏常驻，长按仅说明图标用途，不触发跳转。 */
+@Composable
+private fun DrawerDock(tools: List<DrawerAction>, isShowing: Boolean) {
+    var hint by remember(isShowing) { mutableStateOf<Int?>(null) }
+    val ink = MuseTones.ink
+    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Row(Modifier.fillMaxWidth().clip(CircleShape).background(MuseTones.surface2).padding(4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            tools.forEach { tool ->
+                val name = stringResource(tool.label)
+                Box(Modifier.weight(1f).height(48.dp).clip(CircleShape)
+                    .background(if (tool.isCurrent) ink else Color.Transparent)
+                    .semantics { selected = tool.isCurrent }
+                    .combinedClickable(role = Role.Button, onLongClickLabel = name,
+                        onLongClick = { hint = tool.label }, onClick = { hint = null; tool.action() }),
+                    contentAlignment = Alignment.Center) {
+                    Icon(tool.icon, name, Modifier.size(23.dp), tint = if (tool.isCurrent) MuseTones.onInk else ink)
                 }
-                Spacer(Modifier.height(6.dp))
             }
         }
+        // 提示层不参与列表测量，靠边图标的名称向内对齐，避免超出抽屉边缘。
+        hint?.let { label ->
+            val anchor = tools.indexOfFirst { it.label == label }.coerceAtLeast(0)
+            val bias = 2f * anchor / (tools.size - 1) - 1f
+            Text(stringResource(label), color = MuseTones.onInk, style = MaterialTheme.typography.labelLarge,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.align(androidx.compose.ui.BiasAlignment(bias, -1f))
+                    .offset(y = (-44).dp)
+                    .clip(CircleShape).background(ink).padding(horizontal = 12.dp, vertical = 6.dp))
+            LaunchedEffect(label) { delay(1800); hint = null }
+        }
     }
 }
 
-/** A drawer row that opens one of the pages outside the bar, with its summary on the right. */
+/** 常用操作放在列表外，低高度时补充折叠的入口。 */
 @Composable
-private fun DrawerPageRow(page: HomeTab, summary: String?, isSelected: Boolean, selectedColor: Color, onClick: () -> Unit) {
-    DrawerRow(page.icon, stringResource(page.label), summary, isSelected, selectedColor, onClick)
-}
-
-/** One list row of the drawer: icon, label and a muted summary; 48 dp or taller. */
-@Composable
-private fun DrawerRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, summary: String?,
-    isSelected: Boolean, selectedColor: Color, onClick: () -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .padding(horizontal = 12.dp)
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (isSelected) selectedColor else Color.Transparent)
-            .semantics { selected = isSelected }
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-    ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = ChatColors.primaryText)
-        Spacer(Modifier.size(14.dp))
-        Text(
-            text = label,
-            modifier = Modifier.weight(1f),
-            fontSize = MaterialTheme.typography.bodyLarge.fontSize,
-            fontWeight = FontWeight.Medium,
-            color = ChatColors.primaryText,
-        )
-        if (summary != null) Text(summary, fontSize = MaterialTheme.typography.bodySmall.fontSize, color = MuseTones.muted)
-    }
-}
-
-private data class DrawerMenuEntry(
-    val label: Int,
-    val icon: androidx.compose.ui.graphics.vector.ImageVector,
-    val action: () -> Unit,
-    val isCurrent: Boolean = false,
-)
-
-/** The side chats' "…"; in a short window or while searching it also holds the rows above. */
-@Composable
-private fun DrawerMenu(entries: List<DrawerMenuEntry>) {
+private fun DrawerMenu(entries: List<DrawerAction>) {
     var isExpanded by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { isExpanded = true }) {
-            Icon(Icons.Outlined.MoreHoriz, stringResource(R.string.nm_more), tint = MuseTones.muted)
-        }
+        DrawerButton(Icons.Outlined.MoreHoriz, R.string.nm_more) { isExpanded = true }
         DropdownMenu(expanded = isExpanded, onDismissRequest = { isExpanded = false }) {
             entries.forEach { entry ->
-                // 菜单中标出当前所在页面，用勾号和读屏选中态表达，不只靠颜色。
                 DropdownMenuItem(
-                    text = { Text(stringResource(entry.label), fontWeight = if (entry.isCurrent) FontWeight.SemiBold else null) },
+                    text = { Text(stringResource(entry.label)) },
                     leadingIcon = { Icon(entry.icon, contentDescription = null) },
-                    trailingIcon = if (entry.isCurrent) ({ Icon(Icons.Outlined.Check, contentDescription = null) }) else null,
+                    trailingIcon = if (entry.isCurrent) ({ Icon(Icons.Outlined.Check, null) }) else null,
                     onClick = { isExpanded = false; entry.action() },
-                    modifier = Modifier.semantics { selected = entry.isCurrent },
+                    modifier = Modifier.padding(horizontal = 6.dp).clip(CircleShape).semantics { selected = entry.isCurrent },
                 )
             }
         }

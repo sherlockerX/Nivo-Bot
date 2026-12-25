@@ -19,6 +19,36 @@ class HandsLoopWatch(private val noteAt: Int = NOTE_AT, private val stopAt: Int 
 
     private var lastPrint: IntArray? = null
     private var lastAction: HandsAction? = null
+    /** 只记最近九步的屏幕指纹和导航意图，可识别二至四页的往返。 */
+    private class Navigation(val screen: IntArray, val action: HandsAction)
+    private val navigation = ArrayDeque<Navigation>()
+    private var held: Navigation? = null
+    private var attempts = 0
+    private var cycle = false
+
+    private fun isCycle(screen: IntArray, action: HandsAction): Boolean {
+        if (action !is HandsAction.Scroll && action !is HandsAction.Swipe && action !== HandsAction.Back &&
+            action !== HandsAction.Home && action !is HandsAction.Click) {
+            navigation.clear()
+            return false
+        }
+        navigation.addLast(Navigation(screen, action))
+        if (navigation.size > 9) navigation.removeFirst()
+        return (2..4).any { period ->
+            val start = navigation.lastIndex - 2 * period
+            start >= 0 && (0..period).all { offset ->
+                val before = navigation[start + offset]
+                val after = navigation[start + offset + period]
+                sameAction(before.action, after.action) && sameScreen(before.screen, after.screen)
+            }
+        }
+    }
+
+    /** 说明该手势实际被阻止，避免下一轮把请求误认为已执行。 */
+    fun guidance() = if (cycle) "Navigation is cycling between screens. The last gesture was withheld. Try a different path or ask the user." else NOTE
+
+    /** 循环导航和同屏重复输入应有不同的结束原因。 */
+    fun reason(action: HandsAction) = if (cycle) "Repeated navigation between previously visited screens was stopped." else stopReason(action)
 
     /** Steps in a row, this one included, with the same action on an unchanged screen. */
     var streak: Int = 0
@@ -30,10 +60,38 @@ class HandsLoopWatch(private val noteAt: Int = NOTE_AT, private val stopAt: Int 
         val repeats = previous != null && sameAction(previous, action) &&
             lastPrint?.let { sameScreen(it, print) } == true
         streak = if (repeats) streak + 1 else 1
-        lastPrint = print
+        val snapshot = print.copyOf()
+        lastPrint = snapshot
         lastAction = action
+        if (!counts(action)) {
+            held = null
+            navigation.clear()
+            cycle = false
+            streak = 0
+            return Verdict.FINE
+        }
+        val blocked = held
+        if (blocked != null && sameScreen(blocked.screen, snapshot)) {
+            if (sameAction(blocked.action, action)) {
+                streak = ++attempts
+                return verdict()
+            }
+            // 等待一轮不代表之前被拦下的动作变得可执行。
+            if (action is HandsAction.Wait) return verdict()
+        }
+        if (blocked != null) navigation.clear()
+        held = null
+        cycle = isCycle(snapshot, action)
+        if (cycle) streak = maxOf(streak, noteAt)
+        if (streak >= noteAt) {
+            held = Navigation(snapshot, action)
+            attempts = streak
+        }
+        return verdict()
+    }
+
+    private fun verdict(): Verdict {
         return when {
-            !counts(action) -> { streak = 0; Verdict.FINE }
             streak >= stopAt -> Verdict.STOP
             streak >= noteAt -> Verdict.NOTE
             else -> Verdict.FINE
@@ -58,7 +116,7 @@ class HandsLoopWatch(private val noteAt: Int = NOTE_AT, private val stopAt: Int 
 
         /** What the model says to the next turn at the third identical step. */
         const val NOTE =
-            "You have done the same thing three times and the screen has not changed. Do not repeat it: " +
+            "Repeated action on an unchanged screen. The last action was withheld. Do not repeat it: " +
                 "try another element, scroll, go back, or finish with goal_status infeasible and say what you found."
 
         /** The reason the run ends with at the sixth. */

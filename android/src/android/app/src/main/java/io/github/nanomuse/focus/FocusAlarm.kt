@@ -77,12 +77,8 @@ class FocusAlarmReceiver:BroadcastReceiver() {
         val manager=context.getSystemService(NotificationManager::class.java)
         val channel="nanomuse_focus"
         manager.createNotificationChannel(NotificationChannel(channel,context.getString(R.string.nm_focus_title),NotificationManager.IMPORTANCE_DEFAULT))
-        val launch=context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
-            action=Intent.ACTION_VIEW
-            data=android.net.Uri.parse("nanomuse://views/focus")
-        }
-        val content=launch?.let { PendingIntent.getActivity(context,48111,it,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE) }
-        val notification=NotificationCompat.Builder(context,channel).setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+        val content = FocusLiveUpdate.open(context, 48111)
+        val notification=NotificationCompat.Builder(context,channel).also { io.github.nanomuse.status.NotificationBrand.apply(it, context) }
             .setContentTitle(context.getString(R.string.nm_focus_finished)).setContentText(context.getString(R.string.nm_focus_finished_hint))
             .setAutoCancel(true).setContentIntent(content).build()
         try { manager.notify(48111,notification) } catch(_:SecurityException) { /* 通知未授权时仍保留已结束记录。 */ }

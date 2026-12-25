@@ -1,6 +1,5 @@
 package com.openminis.app.offload
 
-import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -56,22 +55,11 @@ class AlarmReceiver : BroadcastReceiver() {
 
         val notificationId = alarmId.hashCode() and 0x7FFFFFFF
 
-        // Launch intent – open the app when the notification is tapped
-        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-        val contentPi = if (launchIntent != null) {
-            PendingIntent.getActivity(
-                context,
-                notificationId,
-                launchIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-        } else {
-            null
-        }
+        // nanoMuse: 已发出的闹钟通知不依赖随后可能被关闭的桌面入口。
+        val contentPi = ScheduledNotificationReceiver.contentIntentFor(context, notificationId)
 
         val notification = NotificationCompat.Builder(context, AlarmOffloadManager.CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setLargeIcon(io.github.nanomuse.identity.NanoMuseIdentity.face(context)) // nanoMuse: the agent is the sender
+            .also { io.github.nanomuse.status.NotificationBrand.apply(it, context) } // nanoMuse: 通知图标跟随应用。
             .setContentTitle(io.github.nanomuse.identity.NanoMuseIdentity.name(context)) // nanoMuse: the agent set this alarm
             .setContentText(label)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -79,7 +67,7 @@ class AlarmReceiver : BroadcastReceiver() {
             .setAutoCancel(true)
             .setGroup(NOTIFICATION_GROUP)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
-            .apply { if (contentPi != null) setContentIntent(contentPi) }
+            .setContentIntent(contentPi) // nanoMuse: 直接打开主界面。
             .build()
 
         try {

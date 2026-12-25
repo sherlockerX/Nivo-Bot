@@ -70,8 +70,15 @@ android {
         minSdk = 26
         targetSdk = 35
         // nanoMuse：Nicholasx的Android独立发行版本，内部编号保持递增。
-        versionCode = 68
-        versionName = "2.1.2"
+        versionCode = 82
+        versionName = "2.1.16"
+
+        // nanoMuse: 有些系统通知头只读取应用图标。构建时可指定它，桌面仍由各入口的别名控制。
+        manifestPlaceholders["nmApplicationIcon"] = when (val icon = providers.gradleProperty("nm.applicationIcon").orNull) {
+            null, "auto" -> "@mipmap/nm_nivo_application"
+            "classic_light", "classic_dark", "gold", "sunset" -> "@mipmap/ic_launcher_$icon"
+            else -> error("未知的应用图标款式：$icon")
+        }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

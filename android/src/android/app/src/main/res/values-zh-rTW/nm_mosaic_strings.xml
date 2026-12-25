@@ -1,8 +1,36 @@
 <resources>
     <string name="nm_mosaic_day_empty_body">一張照片、一段心得或一次完成，都會填進一朵雲。其餘的位置可以空著。</string>
     <string name="nm_mosaic_action_text">心得</string>
-    <string name="nm_mosaic_photo_hint">加一張照片，或只記錄心得。</string>
+    <string name="nm_mosaic_photo_hint">可以加入一張或多張照片，也可以只記錄心得。</string>
     <string name="nm_mosaic_text_label">心得</string>
     <string name="nm_mosaic_text_hint">有什麼體會或收穫？</string>
     <string name="nm_mosaic_err_empty">先加一張照片或記錄心得。</string>
+    <string name="nm_mosaic_gallery_title">相片圖庫</string>
+    <string name="nm_mosaic_gallery_open">開啟記錄</string>
+    <string name="nm_mosaic_uncategorized">未分類</string>
+    <string name="nm_mosaic_tag_add">新增標籤</string>
+    <string name="nm_mosaic_tag_rename">重新命名標籤</string>
+    <string name="nm_mosaic_tag_name">標籤名稱</string>
+    <string name="nm_mosaic_tag_assign">相片標籤</string>
+    <string name="nm_mosaic_tag_empty">先建立標籤，再為相片分類。</string>
+    <string name="nm_mosaic_gallery_all">全部相片</string>
+    <string name="nm_mosaic_gallery_empty">這裡還沒有相片。</string>
+    <string name="nm_mosaic_gallery_back">返回每日碎片</string>
+    <string name="nm_mosaic_photo_add">加入相片</string>
+    <string name="nm_mosaic_photo_failed">部分照片無法讀取，請重新選取。</string>
+    <string name="nm_mosaic_photo_picker_failed">無法開啟照片選擇器，請重試。</string>
+    <string name="nm_mosaic_photo_importing">正在匯入照片…</string>
+    <string name="nm_mosaic_err_photo_missing">所選照片無法使用，請替換或移除。</string>
+    <string name="nm_mosaic_err_database">無法儲存。文字和照片都還在，請再試一次。</string>
+    <string name="nm_mosaic_deleted">記錄已移至垃圾桶</string>
+    <string name="nm_mosaic_undo">復原</string>
+    <string name="nm_mosaic_photo_position">第 %1$d 張，共 %2$d 張</string>
+    <string name="nm_mosaic_photo_missing">相片無法顯示</string>
+    <string name="nm_mosaic_tag_duplicate">已有同名標籤，請換個名稱。</string>
+    <string name="nm_mosaic_gallery_load_failed">無法載入照片。</string>
+    <string name="nm_mosaic_tag_load_failed">無法載入標籤。</string>
+    <string name="nm_mosaic_retry">重試</string>
+    <string name="nm_mosaic_tag_name_required">請輸入標籤名稱。</string>
+    <string name="nm_mosaic_load_failed">無法載入記錄。</string>
+    <string name="nm_mosaic_entry_unavailable">這筆記錄已無法使用。</string>
 </resources>

@@ -39,13 +39,17 @@ object TurnTimingStore {
     }
 
     /** 记录实际结束时间和单调时钟耗时。 */
-    fun finish(sessionId: String, finishedAtMs: Long, monotonicMs: Long, isError: Boolean) {
+    fun finish(sessionId: String, finishedAtMs: Long, monotonicMs: Long, isError: Boolean, isCancelled: Boolean = false) {
         worker.execute {
             val previous = records.value.lastOrNull { it.optString("session_id") == sessionId && it.optString("status") == "running" } ?: return@execute
             val current = JSONObject(previous.toString())
             current.put("finished_at_ms", finishedAtMs)
                 .put("elapsed_ms", (monotonicMs - current.optLong("monotonic_ms")).coerceAtLeast(0))
-                .put("status", if (isError) "error" else "completed")
+                .put("status", when {
+                    isCancelled -> "aborted"
+                    isError -> "error"
+                    else -> "completed"
+                })
             persist(records.value.map { if (it === previous) current else it })
         }
     }

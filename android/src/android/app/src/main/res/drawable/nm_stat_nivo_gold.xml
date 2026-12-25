@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- nanoMuse: 由scripts/gen-android-icons.py生成，颜色由系统指定。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="184" android:viewportHeight="184">
+    <group android:translateX="-16" android:translateY="-16">
+        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+            android:pathData="M114,18 L136,39 L114,60 L92,39 Z M36,134 C49,109 69,79 86,66 C103,53 116,65 118,85 C123,120 122,119 139,94 L161,60 C173,43 195,54 180,74 L146,121 C132,141 111,134 106,117 C102,100 101,84 95,87 C85,93 70,128 58,148 C47,166 24,158 36,134 Z M89,164 C88,141 136,122 159,136 C185,153 132,184 102,177 C93,175 89,171 89,164 Z M110,156 C110,147 139,139 142,147 C147,156 111,168 110,156 Z" />
+    </group>
+</vector>

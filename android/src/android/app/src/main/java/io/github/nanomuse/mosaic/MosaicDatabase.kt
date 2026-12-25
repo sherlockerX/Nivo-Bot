@@ -107,6 +107,36 @@ data class MosaicMediaAsset(
     val createdAt: Long,
 )
 
+/** An entry's ordered photo, with position zero as its cover. */
+@Entity(tableName = "entry_photos", primaryKeys = ["entryId", "position"], indices = [Index("mediaId")])
+data class MosaicEntryPhoto(val entryId: String, val mediaId: String, val position: Int)
+
+/** A named photo label, ordered by creation rather than clock time alone. */
+@Entity(tableName = "photo_tags", indices = [Index(value = ["name"], unique = true)])
+data class MosaicPhotoTag(
+    @PrimaryKey val id: String,
+    val name: String,
+    val createdAt: Long,
+    val createdOrder: Long,
+)
+
+/** A tag belongs to one photo position in an entry. */
+@Entity(tableName = "entry_photo_tags", primaryKeys = ["entryId", "position", "tagId"], indices = [Index("tagId")])
+data class MosaicEntryPhotoTag(val entryId: String, val position: Int, val tagId: String)
+
+/** Ordered photo snapshot for a draft, including newly staged files. */
+@Entity(tableName = "draft_photos", primaryKeys = ["draftId", "position"])
+data class MosaicDraftPhoto(val draftId: String, val position: Int, val mediaId: String?, val stagedPath: String?)
+
+/** Tags selected for one draft photo position. */
+@Entity(tableName = "draft_photo_tags", primaryKeys = ["draftId", "position", "tagId"])
+data class MosaicDraftPhotoTag(val draftId: String, val position: Int, val tagId: String)
+
+/** One row per photo/tag combination, retaining untagged photos with a null tag. */
+data class MosaicPhotoRow(val position: Int, val mediaId: String?, val stagedPath: String?, val path: String?, val tagId: String?)
+
+data class MosaicGalleryPhoto(val entryId: String, val day: Long, val habitId: String?, val mediaId: String, val position: Int, val path: String?)
+
 /** What belongs to a day as a whole: its mood, the entry the person chose as its cover, and its shape. */
 @Entity(tableName = "days")
 data class MosaicDayInfo(
@@ -233,7 +263,9 @@ interface MosaicDao {
     @Query(
         "SELECT * FROM media WHERE createdAt < :before " +
             "AND id NOT IN (SELECT mediaId FROM entries WHERE mediaId IS NOT NULL) " +
-            "AND id NOT IN (SELECT mediaId FROM drafts WHERE mediaId IS NOT NULL)",
+            "AND id NOT IN (SELECT mediaId FROM entry_photos) " +
+            "AND id NOT IN (SELECT mediaId FROM drafts WHERE mediaId IS NOT NULL) " +
+            "AND id NOT IN (SELECT mediaId FROM draft_photos WHERE mediaId IS NOT NULL)",
     )
     suspend fun orphanMedia(before: Long): List<MosaicMediaAsset>
 
@@ -297,12 +329,74 @@ interface MosaicDao {
     @Query("DELETE FROM drafts WHERE id = :id")
     suspend fun deleteDraft(id: String)
 
-    @Query("SELECT stagedPath FROM drafts WHERE stagedPath IS NOT NULL")
+    @Query("SELECT stagedPath FROM drafts WHERE stagedPath IS NOT NULL UNION SELECT stagedPath FROM draft_photos WHERE stagedPath IS NOT NULL")
     suspend fun stagedPaths(): List<String>
+
+    @Query("SELECT * FROM photo_tags ORDER BY createdOrder")
+    fun observePhotoTags(): Flow<List<MosaicPhotoTag>>
+
+    @Query("SELECT * FROM photo_tags ORDER BY createdOrder")
+    suspend fun photoTags(): List<MosaicPhotoTag>
+
+    @Query("SELECT COALESCE(MAX(createdOrder), -1) FROM photo_tags")
+    suspend fun maxPhotoTagOrder(): Long
+
+    @Upsert
+    suspend fun upsertPhotoTag(tag: MosaicPhotoTag)
+
+    @Query("SELECT * FROM photo_tags WHERE id = :id")
+    suspend fun photoTag(id: String): MosaicPhotoTag?
+
+    @Query(
+        "SELECT p.position, p.mediaId, NULL AS stagedPath, m.path, a.tagId FROM entry_photos p " +
+            "LEFT JOIN media m ON m.id = p.mediaId " +
+            "LEFT JOIN entry_photo_tags a ON a.entryId = p.entryId AND a.position = p.position " +
+            "WHERE p.entryId = :entryId ORDER BY p.position",
+    )
+    suspend fun entryPhotos(entryId: String): List<MosaicPhotoRow>
+
+    @Query("SELECT p.position, p.mediaId, p.stagedPath, m.path, a.tagId FROM draft_photos p LEFT JOIN media m ON m.id = p.mediaId LEFT JOIN draft_photo_tags a ON a.draftId = p.draftId AND a.position = p.position WHERE p.draftId = :draftId ORDER BY p.position")
+    suspend fun draftPhotos(draftId: String): List<MosaicPhotoRow>
+
+    @Query("SELECT stagedPath FROM drafts WHERE id = :draftId AND stagedPath IS NOT NULL UNION SELECT stagedPath FROM draft_photos WHERE draftId = :draftId AND stagedPath IS NOT NULL")
+    suspend fun draftPaths(draftId: String): List<String>
+
+    @Query("DELETE FROM draft_photo_tags WHERE draftId = :draftId")
+    suspend fun clearDraftTags(draftId: String)
+
+    @Insert
+    suspend fun insertDraftTags(tags: List<MosaicDraftPhotoTag>)
+
+    @Query("DELETE FROM draft_photos WHERE draftId = :draftId")
+    suspend fun clearDraftPhotos(draftId: String)
+
+    @Insert
+    suspend fun insertDraftPhotos(photos: List<MosaicDraftPhoto>)
+
+    @Query("SELECT ep.entryId, e.day, e.habitId, ep.mediaId, ep.position, m.path FROM entry_photos ep JOIN entries e ON e.id = ep.entryId LEFT JOIN media m ON m.id = ep.mediaId WHERE e.deletedAt IS NULL AND (:tagId IS NULL OR EXISTS (SELECT 1 FROM entry_photo_tags a WHERE a.entryId = ep.entryId AND a.position = ep.position AND a.tagId = :tagId)) AND (:untagged = 0 OR NOT EXISTS (SELECT 1 FROM entry_photo_tags a WHERE a.entryId = ep.entryId AND a.position = ep.position)) ORDER BY e.day DESC, e.createdAt DESC, ep.entryId, ep.position")
+    fun observeGalleryPhotos(tagId: String?, untagged: Boolean): Flow<List<MosaicGalleryPhoto>>
+
+    @Upsert
+    suspend fun upsertEntryPhotoTag(assignment: MosaicEntryPhotoTag)
+
+    @Query("DELETE FROM entry_photo_tags WHERE entryId = :entryId")
+    suspend fun clearEntryPhotoTags(entryId: String)
+
+    @Upsert
+    suspend fun upsertEntryPhoto(photo: MosaicEntryPhoto)
+
+    @Query("DELETE FROM entry_photos WHERE entryId = :entryId")
+    suspend fun clearEntryPhotos(entryId: String)
+
+    @Query("DELETE FROM entry_photos WHERE entryId NOT IN (SELECT id FROM entries)")
+    suspend fun purgeEntryPhotos()
+
+    @Query("DELETE FROM entry_photo_tags WHERE NOT EXISTS (SELECT 1 FROM entry_photos p WHERE p.entryId = entry_photo_tags.entryId AND p.position = entry_photo_tags.position)")
+    suspend fun purgeOrphanEntryPhotoTags()
 }
 
 /**
- * 版本7增加按账号隔离的锁机计划、白名单与运行记录，保留专注、日记与任务历史。
+ * 版本8为记录与草稿增加有序照片和逐图标签，保留原有封面、裁切及任务、专注、锁机数据。
  * 结构由KSP导出至app/schemas，每次升级使用显式迁移，禁止破坏性回退。
  */
 @Database(
@@ -322,6 +416,11 @@ interface MosaicDao {
         MosaicMediaAsset::class,
         MosaicDayInfo::class,
         MosaicDraft::class,
+        MosaicEntryPhoto::class,
+        MosaicPhotoTag::class,
+        MosaicEntryPhotoTag::class,
+        MosaicDraftPhoto::class,
+        MosaicDraftPhotoTag::class,
         io.github.nanomuse.todo.TodoTask::class,
         io.github.nanomuse.todo.TodoCategory::class,
         io.github.nanomuse.todo.TodoEntryLink::class,
@@ -329,7 +428,7 @@ interface MosaicDao {
         io.github.nanomuse.todo.TodoOperation::class,
         io.github.nanomuse.todo.TodoEvent::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 abstract class MosaicDatabase : RoomDatabase() {
@@ -361,9 +460,25 @@ abstract class MosaicDatabase : RoomDatabase() {
             }
         }
 
+        /** nanoMuse: add ordered photo snapshots while retaining legacy single-photo projections. */
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS entry_photos (entryId TEXT NOT NULL, mediaId TEXT NOT NULL, position INTEGER NOT NULL, PRIMARY KEY(entryId, position))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_entry_photos_mediaId ON entry_photos(mediaId)")
+                db.execSQL("INSERT INTO entry_photos (entryId, mediaId, position) SELECT id, mediaId, 0 FROM entries WHERE mediaId IS NOT NULL")
+                db.execSQL("CREATE TABLE IF NOT EXISTS photo_tags (id TEXT NOT NULL, name TEXT NOT NULL, createdAt INTEGER NOT NULL, createdOrder INTEGER NOT NULL, PRIMARY KEY(id))")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_photo_tags_name ON photo_tags(name)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS entry_photo_tags (entryId TEXT NOT NULL, position INTEGER NOT NULL, tagId TEXT NOT NULL, PRIMARY KEY(entryId, position, tagId))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_entry_photo_tags_tagId ON entry_photo_tags(tagId)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS draft_photos (draftId TEXT NOT NULL, position INTEGER NOT NULL, mediaId TEXT, stagedPath TEXT, PRIMARY KEY(draftId, position))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS draft_photo_tags (draftId TEXT NOT NULL, position INTEGER NOT NULL, tagId TEXT NOT NULL, PRIMARY KEY(draftId, position, tagId))")
+                db.execSQL("INSERT INTO draft_photos (draftId, position, mediaId, stagedPath) SELECT id, 0, CASE WHEN stagedPath IS NULL THEN mediaId ELSE NULL END, stagedPath FROM drafts WHERE mediaId IS NOT NULL OR stagedPath IS NOT NULL")
+            }
+        }
+
         fun get(context: Context): MosaicDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, MosaicDatabase::class.java, "mosaic.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, io.github.nanomuse.todo.TodoMigration.MIGRATION_3_4, io.github.nanomuse.todo.TodoMigration.MIGRATION_4_5, io.github.nanomuse.focus.FocusMigration.MIGRATION_5_6, io.github.nanomuse.focus.lock.LockMigration.MIGRATION_6_7)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, io.github.nanomuse.todo.TodoMigration.MIGRATION_3_4, io.github.nanomuse.todo.TodoMigration.MIGRATION_4_5, io.github.nanomuse.focus.FocusMigration.MIGRATION_5_6, io.github.nanomuse.focus.lock.LockMigration.MIGRATION_6_7, MIGRATION_7_8)
                 .build()
                 .also {
                     instance = it

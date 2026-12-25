@@ -19,8 +19,8 @@ class ConversationNavigationTest {
         val ledger = ConversationRunLedger()
         ledger.start("a", 1000, "第一个任务")
         ledger.start("b", 2000, "第二个任务")
-        ledger.finish("a", false)
-        ledger.finish("b", false)
+        ledger.finish("a", false, 3000)
+        ledger.finish("b", false, 4000)
         ledger.setViewing("a", true)
         assertFalse(ledger.outcomes.value.containsKey("a"))
         assertEquals(true, ledger.outcomes.value["b"])
@@ -30,13 +30,13 @@ class ConversationNavigationTest {
         val ledger = ConversationRunLedger()
         ledger.setViewing("a", true)
         ledger.start("a", 1000, "任务")
-        ledger.finish("a", false)
+        ledger.finish("a", false, 1500)
         assertTrue(ledger.outcomes.value.isEmpty())
         ledger.setViewing("a", false)
         ledger.start("a", 2000, "新任务")
-        ledger.finish("a", true)
+        ledger.finish("a", true, 2500)
         assertEquals(false, ledger.outcomes.value["a"])
-        ledger.finish("a", false)
+        ledger.finish("a", false, 3000)
         assertEquals(false, ledger.outcomes.value["a"])
     }
 
@@ -46,7 +46,7 @@ class ConversationNavigationTest {
         ledger.start("b", 61000, "另一件事")
         ledger.start("a", 121000, "不应重启")
         assertEquals(listOf("第一行 第二行 · 02:00", "另一件事 · 01:00"), ledger.lines(121000, "对话"))
-        ledger.finish("a", false)
+        ledger.finish("a", false, 121000)
         assertEquals(listOf("另一件事 · 02:00"), ledger.lines(181000, "对话"))
     }
 

@@ -10,7 +10,7 @@ object ScheduledTaskIdentity {
             first.repeatMode == second.repeatMode && first.customDays == second.customDays &&
             first.startDateMs == second.startDateMs && first.endDateMs == second.endDateMs &&
             first.intervalMinutes == second.intervalMinutes && first.goalId == second.goalId &&
-            first.prompt.trim() == second.prompt.trim() && first.scriptId == second.scriptId &&
+            first.prompt.trim() == second.prompt.trim() && first.scriptId == second.scriptId && first.botBinding == second.botBinding &&
             first.scriptArgs == second.scriptArgs && first.requireOutput == second.requireOutput && first.origin == second.origin &&
             first.targetMode.encode() == second.targetMode.encode() && first.modelBinding == second.modelBinding && first.modelId == second.modelId
 }

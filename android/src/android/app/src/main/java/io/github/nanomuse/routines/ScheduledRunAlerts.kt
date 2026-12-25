@@ -25,7 +25,7 @@ object ScheduledRunAlerts {
                 context.getString(R.string.nm_task_auto_disabled, task.label)
             else context.getString(R.string.nm_task_failure_count, task.label, task.consecutiveFailures)
             manager.notify("nm-task-failure:${task.id}", 1, NotificationCompat.Builder(context, CHANNEL)
-                .setSmallIcon(android.R.drawable.stat_notify_error).setContentTitle(title)
+                .also { io.github.nanomuse.status.NotificationBrand.apply(it, context) }.setContentTitle(title)
                 .setContentText(task.runtime.lastReason.orEmpty())
                 .setOnlyAlertOnce(task.runtime.autoDisabledAtMs != task.lastFiredAt).setAutoCancel(true).build())
         }

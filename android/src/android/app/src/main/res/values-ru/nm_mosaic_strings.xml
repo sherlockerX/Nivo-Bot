@@ -1,8 +1,36 @@
 <resources>
     <string name="nm_mosaic_day_empty_body">Фотография, размышление или выполненная привычка заполняет одно облако. Остальные могут остаться пустыми.</string>
     <string name="nm_mosaic_action_text">Размышления</string>
-    <string name="nm_mosaic_photo_hint">Добавьте фотографию или запишите свои мысли.</string>
+    <string name="nm_mosaic_photo_hint">Добавьте одну или несколько фотографий или просто запишите свои мысли.</string>
     <string name="nm_mosaic_text_label">Размышления</string>
     <string name="nm_mosaic_text_hint">Чему вы научились или что заметили?</string>
     <string name="nm_mosaic_err_empty">Сначала добавьте фотографию или запишите свои мысли.</string>
+    <string name="nm_mosaic_gallery_title">Фотогалерея</string>
+    <string name="nm_mosaic_gallery_open">Открыть запись</string>
+    <string name="nm_mosaic_uncategorized">Без категории</string>
+    <string name="nm_mosaic_tag_add">Создать тег</string>
+    <string name="nm_mosaic_tag_rename">Переименовать тег</string>
+    <string name="nm_mosaic_tag_name">Название тега</string>
+    <string name="nm_mosaic_tag_assign">Теги фотографии</string>
+    <string name="nm_mosaic_tag_empty">Создайте тег для этой фотографии.</string>
+    <string name="nm_mosaic_gallery_all">Все фотографии</string>
+    <string name="nm_mosaic_gallery_empty">Нет фотографий для показа.</string>
+    <string name="nm_mosaic_gallery_back">Назад к Mosaic</string>
+    <string name="nm_mosaic_photo_add">Добавить фото</string>
+    <string name="nm_mosaic_photo_failed">Не удалось прочитать некоторые фотографии. Выберите их ещё раз.</string>
+    <string name="nm_mosaic_photo_picker_failed">Не удалось открыть окно выбора фотографий. Попробуйте ещё раз.</string>
+    <string name="nm_mosaic_photo_importing">Импорт фотографий…</string>
+    <string name="nm_mosaic_err_photo_missing">Выбранное фото недоступно. Замените или удалите его.</string>
+    <string name="nm_mosaic_err_database">Не удалось сохранить. Текст и фотографии остались на месте. Повторите попытку.</string>
+    <string name="nm_mosaic_deleted">Запись перемещена в корзину</string>
+    <string name="nm_mosaic_undo">Отменить</string>
+    <string name="nm_mosaic_photo_position">Фото %1$d из %2$d</string>
+    <string name="nm_mosaic_photo_missing">Недоступно</string>
+    <string name="nm_mosaic_tag_duplicate">Такое название тега уже используется.</string>
+    <string name="nm_mosaic_gallery_load_failed">Не удалось загрузить фотографии.</string>
+    <string name="nm_mosaic_tag_load_failed">Не удалось загрузить теги.</string>
+    <string name="nm_mosaic_retry">Повторить</string>
+    <string name="nm_mosaic_tag_name_required">Введите название тега.</string>
+    <string name="nm_mosaic_load_failed">Не удалось загрузить записи.</string>
+    <string name="nm_mosaic_entry_unavailable">Эта запись больше недоступна.</string>
 </resources>

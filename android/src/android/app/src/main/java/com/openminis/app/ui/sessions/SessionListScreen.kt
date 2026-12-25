@@ -1860,6 +1860,7 @@ internal fun SessionItemContent(
      */
     isFolderMember: Boolean = false,
     onSetMain: (() -> Unit)? = null,
+    isDrawer: Boolean = false, // nanoMuse: 侧栏会话使用胶囊形按压反馈。
 ) {
     if (isSelecting) {
         val isSelected = session.id in selectedIds
@@ -1871,6 +1872,7 @@ internal fun SessionItemContent(
             searchSnippet = searchSnippet,
             rowBackground = rowBackground,
             isFolderMember = isFolderMember,
+            isDrawer = isDrawer, // nanoMuse: 多选保持相同轮廓。
             leadingIcon = {
                 Icon(
                     imageVector = if (isSelected) Icons.Filled.CheckCircle else Icons.Outlined.Circle,
@@ -1908,6 +1910,7 @@ internal fun SessionItemContent(
                 searchSnippet = searchSnippet,
                 rowBackground = rowBackground,
                 isFolderMember = isFolderMember,
+                isDrawer = isDrawer, // nanoMuse: 长按沿用同一轮廓。
                 onLongClick = { offsetPx ->
                     pressOffset = with(density) {
                         DpOffset(offsetPx.x.toDp(), offsetPx.y.toDp())
@@ -2577,6 +2580,7 @@ private fun SessionRow(
      * once the two-pane list started tinting the selected row.
      */
     isFolderMember: Boolean = false,
+    isDrawer: Boolean = false, // nanoMuse: 归档列表沿用原来的圆角。
 ) {
     val style = remember(session.category) { categoryStyle(session.category) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -2632,8 +2636,8 @@ private fun SessionRow(
             .then(
                 if (!inFolder) {
                     Modifier
-                        .padding(horizontal = 6.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .padding(horizontal = if (isDrawer) 12.dp else 6.dp) // nanoMuse: 与分组标题对齐。
+                        .clip(if (isDrawer) CircleShape else RoundedCornerShape(16.dp))
                 } else {
                     Modifier
                 }
@@ -2831,7 +2835,7 @@ private fun SessionRow(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(1.dp),
         ) {
-            val titleText = session.title ?: "New Chat"
+            val titleText = session.title ?: if (isDrawer) stringResource(R.string.nm_drawer_untitled) else "New Chat" // nanoMuse: 使用本地化标题。
             if (searchQuery.isNotBlank()) {
                 Text(
                     text = highlightedAnnotatedString(titleText, searchQuery),
@@ -2862,7 +2866,7 @@ private fun SessionRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-            } else {
+            } else if (!isDrawer || !session.lastMessage.isNullOrBlank()) { // nanoMuse: 空白旁聊只展示标题。
                 Text(
                     text = session.lastMessage ?: "No messages yet",
                     fontSize = 14.sp,

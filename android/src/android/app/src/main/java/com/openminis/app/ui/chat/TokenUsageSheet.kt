@@ -14,11 +14,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -29,85 +24,52 @@ import androidx.compose.ui.unit.sp
 import com.openminis.app.R
 import com.openminis.app.i18n.uppercaseForDisplay
 
-/**
- * Session Token Usage bottom sheet — mirrors iOS `TokenUsageSheet` and uses
- * the standardized chat sheet shell so its header/dismiss behavior matches
- * every other "⋯" menu sheet.
- *
- * Sections (top to bottom):
- *   - Context: Context Used / Context Window / Max Output
- *   - Thinking (only when the model supports reasoning): On/Off / Level / Supported
- *   - Tokens (Session Total): Input (incl. cache) / Output
- *   - Cache (Session Total): Cache Read / Cache Write
- *   - Agent Loop: Total Loops
- *
- * Data loads asynchronously via [ChatViewModel.loadSessionTokenStats] when the
- * sheet appears; we intentionally don't hold a live subscription — token
- * counters change per API call, not per keystroke, so pull-on-open is enough.
- */
+/** nanoMuse: 周期选择只影响用量；上下文和思考设置始终属于当前模型。 */
 @Composable
 fun TokenUsageSheet(
     viewModel: ChatViewModel,
     onDismiss: () -> Unit,
 ) {
-    var stats by remember { mutableStateOf<ChatViewModel.SessionTokenStats?>(null) }
-    val contextWindow = remember { viewModel.currentModelContextWindow }
-    val maxOutput = remember { viewModel.currentModelMaxOutputTokens }
-    val thinking = remember { viewModel.thinkingInfo() }
-
-    LaunchedEffect(Unit) {
-        stats = viewModel.loadSessionTokenStats()
-    }
+    val contextWindow = viewModel.currentModelContextWindow
+    val maxOutput = viewModel.currentModelMaxOutputTokens
+    val thinking = viewModel.thinkingInfo()
 
     StandardChatSheet(
         title = stringResource(R.string.token_usage_sheet_title),
         onDismiss = onDismiss,
-        // T148: iOS uses .presentationDetents([.medium]) for the same sheet
-        // (AIChatView.swift:508). Match that proportion on Android so the
-        // half-screen feel is consistent — the token-usage view holds maybe
-        // a screenful of stat rows max and looked overgrown at 90%.
-        heightFraction = 0.5f,
+        heightFraction = 0.88f,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(top = 12.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            val s = stats
-            val onText = stringResource(R.string.common_on)
-            val offText = stringResource(R.string.common_off)
-            val yesText = stringResource(R.string.common_yes)
-            val noText = stringResource(R.string.common_no)
-            StatSection(title = stringResource(R.string.token_usage_section_context)) {
-                StatRow(stringResource(R.string.token_usage_context_used), formatTokens(s?.context ?: 0))
-                contextWindow?.let { StatRow(stringResource(R.string.token_usage_context_window), formatTokens(it)) }
-                maxOutput?.let { StatRow(stringResource(R.string.token_usage_max_output), formatTokens(it)) }
-            }
-
-            thinking?.let { t ->
-                StatSection(title = stringResource(R.string.token_usage_section_thinking)) {
-                    StatRow(stringResource(R.string.token_usage_thinking_label), if (t.enabled) onText else offText)
-                    if (t.enabled) StatRow(stringResource(R.string.token_usage_thinking_level), t.level)
-                    StatRow(stringResource(R.string.token_usage_thinking_supported), if (t.supported) yesText else noText)
+        io.github.nanomuse.ui.usage.UsageLoader(viewModel, { viewModel.loadSessionTokenStats() }) { stats ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 12.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                io.github.nanomuse.ui.usage.UsageDashboard(stats.history, session = true)
+                val onText = stringResource(R.string.common_on)
+                val offText = stringResource(R.string.common_off)
+                val yesText = stringResource(R.string.common_yes)
+                val noText = stringResource(R.string.common_no)
+                StatSection(title = stringResource(R.string.nm_tokens_context)) {
+                    StatRow(stringResource(R.string.token_usage_context_used), formatTokens(stats.history.context))
+                    contextWindow?.let { StatRow(stringResource(R.string.token_usage_context_window), formatTokens(it)) }
+                    maxOutput?.let { StatRow(stringResource(R.string.token_usage_max_output), formatTokens(it)) }
                 }
-            }
 
-            StatSection(title = stringResource(R.string.token_usage_section_tokens)) {
-                val inputTotal = (s?.input ?: 0L) + (s?.cacheRead ?: 0L) + (s?.cacheWrite ?: 0L)
-                StatRow(stringResource(R.string.token_usage_input_with_cache), formatTokens(inputTotal))
-                StatRow(stringResource(R.string.token_usage_output), formatTokens(s?.output ?: 0L))
-            }
+                thinking?.let { t ->
+                    StatSection(title = stringResource(R.string.token_usage_section_thinking)) {
+                        StatRow(stringResource(R.string.token_usage_thinking_label), if (t.enabled) onText else offText)
+                        if (t.enabled) StatRow(stringResource(R.string.token_usage_thinking_level), t.level)
+                        StatRow(stringResource(R.string.token_usage_thinking_supported), if (t.supported) yesText else noText)
+                    }
+                }
 
-            StatSection(title = stringResource(R.string.token_usage_section_cache)) {
-                StatRow(stringResource(R.string.token_usage_cache_read), formatTokens(s?.cacheRead ?: 0L))
-                StatRow(stringResource(R.string.token_usage_cache_write), formatTokens(s?.cacheWrite ?: 0L))
-            }
-
-            StatSection(title = stringResource(R.string.token_usage_section_agent_loop)) {
-                StatRow(stringResource(R.string.token_usage_total_loops), (s?.loopCount ?: 0).toString())
+                StatSection(title = stringResource(R.string.token_usage_section_agent_loop)) {
+                    StatRow(stringResource(R.string.nm_tokens_loops), stats.loopCount.toString())
+                }
             }
         }
     }

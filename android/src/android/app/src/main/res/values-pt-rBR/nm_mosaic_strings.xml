@@ -1,8 +1,36 @@
 <resources>
     <string name="nm_mosaic_day_empty_body">Uma foto, uma reflexão ou um hábito concluído preenche uma nuvem. O restante pode ficar vazio.</string>
     <string name="nm_mosaic_action_text">Reflexão</string>
-    <string name="nm_mosaic_photo_hint">Adicione uma foto ou escreva uma reflexão.</string>
+    <string name="nm_mosaic_photo_hint">Adicione uma ou mais fotos ou escreva apenas uma reflexão.</string>
     <string name="nm_mosaic_text_label">Reflexão</string>
     <string name="nm_mosaic_text_hint">O que você aprendeu ou percebeu?</string>
     <string name="nm_mosaic_err_empty">Adicione primeiro uma foto ou uma reflexão.</string>
+    <string name="nm_mosaic_gallery_title">Galeria de fotos</string>
+    <string name="nm_mosaic_gallery_open">Abrir registro</string>
+    <string name="nm_mosaic_uncategorized">Sem categoria</string>
+    <string name="nm_mosaic_tag_add">Criar etiqueta</string>
+    <string name="nm_mosaic_tag_rename">Renomear etiqueta</string>
+    <string name="nm_mosaic_tag_name">Nome da etiqueta</string>
+    <string name="nm_mosaic_tag_assign">Etiquetas da foto</string>
+    <string name="nm_mosaic_tag_empty">Crie uma etiqueta para esta foto.</string>
+    <string name="nm_mosaic_gallery_all">Todas as fotos</string>
+    <string name="nm_mosaic_gallery_empty">Nenhuma foto para exibir.</string>
+    <string name="nm_mosaic_gallery_back">Voltar ao Mosaic</string>
+    <string name="nm_mosaic_photo_add">Adicionar fotos</string>
+    <string name="nm_mosaic_photo_failed">Não foi possível ler todas as fotos. Selecione-as novamente.</string>
+    <string name="nm_mosaic_photo_picker_failed">Não foi possível abrir o seletor de fotos. Tente novamente.</string>
+    <string name="nm_mosaic_photo_importing">Importando fotos…</string>
+    <string name="nm_mosaic_err_photo_missing">A foto selecionada está indisponível. Substitua ou remova a foto.</string>
+    <string name="nm_mosaic_err_database">Não foi possível salvar. Seu texto e suas fotos continuam aqui. Tente novamente.</string>
+    <string name="nm_mosaic_deleted">Registro movido para a lixeira</string>
+    <string name="nm_mosaic_undo">Desfazer</string>
+    <string name="nm_mosaic_photo_position">Foto %1$d de %2$d</string>
+    <string name="nm_mosaic_photo_missing">Indisponível</string>
+    <string name="nm_mosaic_tag_duplicate">Já existe uma etiqueta com esse nome.</string>
+    <string name="nm_mosaic_gallery_load_failed">Não foi possível carregar as fotos.</string>
+    <string name="nm_mosaic_tag_load_failed">Não foi possível carregar as etiquetas.</string>
+    <string name="nm_mosaic_retry">Tentar novamente</string>
+    <string name="nm_mosaic_tag_name_required">Digite um nome para a etiqueta.</string>
+    <string name="nm_mosaic_load_failed">Não foi possível carregar os registros.</string>
+    <string name="nm_mosaic_entry_unavailable">Este registro não está mais disponível.</string>
 </resources>

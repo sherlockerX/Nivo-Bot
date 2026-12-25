@@ -5,12 +5,16 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.text.format.DateFormat
+import io.github.nanomuse.deeplink.OwnScheme
 import io.github.nanomuse.ui.focus.formatFocusDuration
 import io.github.nanomuse.status.LiveStatus
+import io.github.nanomuse.status.NotificationBrand
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import com.openminis.app.R
 import com.openminis.app.service.DynamicIslandSupport
 import java.util.Date
@@ -20,6 +24,32 @@ object FocusLiveUpdate {
     private const val ID = 48112
     private const val OPEN_REQUEST = 48113
     private const val CHANNEL = "nanomuse_focus_live"
+
+    /** 只重绘仍在展示的当前账号专注，不重置闹钟，也不恢复用户划掉的通知。 */
+    internal fun refreshIcon(context: Context) {
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val manager = context.getSystemService(NotificationManager::class.java) ?: return@launch
+                val current = manager.activeNotifications.firstOrNull { it.id == ID && it.notification.channelId == CHANNEL }
+                    ?: return@launch
+                if (current.notification.color == NotificationBrand.accent(NotificationBrand.current(context))) return@launch
+                val store = FocusStore.get(context)
+                store.transaction {
+                    val row = store.dao.active(store.ownerKey) ?: return@transaction
+                    if (store.database.lockDao().activeForSession(store.ownerKey, row.id) != null) return@transaction
+                    if (row.status == "running" && row.bootCount != FocusStore.boot(context)) return@transaction
+                    // 换图标时如果已暂停、结束或重新开始，由对应的状态更新负责显示。
+                    if (manager.activeNotifications.any { it.key == current.key && it.postTime == current.postTime }) {
+                        show(context, row)
+                    }
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                android.util.Log.w("FocusLiveUpdate", "无法刷新专注通知图标", failure)
+            }
+        }
+    }
 
     /** 实时更新不可用时仍发布普通静默通知，不影响计时和到时提醒。 */
     fun show(context: Context, row: FocusSession?) {
@@ -51,8 +81,7 @@ object FocusLiveUpdate {
         })
         val clock = DateFormat.getTimeFormat(context)
         val builder = Notification.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.nm_status_timer)
-            .setColor(context.getColor(R.color.nm_widget_blue))
+            .also { NotificationBrand.apply(it, context) }
             .setContentTitle(title)
             .setCategory(if (Build.VERSION.SDK_INT >= 31) Notification.CATEGORY_STOPWATCH else Notification.CATEGORY_SERVICE)
             .setOngoing(true)
@@ -80,12 +109,10 @@ object FocusLiveUpdate {
         return LiveStatus.request(builder.build(), promote && row.status == "running")
     }
 
-    /** Opens the Focus tab, as the end alert does. */
-    private fun open(context: Context): PendingIntent? {
-        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
-            action = Intent.ACTION_VIEW
-            data = Uri.parse("nanomuse://views/focus")
-        } ?: return null
-        return PendingIntent.getActivity(context, OPEN_REQUEST, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    /** 直达专注页，切换桌面图标后，先前发出的通知仍能打开。 */
+    internal fun open(context: Context, requestCode: Int = OPEN_REQUEST): PendingIntent {
+        val launch = OwnScheme.intent(context, Uri.parse("nanomuse://views/focus"))
+        return PendingIntent.getActivity(context, requestCode, launch,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 }

@@ -39,8 +39,9 @@ data class RiskRequest(
      * confirms with the phone's screen lock ([needsCredential]), and the first time is always
      * asked because the grant can only come from the card.
      */
-    val canSession: Boolean get() = assessment.warnings.isEmpty() && assessment.riskClass != RiskClass.MONEY && kind != GuardKind.DEVICE
-    val canAlways: Boolean get() = assessment.warnings.isEmpty() && !assessment.target.isNullOrBlank()
+    val canSession: Boolean get() = assessment.warnings.isEmpty() && assessment.riskClass != RiskClass.MONEY &&
+        kind != GuardKind.DEVICE && kind != GuardKind.BOT_CREATE
+    val canAlways: Boolean get() = kind != GuardKind.BOT_CREATE && assessment.warnings.isEmpty() && !assessment.target.isNullOrBlank()
     val canRemember: Boolean get() = canSession || canAlways
     val needsCredential: Boolean get() = assessment.riskClass == RiskClass.MONEY
 }
@@ -149,7 +150,9 @@ object RiskGate {
         val c = cont ?: return
         cancelNotification?.invoke(id)
         if (record) {
-            resolved?.let { r -> _recent.value = (listOf(r to decision) + _recent.value).take(20) }
+            resolved?.takeUnless { it.kind == GuardKind.BOT_CREATE }?.let { r ->
+                _recent.value = (listOf(r to decision) + _recent.value).take(20)
+            }
             AppLogger.info(TAG, "request $id → $decision")
         } else {
             AppLogger.info(TAG, "request $id withdrawn (caller cancelled)")
@@ -160,6 +163,8 @@ object RiskGate {
     }
 
     private fun notifyIfBackgrounded(request: RiskRequest) {
+        // A notification would allow approval without reviewing the private instructions.
+        if (request.kind == GuardKind.BOT_CREATE) return
         val notifier = backgroundNotifier ?: return
         scope.launch {
             mutex.withLock {

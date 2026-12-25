@@ -41,10 +41,11 @@ data class NmHomeChrome(
     val onStartCall: (() -> Unit)? = null,
     /** 打开同一课程或训练的结构化教练视图。 */
     val onOpenCoach: (() -> Unit)? = null,
-    /** 从主要聊天下方打开完整的每日点子页。 */
-    val onOpenIdeas: (() -> Unit)? = null,
     /** The ⋯ menu's "Library": every chat's files, as a secondary page (report 7.6). */
     val onOpenLibrary: (() -> Unit)? = null,
+    /** 用户主动交接输入框文本，附件和历史不随行。 */
+    val onBotDraft: ((String) -> Unit)? = null,
+    val onBotDestination: ((String) -> Unit)? = null,
     /** 本次明确进入教练聊天的意图，只消费一次，不参与聊天草稿。 */
     val coachEntry: CoachConversationEntry? = null,
     /** 宿主清除已经交给前台聊天的导航意图。 */

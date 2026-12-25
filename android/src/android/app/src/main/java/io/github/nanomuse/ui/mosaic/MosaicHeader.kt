@@ -3,6 +3,7 @@ package io.github.nanomuse.ui.mosaic
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -20,14 +21,14 @@ import io.github.nanomuse.widget.WidgetLinks
 import io.github.nanomuse.widget.WidgetTarget
 
 /**
- * The 碎片 tab's header (docs/design.md): ≡, the title, the calendar and a "…" that holds only the
- * tab's own things (habits, back to today). The app-wide entries live in the drawer and Settings.
+ * The gallery and calendar stay directly accessible. The menu holds the tab's other actions.
  */
 @Composable
-fun MosaicHeader(onOpenDrawer: () -> Unit, onCalendar: () -> Unit, onHabits: () -> Unit, onToday: () -> Unit) {
+fun MosaicHeader(onOpenDrawer: () -> Unit, onGallery: () -> Unit, onCalendar: () -> Unit, onHabits: () -> Unit, onToday: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var more by remember { mutableStateOf(false) }
     MusePageHeader(title = stringResource(R.string.nm_tab_mosaic), onNavigate = onOpenDrawer) {
+        MuseHeaderAction(Icons.Outlined.Image, stringResource(R.string.nm_mosaic_gallery_title)) { onGallery() }
         MuseHeaderAction(Icons.Outlined.CalendarMonth, stringResource(R.string.nm_mosaic_pick_date)) {
             onCalendar()
         }

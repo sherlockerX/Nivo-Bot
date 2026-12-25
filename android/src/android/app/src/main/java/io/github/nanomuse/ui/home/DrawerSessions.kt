@@ -16,6 +16,7 @@ import com.openminis.app.data.db.ChatSessionEntity
 import com.openminis.app.data.repository.ChatRepository
 import com.openminis.app.data.repository.ProviderRepository
 import com.openminis.app.ui.sessions.*
+import io.github.nanomuse.chat.GroupNamePolicy
 import kotlinx.coroutines.launch
 
 /** 侧栏复用归档菜单和分组操作，列表只绘制可见行。 */
@@ -32,6 +33,7 @@ internal fun DrawerSessions(
     onSetMain: (String) -> Unit,
     modifier: Modifier = Modifier,
     requestSelection: Boolean = false, onSelectionHandled: () -> Unit = {},
+    schedule: DrawerScheduleActions? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -65,6 +67,14 @@ internal fun DrawerSessions(
         return
     }
     val folders = folderSnapshot.orEmpty()
+    // 仅改变旁聊展示顺序，不写回用户的置顶时间，也不在空库创建系统组。
+    val ordered = remember(folders, schedule != null) {
+        val visible = if (schedule != null && folders.none { it.id == GroupNamePolicy.SYSTEM_ID }) {
+            folders + io.github.nanomuse.routines.ScheduledConversationGroup.folder()
+        } else folders
+        visible.sortedWith(compareByDescending<com.openminis.app.data.db.FolderEntity> { it.id == GroupNamePolicy.SYSTEM_ID }
+            .thenByDescending { it.pinnedAt ?: 0L }.thenBy { it.name })
+    }
     val groups = remember(sessions, folders) {
         val folderIds = folders.map { it.id }.toSet()
         sessions.groupBy { it.folderId?.takeIf(folderIds::contains) }
@@ -88,13 +98,25 @@ internal fun DrawerSessions(
             }
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(vertical = 4.dp)) {
-            val ordered = folders.sortedWith(compareByDescending<com.openminis.app.data.db.FolderEntity> { it.pinnedAt ?: 0L }.thenBy { it.name })
+            if (query.isNotBlank() && sessions.isEmpty()) item("no-results") {
+                Text(stringResource(R.string.search_no_results, query), style = MaterialTheme.typography.bodyMedium,
+                    color = MuseTones.muted, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
+            }
             ordered.forEach { folder ->
                 val members = groups[folder.id].orEmpty()
-                if (folder.id == io.github.nanomuse.chat.GroupNamePolicy.SYSTEM_ID && members.isEmpty()) return@forEach
+                val scheduled = folder.id == GroupNamePolicy.SYSTEM_ID
+                val actions = schedule?.takeIf { scheduled && !isSelecting }
+                if (scheduled && members.isEmpty() && actions == null) return@forEach
                 // 搜索直接展示匹配会话，横屏键盘开启时不让分组标题挤掉首条结果。
                 if (query.isBlank()) {
                     item("folder:${folder.id}") {
+                        if (actions != null) {
+                            DrawerSchedule(actions, members.size, folder.id !in collapsed) {
+                                collapsed = if (folder.id in collapsed) collapsed - folder.id else collapsed + folder.id
+                            }
+                            return@item
+                        }
                         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             DrawerGroupHeader(
@@ -198,7 +220,9 @@ private fun DrawerSessionItem(
         onRegenerateTitle = vm::regenerateTitle, onDuplicate = vm::duplicateSession,
         onDeleteRequest = onDelete, onMoveToGroup = vm::requestGroupPicker,
         isFiled = isFiled, isRegenerating = session.id in regenerating, searchQuery = query,
-        rowBackground = if (session.id == currentId) MaterialTheme.colorScheme.secondaryContainer else null,
+        isDrawer = true,
+        rowBackground = if (session.id == currentId || (isSelecting && session.id in selected)) MuseTones.surface2
+            else androidx.compose.ui.graphics.Color.Transparent,
         onSetMain = { onSetMain(session.id) },
     )
 }

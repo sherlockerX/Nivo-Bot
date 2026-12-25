@@ -134,7 +134,7 @@ class ScreenForegroundService : Service() {
             isPaused -> R.string.nm_screen_status_paused
             else -> R.string.nm_screen_status_running
         }
-        return NotificationCompat.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.ic_menu_view)
+        return NotificationCompat.Builder(this, CHANNEL).also { io.github.nanomuse.status.NotificationBrand.apply(it, this) }
             .setContentTitle(getString(R.string.nm_hands_title)).setContentText(getString(stateText))
             .setStyle(NotificationCompat.BigTextStyle().bigText(getString(stateText)))
             .setContentIntent(content).setOnlyAlertOnce(true).setOngoing(true)

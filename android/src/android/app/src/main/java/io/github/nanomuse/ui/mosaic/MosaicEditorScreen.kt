@@ -14,6 +14,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -60,6 +61,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -93,6 +96,7 @@ import com.openminis.app.ui.components.FullscreenImageViewer
 import com.openminis.app.ui.theme.ChatColors
 import io.github.nanomuse.mosaic.MosaicCrop
 import io.github.nanomuse.mosaic.MosaicDraft
+import io.github.nanomuse.mosaic.MosaicEditPhoto
 import io.github.nanomuse.mosaic.MosaicPhotoImport
 import io.github.nanomuse.mosaic.MosaicSaveException
 import io.github.nanomuse.mosaic.MosaicShape
@@ -113,8 +117,10 @@ import io.github.nanomuse.todo.TodoSelection
 import io.github.nanomuse.todo.TodoStore
 import kotlinx.coroutines.flow.emptyFlow
 
-/** The editor's route; `day` is an epoch day, `habit`, `entry` and `draft` are optional ids. */
-const val ROUTE_MOSAIC_EDIT = "nanomuse/mosaic/edit?day={day}&habit={habit}&entry={entry}&source={source}&draft={draft}"
+/** 图库按归档标识定位照片，不依赖照片在草稿中的位置。 */
+const val ROUTE_MOSAIC_EDIT = "nanomuse/mosaic/edit?day={day}&habit={habit}&entry={entry}&source={source}&draft={draft}&photo={photo}&gallery={gallery}"
+
+private data class PhotoImport(val uris: List<Uri>, val replace: Boolean = false, val cleanup: File? = null)
 
 /** Where the editor starts: straight in the camera or the picker, in the text field, or nowhere in particular. */
 enum class MosaicEditSource { NONE, CAMERA, ALBUM, TEXT }
@@ -125,20 +131,19 @@ fun mosaicEditRoute(
     entryId: String? = null,
     source: MosaicEditSource = MosaicEditSource.NONE,
     draftId: String? = null,
+    photoId: String? = null,
+    fromGallery: Boolean = false,
 ): String = buildString {
     append("nanomuse/mosaic/edit?day=").append(day)
     if (habitId != null) append("&habit=").append(Uri.encode(habitId))
     if (entryId != null) append("&entry=").append(Uri.encode(entryId))
     append("&source=").append(source.name)
     if (draftId != null) append("&draft=").append(Uri.encode(draftId))
+    if (photoId != null) append("&photo=").append(Uri.encode(photoId))
+    append("&gallery=").append(fromGallery)
 }
 
-/**
- * One record, new or existing. The text field is ready at once; a photo imports in the background
- * and its shape and crop sit behind "Shape and crop". Every change goes to a draft within half a
- * second, so a call, a rotation or the system reclaiming the app loses nothing; the draft becomes
- * a record only when Save succeeds, and a failure keeps the editor as it was.
- */
+/** 照片顺序和逐图标签随草稿保留，只有首图使用记录的裁切参数。 */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun MosaicEditorScreen(
@@ -147,8 +152,11 @@ fun MosaicEditorScreen(
     entryId: String?,
     source: MosaicEditSource,
     onClose: () -> Unit,
+    onGalleryDeleted: (String) -> Unit,
     /** A kept draft opened from the day page's "Continue": its own id, which may differ from the target's after a date change. */
     draftKey: String? = null,
+    initialPhotoId: String? = null,
+    fromGallery: Boolean = false,
 ) {
     val context = LocalContext.current
     val store = remember { MosaicStore.get(context) }
@@ -172,13 +180,20 @@ fun MosaicEditorScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var draft by remember { mutableStateOf<MosaicDraft?>(null) }
+    var loadFailed by remember { mutableStateOf(false) }
+    var entryUnavailable by remember { mutableStateOf(false) }
+    var loadAttempt by remember { mutableIntStateOf(0) }
     var habitTitle by remember { mutableStateOf<String?>(null) }
-    var archivedFile by remember { mutableStateOf<File?>(null) }
+    var activeDraftId by rememberSaveable { mutableStateOf(draftKey ?: MosaicStore.draftId(day, habitId, entryId)) }
+    var photos by remember { mutableStateOf<List<MosaicEditPhoto>>(emptyList()) }
+    var selected by rememberSaveable { mutableIntStateOf(-1) }
+    var incoming by remember { mutableStateOf<PhotoImport?>(null) }
+    val importing = incoming != null && draft != null
     // A draft found on disk is already the person's; leaving asks whether to keep it.
     var restored by remember { mutableStateOf(false) }
     var dirty by remember { mutableStateOf(false) }
-    var importing by remember { mutableStateOf(false) }
-    var photoError by remember { mutableStateOf(false) }
+    var draftSaveFailed by remember { mutableStateOf(false) }
+    var photoError by remember { mutableStateOf<Int?>(null) }
     var saving by remember { mutableStateOf(false) }
     var isRedating by remember { mutableStateOf(false) }
     var autosaveJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -196,18 +211,23 @@ fun MosaicEditorScreen(
     var viewingPhoto by remember { mutableStateOf(false) }
     val textFocus = remember { FocusRequester() }
 
-    LaunchedEffect(Unit) {
-        val id = draftKey ?: MosaicStore.draftId(day, habitId, entryId)
+    suspend fun loadDraft() {
+        val id = activeDraftId
         // 专注心得在进程重建或从每日草稿继续时也必须校验原账号归属。
         if (io.github.nanomuse.focus.FocusReflectionDrafts.isReflectionDraft(id) &&
             (todoStore == null || !io.github.nanomuse.focus.FocusReflectionDrafts.belongsToOwner(id, todoStore.ownerKey))) {
             lifecycleOwner.withStarted { onClose() }
-            return@LaunchedEffect
+            return
         }
         val row = entryId?.let { store.entryRow(it) }
+        if (entryId != null && (row == null || row.entry.deletedAt != null)) {
+            entryUnavailable = true
+            return
+        }
         val habit = habitId?.let { store.habit(it) }
         val found = store.draft(id)
-        restored = found != null
+        val snapshot = store.photosForEdit(found, entryId)
+        taskLoadFailed = false
         try {
             val links = if (entryId != null) todoStore?.entryLinks(entryId).orEmpty() else emptyList()
             savedTaskTitles = links.associate { it.taskId to it.title }
@@ -227,8 +247,7 @@ fun MosaicEditorScreen(
         habitTitle = habit?.title ?: row?.entry?.habitTitle
         recordedAt = row?.entry?.let(formats::recordedAt)
         recordMood = row?.entry?.mood
-        archivedFile = row?.mediaPath?.let(store::mediaFile)
-        draft = found ?: if (row != null) {
+        val loadedDraft = found ?: if (row != null) {
             val e = row.entry
             MosaicDraft(
                 id = id, day = e.day, habitId = e.habitId, entryId = e.id, text = e.text,
@@ -246,25 +265,36 @@ fun MosaicEditorScreen(
                 mutationId = UUID.randomUUID().toString(), updatedAt = System.currentTimeMillis(),
             )
         }
+        restored = found != null
+        photos = snapshot
+        if (selected < 0 && initialPhotoId != null) selected = snapshot.indexOfFirst { it.mediaId == initialPhotoId }
+        selected = selected.coerceIn(0, snapshot.lastIndex.coerceAtLeast(0))
+        draft = loadedDraft
+    }
+    LaunchedEffect(loadAttempt) {
+        loadFailed = false
+        loadFailed = !runStoreCall(context) { loadDraft() }
     }
     // The draft follows every change, half a second after the last one.
-    LaunchedEffect(draft, taskSelections, focusSelections, dirty, saving, isRedating) {
-        if (saving || isRedating) return@LaunchedEffect
+    LaunchedEffect(draft, photos, taskSelections, focusSelections, dirty, saving, isRedating) {
+        if (saving || isRedating || !dirty) return@LaunchedEffect
         autosaveJob = coroutineContext.job
         val current = draft ?: return@LaunchedEffect
-        if (!dirty) return@LaunchedEffect
+        val snapshot = photos
         delay(DRAFT_DELAY_MS)
-        if (saving) return@LaunchedEffect
+        if (saving || isRedating || taskLoadFailed || !editorOperation.isCurrent()) return@LaunchedEffect
         try {
-            if (todoStore != null && isTaskOwnerCurrent && !taskLoadFailed) {
-                store.putDraftWithTasks(current.copy(updatedAt = System.currentTimeMillis()), taskSelections, todoStore, focusSelections, focusStore)
-            } else if (todoStore == null && editorOperation.isCurrent() && taskSelections.isEmpty() && !taskLoadFailed) {
-                store.putDraft(current.copy(updatedAt = System.currentTimeMillis()))
+            val updated = current.copy(updatedAt = System.currentTimeMillis())
+            if (todoStore != null && isTaskOwnerCurrent) {
+                store.putDraftWithTasks(updated, taskSelections, todoStore, focusSelections, focusStore, photos = snapshot)
+            } else if (todoStore == null && taskSelections.isEmpty()) {
+                store.putDraft(updated, snapshot)
             }
+            draftSaveFailed = false
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // A full disk or a busy database: the next change tries again, and Save reports for itself.
+            draftSaveFailed = true
         }
     }
 
@@ -276,23 +306,50 @@ fun MosaicEditorScreen(
         return true
     }
 
-    fun importPhoto(uri: Uri, cleanup: File? = null) {
-        importing = true
-        photoError = false
-        coroutines.launch {
-            try {
-                val staged = MosaicPhotoImport.stage(context, uri, store.draftsDir)
-                val previous = draft?.stagedPath
-                update { it.copy(stagedPath = staged.path, focusX = MosaicCrop.DEFAULT_FOCUS_X, focusY = MosaicCrop.DEFAULT_FOCUS_Y, zoom = 1f) }
-                previous?.let { File(it).delete() }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                photoError = true
-            } finally {
-                importing = false
-                cleanup?.delete()
+    fun changePhotos(next: List<MosaicEditPhoto>, focus: Int) {
+        val first = next.firstOrNull()
+        val coverChanged = photos.firstOrNull()?.file != first?.file || photos.firstOrNull()?.mediaId != first?.mediaId
+        val accepted = update { d ->
+            val projected = d.copy(mediaId = first?.mediaId, stagedPath = first?.stagedPath)
+            if (coverChanged) projected.copy(focusX = MosaicCrop.DEFAULT_FOCUS_X, focusY = MosaicCrop.DEFAULT_FOCUS_Y, zoom = 1f)
+            else projected
+        }
+        if (!accepted) return
+        photos = next
+        selected = focus.coerceIn(0, next.lastIndex.coerceAtLeast(0))
+        adjusting = false
+        error = null
+    }
+
+    // 恢复后的选图结果可能先于草稿到达，等草稿就绪后再处理。
+    val loaded = draft != null
+    LaunchedEffect(loaded, incoming) {
+        val request = incoming ?: return@LaunchedEffect
+        if (!loaded) return@LaunchedEffect
+        photoError = null
+        try {
+            // 逐张解码，一张导入失败不丢弃同批成功的照片。
+            val firstNew = photos.size
+            for (uri in request.uris) {
+                if (!editorOperation.isCurrent()) break
+                try {
+                    val staged = MosaicPhotoImport.stage(context, uri, store.draftsDir)
+                    val added = MosaicEditPhoto(null, File(staged.path))
+                    if (request.replace && selected in photos.indices) {
+                        val replacement = added.copy(tagIds = photos[selected].tagIds)
+                        changePhotos(photos.toMutableList().apply { this[selected] = replacement }, selected)
+                    } else {
+                        changePhotos(photos + added, firstNew)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    photoError = R.string.nm_mosaic_photo_failed
+                }
             }
+        } finally {
+            request.cleanup?.delete()
+            incoming = null
         }
     }
 
@@ -302,10 +359,13 @@ fun MosaicEditorScreen(
         SessionActivityTracker.setCameraSuppressActive(false)
         val file = pendingCamera?.let(::File)
         pendingCamera = null
-        if (file != null && file.exists() && file.length() > 0) importPhoto(Uri.fromFile(file), cleanup = file) else file?.delete()
+        if (file != null && file.length() > 0) incoming = PhotoImport(listOf(Uri.fromFile(file)), cleanup = file) else file?.delete()
     }
     fun launchCamera() {
-        val (uri, file) = createCameraOutputUri(context)
+        val (uri, file) = runCatching { createCameraOutputUri(context) }.getOrElse {
+            Toast.makeText(context, R.string.nm_mosaic_camera_unavailable, Toast.LENGTH_SHORT).show()
+            return
+        }
         pendingCamera = file.absolutePath
         val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
             putExtra(MediaStore.EXTRA_OUTPUT, uri)
@@ -322,23 +382,34 @@ fun MosaicEditorScreen(
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) launchCamera() else Toast.makeText(context, R.string.nm_mosaic_camera_denied, Toast.LENGTH_SHORT).show()
     }
+    val canEditPhotos = !saving && !isRedating && !importing && editorOperation.isCurrent()
     fun takePhoto() {
+        if (!canEditPhotos) return
+        photoError = null
         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         if (granted) launchCamera() else permissionLauncher.launch(Manifest.permission.CAMERA)
     }
-    val albumLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) importPhoto(uri)
+    val albumLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
+        if (uris.isNotEmpty()) incoming = PhotoImport(uris)
     }
-    fun pickPhoto() = albumLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    val replaceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) incoming = PhotoImport(listOf(uri), replace = true)
+    }
+    fun pickPhoto(replace: Boolean = false) {
+        if (!canEditPhotos) return
+        photoError = null
+        runCatching {
+            val request = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            if (replace) replaceLauncher.launch(request) else albumLauncher.launch(request)
+        }.onFailure { photoError = R.string.nm_mosaic_photo_picker_failed }
+    }
 
     // The way in the person tapped on the day page, once; a restored draft that has a photo skips it.
     var started by rememberSaveable { mutableStateOf(false) }
-    val loaded = draft != null
     LaunchedEffect(loaded) {
-        val current = draft ?: return@LaunchedEffect
-        if (started) return@LaunchedEffect
+        if (!loaded || started) return@LaunchedEffect
         started = true
-        val hasPhoto = current.stagedPath != null || current.mediaId != null
+        val hasPhoto = photos.isNotEmpty()
         when (source) {
             MosaicEditSource.CAMERA -> if (!hasPhoto) takePhoto()
             MosaicEditSource.ALBUM -> if (!hasPhoto) pickPhoto()
@@ -348,30 +419,34 @@ fun MosaicEditorScreen(
     }
 
     fun leave() {
-        if (saving || isRedating) return
+        if (saving || isRedating || importing) return
         if (dirty || restored) leaving = true else onClose()
     }
     // Back is held while a save runs: popping here would leave the save to close whatever is underneath.
-    BackHandler { if (!saving && !isRedating) leave() }
+    BackHandler { leave() }
 
     fun save() {
         val current = draft ?: return
-        if (saving || isRedating) return
+        if (saving || isRedating || importing) return
+        val snapshot = photos
         saving = true
         error = null
         coroutines.launch {
             try {
                 autosaveJob?.cancelAndJoin()
+                editorOperation.requireCurrent()
                 check(!taskLoadFailed && (todoStore == null || isTaskOwnerCurrent)) { "Reopen this editor in the current account" }
-                val saved = if (todoStore != null) store.saveWithTasks(current, LocalDate.now(), taskSelections, todoStore, focusSelections, focusStore)
-                    else store.save(current, LocalDate.now())
+                val saved = if (todoStore != null) {
+                    store.saveWithTasks(current, LocalDate.now(), taskSelections, todoStore, focusSelections, focusStore, photos = snapshot)
+                } else store.save(current, LocalDate.now(), snapshot)
+                draftSaveFailed = false
                 // 保存成功即终止草稿生命周期，导航退场动画期间不能重新自动保存。
                 dirty = false
                 restored = false
                 // 等窗口恢复后再次核验事务凭证，避免旧编辑器关闭新档案的页面。
                 lifecycleOwner.withStarted {
                     if (editorOperation.isCurrent()) {
-                        MosaicUi.requestDay(saved?.day ?: current.day, editorOperation)
+                        if (!fromGallery) MosaicUi.requestDay(saved?.day ?: current.day, editorOperation)
                         if (saved != null && current.entryId == null && io.github.nanomuse.focus.FocusReflectionDrafts.isReflectionDraft(current.id)) {
                             MosaicUi.savedReflection.value = MosaicUi.SavedReflection(saved.id, saved.day, editorOperation)
                         } else {
@@ -381,7 +456,7 @@ fun MosaicEditorScreen(
                     }
                 }
             } catch (e: MosaicSaveException) {
-                if (e.reason == MosaicSaveException.Reason.PHOTO_MISSING) draft = draft?.copy(stagedPath = null)
+                e.photoIndex?.let { selected = it; adjusting = false }
                 error = e.reason
                 saving = false
             } catch (e: CancellationException) {
@@ -394,6 +469,7 @@ fun MosaicEditorScreen(
     }
 
     val current = draft
+    val photo = photos.getOrNull(selected)
     val date = LocalDate.ofEpochDay(current?.day ?: day)
     Scaffold(
         containerColor = ChatColors.background,
@@ -418,7 +494,7 @@ fun MosaicEditorScreen(
                     }
                 },
                 navigationIcon = {
-                    TextButton(onClick = { leave() }, enabled = !saving && !isRedating) {
+                    TextButton(onClick = { leave() }, enabled = !saving && !isRedating && !importing) {
                         Text(stringResource(android.R.string.cancel), color = MaterialTheme.colorScheme.onSurface)
                     }
                 },
@@ -426,8 +502,22 @@ fun MosaicEditorScreen(
             )
         },
     ) { padding ->
-        if (current == null) return@Scaffold
-        val photo = current.stagedPath?.let(::File) ?: archivedFile.takeIf { current.mediaId != null }
+        if (current == null) {
+            Box(Modifier.padding(padding).fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                when {
+                    loadFailed -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(stringResource(R.string.nm_mosaic_load_failed), color = MaterialTheme.colorScheme.error)
+                        TextButton(onClick = { loadAttempt++ }) { Text(stringResource(R.string.nm_mosaic_retry)) }
+                    }
+                    entryUnavailable -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(stringResource(R.string.nm_mosaic_entry_unavailable), color = MaterialTheme.colorScheme.error)
+                        TextButton(onClick = onClose) { Text(stringResource(android.R.string.ok)) }
+                    }
+                    else -> CircularProgressIndicator()
+                }
+            }
+            return@Scaffold
+        }
         Column(
             Modifier
                 .padding(padding)
@@ -440,19 +530,17 @@ fun MosaicEditorScreen(
                 val side = min(maxWidth, 320.dp)
                 val sidePx = with(LocalDensity.current) { side.roundToPx() }
                 if (photo != null) {
-                    val image = rememberMosaicBitmap(photo, sidePx * 2)
-                    // Every record's photo is drawn in the cloud, so the crop is set in it too.
-                    // Outside cropping, a tap opens the whole photo.
+                    val image = key(photo.file) { rememberMosaicBitmap(photo.file, sidePx * 2) }
                     val viewLabel = stringResource(R.string.nm_mosaic_photo_view)
                     Canvas(
                         Modifier
                             .size(side)
-                            .clip(CloudShape)
+                            .clip(if (selected == 0) CloudShape else RoundedCornerShape(20.dp))
                             .background(MuseTones.fill)
-                            .then(if (adjusting) Modifier else Modifier.clickable(onClickLabel = viewLabel) { viewingPhoto = true })
-                            .pointerInput(adjusting, image) {
+                            .then(if (adjusting || image == null || importing) Modifier else Modifier.clickable(onClickLabel = viewLabel) { viewingPhoto = true })
+                            .pointerInput(adjusting, image, canEditPhotos) {
                                 val bitmap = image ?: return@pointerInput
-                                if (!adjusting) return@pointerInput
+                                if (!adjusting || !canEditPhotos) return@pointerInput
                                 detectTransformGestures { _, pan, gestureZoom, _ ->
                                     update { d ->
                                         val z = (d.zoom * gestureZoom).coerceIn(1f, MosaicCrop.MAX_ZOOM)
@@ -465,7 +553,10 @@ fun MosaicEditorScreen(
                                 }
                             },
                     ) {
-                        if (image != null) drawCropped(image, current.focusX, current.focusY, current.zoom)
+                        if (image != null) {
+                            if (selected == 0) drawCropped(image, current.focusX, current.focusY, current.zoom)
+                            else drawCropped(image, MosaicCrop.DEFAULT_FOCUS_X, MosaicCrop.DEFAULT_FOCUS_Y, 1f)
+                        }
                     }
                 } else {
                     Column(
@@ -479,10 +570,10 @@ fun MosaicEditorScreen(
                             Text(stringResource(R.string.nm_mosaic_photo_importing), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         } else {
                             Text(
-                                stringResource(if (photoError) R.string.nm_mosaic_photo_failed else R.string.nm_mosaic_photo_hint),
+                                stringResource(photoError ?: R.string.nm_mosaic_photo_hint),
                                 fontSize = 13.sp,
                                 lineHeight = 18.sp,
-                                color = if (photoError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (photoError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
                             )
                             Spacer(Modifier.height(14.dp))
@@ -497,35 +588,34 @@ fun MosaicEditorScreen(
             }
 
             if (photo != null) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.Center,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                ) {
-                    TextButton(onClick = { pickPhoto() }, enabled = !importing && !saving && !isRedating) { Text(stringResource(R.string.nm_mosaic_photo_replace)) }
-                    TextButton(onClick = { takePhoto() }, enabled = !importing && !saving && !isRedating) { Text(stringResource(R.string.nm_mosaic_action_camera)) }
-                    TextButton(onClick = {
-                        val previous = draft?.stagedPath
-                        // 只有草稿接受移除后才清理文件，避免保存期间删掉正在归档的照片。
-                        if (!importing && update { it.copy(stagedPath = null, mediaId = null) }) {
-                            previous?.let { File(it).delete() }
-                        }
-                    }, enabled = !importing && !saving && !isRedating) { Text(stringResource(R.string.nm_mosaic_photo_remove)) }
+                MosaicPhotoStrip(photos, selected, canEditPhotos) { index ->
+                    selected = index
+                    adjusting = false
                 }
-                if (photoError) {
-                    Text(
-                        stringResource(R.string.nm_mosaic_photo_failed),
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                    )
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
+                    TextButton(onClick = { pickPhoto() }, enabled = canEditPhotos) { Text(stringResource(R.string.nm_mosaic_photo_add)) }
+                    TextButton(onClick = { takePhoto() }, enabled = canEditPhotos) { Text(stringResource(R.string.nm_mosaic_action_camera)) }
+                    TextButton(onClick = { pickPhoto(replace = true) }, enabled = canEditPhotos) { Text(stringResource(R.string.nm_mosaic_photo_replace)) }
+                    TextButton(enabled = canEditPhotos, onClick = {
+                        changePhotos(photos.filterIndexed { i, _ -> i != selected }, selected)
+                    }) { Text(stringResource(R.string.nm_mosaic_photo_remove)) }
+                }
+                if (importing) Text(stringResource(R.string.nm_mosaic_photo_importing), modifier = Modifier.padding(horizontal = 20.dp))
+                key(photo.file, photo.mediaId) {
+                    MosaicPhotoLabels(store, photo.tagIds, canEditPhotos) { ids ->
+                        changePhotos(photos.toMutableList().apply { this[selected] = photo.copy(tagIds = ids) }, selected)
+                    }
+                }
+                photoError?.let { message ->
+                    Text(stringResource(message), fontSize = 13.sp, color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(horizontal = 20.dp))
                 }
             }
 
-            // Crop: folded by default, since most photos sit well in the cloud as they are.
-            if (photo != null) {
+            if (photo != null && selected == 0) {
                 MuseRow(
                     title = stringResource(R.string.nm_mosaic_adjust),
-                    onClick = { adjusting = !adjusting },
+                    onClick = { if (canEditPhotos) adjusting = !adjusting },
                     chevron = !adjusting,
                 )
                 if (adjusting) {
@@ -639,9 +729,13 @@ fun MosaicEditorScreen(
             MuseRow(
                 title = stringResource(R.string.nm_mosaic_date),
                 value = formats.day.format(date),
-                onClick = { if (!saving && !isRedating) pickingDate = true },
+                onClick = { if (canEditPhotos && !taskLoadFailed) pickingDate = true },
             )
 
+            if (draftSaveFailed) {
+                Text(stringResource(R.string.nm_mosaic_err_action), fontSize = 13.sp, lineHeight = 18.sp,
+                    color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+            }
             error?.let { reason ->
                 Text(
                     stringResource(
@@ -662,9 +756,9 @@ fun MosaicEditorScreen(
             }
 
             Spacer(Modifier.height(14.dp))
-            val canSave = !saving && !isRedating && !importing && !taskLoadFailed &&
+            val canSave = canEditPhotos && !taskLoadFailed &&
                 (todoStore == null || isTaskOwnerCurrent) &&
-                (current.text.isNotBlank() || photo != null || taskSelections.isNotEmpty() || focusSelections.isNotEmpty() || (current.markDone && current.habitId != null && current.entryId == null))
+                (current.text.isNotBlank() || photos.isNotEmpty() || taskSelections.isNotEmpty() || focusSelections.isNotEmpty() || (current.markDone && current.habitId != null && current.entryId == null))
             Button(
                 onClick = { save() },
                 enabled = canSave,
@@ -695,14 +789,14 @@ fun MosaicEditorScreen(
             if (entryId != null) {
                 TextButton(
                     onClick = { confirmDelete = true },
-                    enabled = !saving && !isRedating,
+                    enabled = canEditPhotos,
                     modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp),
                 ) { Text(stringResource(R.string.nm_mosaic_delete_entry), color = MaterialTheme.colorScheme.error) }
             }
         }
     }
 
-    val fullPhoto = current?.let { c -> c.stagedPath?.let(::File) ?: archivedFile.takeIf { c.mediaId != null } }
+    val fullPhoto = photo?.file
     if (viewingPhoto && fullPhoto != null) {
         FullscreenImageViewer(model = fullPhoto, onDismiss = { viewingPhoto = false })
     }
@@ -714,21 +808,20 @@ fun MosaicEditorScreen(
             onPick = { picked ->
                 val newDay = picked.toEpochDay()
                 val before = draft
-                if (before != null && newDay != before.day && !saving && !isRedating) {
+                if (before != null && newDay != before.day && canEditPhotos && !taskLoadFailed) {
+                    val snapshot = photos
+                    isRedating = true
                     coroutines.launch {
-                        isRedating = true
                         try {
-                            // 先等待旧自动保存退出，再迁移主键，避免旧草稿被重新写回。
                             autosaveJob?.cancelAndJoin()
                             editorOperation.requireCurrent()
-                            val moved = if (todoStore != null && io.github.nanomuse.focus.FocusReflectionDrafts.isReflectionDraft(before.id)) {
-                                // 改期同时提交正文与选择，保留专注草稿ID以及防抖期间尚未落盘的关联。
-                                before.copy(day = newDay, updatedAt = System.currentTimeMillis()).also {
-                                    store.putDraftWithTasks(it, taskSelections, todoStore, focusSelections, focusStore)
-                                }
-                            } else if (todoStore != null) AccountData.withTodoOwnerMutation(todoStore.ownerKey, todoStore.ownerEpoch) {
-                                store.redate(before, newDay)
-                            } else store.redate(before, newDay)
+                            val moved = if (todoStore != null) {
+                                check(isTaskOwnerCurrent)
+                                store.putDraftWithTasks(before, taskSelections, todoStore, focusSelections, focusStore,
+                                    photos = snapshot, newDay = newDay)
+                            } else store.redate(before, newDay, snapshot)
+                            activeDraftId = moved.id
+                            draftSaveFailed = false
                             draft = moved
                             dirty = true
                         } catch (e: CancellationException) {
@@ -754,14 +847,19 @@ fun MosaicEditorScreen(
                     saving = true
                     coroutines.launch {
                         try {
-                        autosaveJob?.cancelAndJoin()
-                        val kept = keep == null || !dirty || runStoreCall(context) {
-                            editorOperation.requireCurrent()
-                            check(!taskLoadFailed && (todoStore == null || isTaskOwnerCurrent))
-                            if (todoStore != null) store.putDraftWithTasks(keep.copy(updatedAt = System.currentTimeMillis()), taskSelections, todoStore, focusSelections, focusStore)
-                            else store.putDraft(keep.copy(updatedAt = System.currentTimeMillis()))
-                        }
-                        if (kept) onClose()
+                            autosaveJob?.cancelAndJoin()
+                            val kept = keep == null || !dirty || runStoreCall(context) {
+                                editorOperation.requireCurrent()
+                                check(!taskLoadFailed && (todoStore == null || isTaskOwnerCurrent))
+                                val updated = keep.copy(updatedAt = System.currentTimeMillis())
+                                if (todoStore != null) {
+                                    store.putDraftWithTasks(updated, taskSelections, todoStore, focusSelections, focusStore, photos = photos)
+                                } else store.putDraft(updated, photos)
+                            }
+                            if (kept && editorOperation.isCurrent()) {
+                                dirty = false
+                                onClose()
+                            }
                         } finally { saving = false }
                     }
                 }) { Text(stringResource(R.string.nm_mosaic_keep)) }
@@ -777,10 +875,14 @@ fun MosaicEditorScreen(
                             // 账号已切换时只关闭旧编辑器，不删除其他身份的持久草稿。
                             val discarded = !editorOperation.isCurrent() || drop == null || runStoreCall(context) {
                                 if (todoStore != null) AccountData.withTodoOwnerMutation(todoStore.ownerKey, todoStore.ownerEpoch) {
-                                    store.discardDraft(drop)
-                                } else store.discardDraft(drop)
+                                    store.discardDraft(drop, photos)
+                                } else store.discardDraft(drop, photos)
                             }
-                            if (discarded) onClose()
+                            if (discarded) {
+                                dirty = false
+                                restored = false
+                                onClose()
+                            }
                         } finally { saving = false }
                     }
                 }) { Text(stringResource(R.string.nm_mosaic_discard), color = MaterialTheme.colorScheme.error) }
@@ -799,15 +901,22 @@ fun MosaicEditorScreen(
                     coroutines.launch {
                         // The route's day is where the record is saved; an unsaved date change does not count.
                         try {
+                            autosaveJob?.cancelAndJoin()
                             val deleted = runStoreCall(context) {
                                 editorOperation.requireCurrent()
                                 if (todoStore != null) AccountData.withTodoOwnerMutation(todoStore.ownerKey, todoStore.ownerEpoch) {
-                                    store.delete(entryId)
-                                } else store.delete(entryId)
+                                    store.delete(entryId, photos)
+                                } else store.delete(entryId, photos)
                             }
                             if (deleted && editorOperation.isCurrent()) {
-                                MosaicUi.requestDay(day, editorOperation)
-                                MosaicUi.deleted.value = entryId to day
+                                dirty = false
+                                restored = false
+                                if (fromGallery) {
+                                    onGalleryDeleted(entryId)
+                                } else {
+                                    MosaicUi.requestDay(day, editorOperation)
+                                    MosaicUi.deleted.value = entryId to day
+                                }
                                 onClose()
                             }
                         } finally { saving = false }

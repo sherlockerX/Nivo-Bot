@@ -1,8 +1,36 @@
 <resources>
     <string name="nm_mosaic_day_empty_body">Ein Foto, ein Gedanke oder eine erledigte Gewohnheit füllt jeweils eine Wolke. Der Rest kann leer bleiben.</string>
     <string name="nm_mosaic_action_text">Gedanken</string>
-    <string name="nm_mosaic_photo_hint">Füge ein Foto hinzu oder halte deine Gedanken fest.</string>
+    <string name="nm_mosaic_photo_hint">Füge ein oder mehrere Fotos hinzu oder halte nur deine Gedanken fest.</string>
     <string name="nm_mosaic_text_label">Gedanken</string>
     <string name="nm_mosaic_text_hint">Was hast du gelernt oder bemerkt?</string>
     <string name="nm_mosaic_err_empty">Füge zuerst ein Foto oder deine Gedanken hinzu.</string>
+    <string name="nm_mosaic_gallery_title">Fotogalerie</string>
+    <string name="nm_mosaic_gallery_open">Eintrag öffnen</string>
+    <string name="nm_mosaic_uncategorized">Ohne Tag</string>
+    <string name="nm_mosaic_tag_add">Tag hinzufügen</string>
+    <string name="nm_mosaic_tag_rename">Tag umbenennen</string>
+    <string name="nm_mosaic_tag_name">Tag-Name</string>
+    <string name="nm_mosaic_tag_assign">Foto-Tags</string>
+    <string name="nm_mosaic_tag_empty">Erstelle einen Tag für dieses Foto.</string>
+    <string name="nm_mosaic_gallery_all">Alle Fotos</string>
+    <string name="nm_mosaic_gallery_empty">Keine Fotos vorhanden.</string>
+    <string name="nm_mosaic_gallery_back">Zurück zu Mosaic</string>
+    <string name="nm_mosaic_photo_add">Fotos hinzufügen</string>
+    <string name="nm_mosaic_photo_failed">Nicht alle Fotos konnten gelesen werden. Wähle sie erneut aus.</string>
+    <string name="nm_mosaic_photo_picker_failed">Die Fotoauswahl konnte nicht geöffnet werden. Versuche es erneut.</string>
+    <string name="nm_mosaic_photo_importing">Fotos werden importiert…</string>
+    <string name="nm_mosaic_err_photo_missing">Das ausgewählte Foto ist nicht verfügbar. Ersetze oder entferne es.</string>
+    <string name="nm_mosaic_err_database">Speichern fehlgeschlagen. Dein Text und deine Fotos sind noch da. Versuche es erneut.</string>
+    <string name="nm_mosaic_deleted">Eintrag in den Papierkorb verschoben</string>
+    <string name="nm_mosaic_undo">Rückgängig</string>
+    <string name="nm_mosaic_photo_position">Foto %1$d von %2$d</string>
+    <string name="nm_mosaic_photo_missing">Nicht verfügbar</string>
+    <string name="nm_mosaic_tag_duplicate">Dieser Tag-Name ist bereits vergeben.</string>
+    <string name="nm_mosaic_gallery_load_failed">Fotos konnten nicht geladen werden.</string>
+    <string name="nm_mosaic_tag_load_failed">Tags konnten nicht geladen werden.</string>
+    <string name="nm_mosaic_retry">Erneut versuchen</string>
+    <string name="nm_mosaic_tag_name_required">Gib einen Tag-Namen ein.</string>
+    <string name="nm_mosaic_load_failed">Einträge konnten nicht geladen werden.</string>
+    <string name="nm_mosaic_entry_unavailable">Dieser Eintrag ist nicht mehr verfügbar.</string>
 </resources>

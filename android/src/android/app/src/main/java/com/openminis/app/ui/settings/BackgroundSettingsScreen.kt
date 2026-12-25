@@ -93,6 +93,10 @@ fun BackgroundSettingsScreen(onBack: () -> Unit) {
     val backgroundOverlayEnabled by backgroundRepo.backgroundOverlayEnabled.collectAsState()
     // [T-android-dynamic-island] Live-Updates toggle + device capability.
     val dynamicIslandEnabled by backgroundRepo.dynamicIslandEnabled.collectAsState()
+    // nanoMuse: 右侧计时使用自定义布局，系统无法同时提升同一条通知。
+    val noticeStyle by io.github.nanomuse.status.NotificationBrand.changes.collectAsState()
+    val layout = (noticeStyle ?: io.github.nanomuse.status.NotificationBrand.choice(context)).layout
+    val rightTimer = layout == io.github.nanomuse.status.TaskTimerLayout.RIGHT
 
     var ignoringOptimizations by remember {
         mutableStateOf(PowerOptimizationManager.isIgnoringBatteryOptimizations(context))
@@ -227,9 +231,15 @@ fun BackgroundSettingsScreen(onBack: () -> Unit) {
                 icon = Icons.Outlined.Bolt,
                 iconColor = Color(0xFF34C759),
                 title = stringResource(R.string.settings_dynamic_island),
-                checked = dynamicIslandEnabled && dynamicIslandCapable,
+                checked = dynamicIslandEnabled && dynamicIslandCapable && !rightTimer, // nanoMuse: 显示当前实际选择。
                 enabled = dynamicIslandCapable,
-                onCheckedChange = { backgroundRepo.setDynamicIslandEnabled(it) },
+                onCheckedChange = { enabled ->
+                    // nanoMuse: 仅用户在这里重新打开实时更新时才恢复自动模式。
+                    if (enabled && rightTimer) {
+                        io.github.nanomuse.status.NotificationBrand.setTimerLayout(context, io.github.nanomuse.status.TaskTimerLayout.AUTOMATIC)
+                    }
+                    backgroundRepo.setDynamicIslandEnabled(enabled)
+                },
             )
             BgFooter(
                 if (!dynamicIslandCapable) {

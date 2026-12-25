@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -17,7 +16,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -47,13 +45,9 @@ import java.time.LocalTime
 
 private data class StartPoint(val icon: ImageVector, val label: String, val tab: HomeTab, val courseId: String? = null)
 
-/**
- * The main chat before its first message (docs/design.md): a greeting for the time of day and at
- * most three places to start, taken from today's tasks, the goals in progress, the coach and the
- * 碎片 page; each opens its tab. "All ideas" under them opens the ideas page.
- */
+/** 主聊天首次发送前按时段问候，最多提供三个与当前进度有关的快捷入口。 */
 @Composable
-fun ChatEmptyState(onOpenIdeas: () -> Unit, modifier: Modifier = Modifier) {
+fun ChatEmptyState(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val accountEpoch by AccountData.epoch.collectAsState()
     val operation = remember(accountEpoch) { runCatching { AccountData.captureOperation() }.getOrNull() }
@@ -115,8 +109,6 @@ fun ChatEmptyState(onOpenIdeas: () -> Unit, modifier: Modifier = Modifier) {
                 }
             }
         }
-        // Shifted by the button's own 12dp padding so its words start on the cards' edge.
-        TextButton(onClick = onOpenIdeas, modifier = Modifier.offset(x = (-12).dp)) { Text(stringResource(R.string.nm_empty_all_ideas) + " ›", color = MuseTones.action) }
     }
 }
 

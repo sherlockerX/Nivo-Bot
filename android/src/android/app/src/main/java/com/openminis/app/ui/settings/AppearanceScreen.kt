@@ -1,7 +1,6 @@
 package com.openminis.app.ui.settings
 
 import com.openminis.app.R
-import com.openminis.app.data.repository.AppIconRepository
 import com.openminis.app.ui.components.MinisTextButton
 
 import android.content.Context
@@ -9,29 +8,18 @@ import android.content.SharedPreferences
 import android.app.LocaleManager
 import android.os.Build
 import android.os.LocaleList
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardReturn
 import androidx.compose.material.icons.automirrored.outlined.Send
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
@@ -49,7 +37,6 @@ import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.Face // nanoMuse
 import androidx.compose.material.icons.outlined.VisibilityOff // nanoMuse
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -62,16 +49,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.painter.BitmapPainter
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.core.content.res.ResourcesCompat
-import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
 import kotlin.math.roundToInt
@@ -160,17 +140,6 @@ fun headerModelEnabled(context: Context): Boolean =
 const val KEY_NM_SHOW_STEPS = "nm.show_steps"  // Boolean, default true
 fun showStepsEnabled(context: Context): Boolean =
     getAppearancePrefs(context).getBoolean(KEY_NM_SHOW_STEPS, true)
-
-/** Font scale levels matching iOS: XS(-2) Small(-1) Default(0) Medium(1) Large(2) XL(3) */
-/**
- * [T-android-app-icon-tile-max-width] Upper bound for one app-icon preview tile.
- *
- * Matches the 192px the preview bitmap is rasterized at — a launcher icon's
- * native size, and there is no higher-resolution source to draw from — so the
- * artwork is never asked to scale far past its own resolution. Without a cap the
- * weight(1f) tiles reached ~380dp on a tablet and the icons visibly blurred.
- */
-private val APP_ICON_TILE_MAX_WIDTH = 192.dp
 
 // nanoMuse: resolve font scale labels in the current app language.
 private val fontScaleLabelResIds = listOf(
@@ -291,7 +260,6 @@ fun AppearanceScreen(
     var messageLevel by remember { mutableIntStateOf(prefs.getInt(KEY_FONT_MESSAGE, 0)) }
     var appBaseLevel by remember { mutableIntStateOf(prefs.getInt(KEY_FONT_APP_BASE, 0)) }
     var selectedLanguage by remember { mutableStateOf(prefs.getString(KEY_LANGUAGE, "") ?: "") }
-    var selectedAppIcon by remember { mutableStateOf(AppIconRepository.current(context)) }
     var headerModel by remember { mutableStateOf(prefs.getBoolean(KEY_NM_HEADER_MODEL, true)) } // nanoMuse
     var showSteps by remember { mutableStateOf(prefs.getBoolean(KEY_NM_SHOW_STEPS, true)) } // nanoMuse: on by default
     var avatarSize by remember { mutableStateOf(io.github.nanomuse.ui.avatar.AvatarSize.current(context)) } // nanoMuse
@@ -653,162 +621,14 @@ fun AppearanceScreen(
             }
         }
 
-        // -- App Icon (T-android-dynamic-app-icon) --
-        // Grid picker mirrors the iOS Settings → Appearance → App Icon
-        // section but uses a 3-column grid layout per spec. Each tile is
-        // an adaptive-icon preview (loaded as Bitmap via ResourcesCompat
-        // since painterResource can't decode mipmap-anydpi-v26 XMLs);
-        // the currently-selected tile gets a checkmark badge in the
-        // top-right corner. Tapping a tile flips the corresponding
-        // activity-alias enabled state via PackageManager — the launcher
-        // refreshes its icon cache within a few seconds.
+        // nanoMuse: 预览与桌面图标共用同一份原图和选择状态。
         SettingsSection(
             header = stringResource(R.string.appearance_section_app_icon),
             footer = stringResource(R.string.appearance_app_icon_footer),
         ) {
-            data class IconOption(
-                val variant: AppIconRepository.Variant,
-                val titleRes: Int,
-                val mipmapRes: Int,
-            )
-            val iconOptions = listOf(
-                IconOption(
-                    AppIconRepository.Variant.Auto,
-                    R.string.appearance_app_icon_auto,
-                    R.mipmap.ic_launcher,
-                ),
-                IconOption(
-                    AppIconRepository.Variant.ClassicLight,
-                    R.string.appearance_app_icon_light,
-                    R.mipmap.ic_launcher_classic_light,
-                ),
-                IconOption(
-                    AppIconRepository.Variant.ClassicDark,
-                    R.string.appearance_app_icon_dark,
-                    R.mipmap.ic_launcher_classic_dark,
-                ),
-            )
-            // [T-android-app-icon-tile-max-width] Cap each tile and centre the
-            // row.
-            //
-            // The tiles are weight(1f) + aspectRatio(1f), so on a tablet they
-            // grew to ~380dp each. The preview bitmap is rasterized at 192px
-            // (a launcher icon's native size — there is no larger source), so
-            // at that size it is being upscaled roughly 4.6x on this display
-            // and visibly blurs. The cap keeps the artwork at or under its own
-            // resolution; the row centres so the three stay together as a group
-            // instead of drifting apart across a wide settings pane.
-            //
-            // Phones are unaffected: a third of a phone-width row is already
-            // well under the cap, so widthIn is inert there and the layout is
-            // byte-identical.
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(
-                    12.dp,
-                    Alignment.CenterHorizontally,
-                ),
-            ) {
-                for (option in iconOptions) {
-                    val isSelected = selectedAppIcon == option.variant
-                    val iconPainter: Painter = remember(option.mipmapRes) {
-                        // painterResource() can't decode adaptive-icon
-                        // XML drawables (mipmap-anydpi-v26), so rasterize
-                        // the drawable into a Bitmap first.
-                        val drawable = ResourcesCompat.getDrawable(
-                            context.resources,
-                            option.mipmapRes,
-                            context.theme,
-                        )
-                        if (drawable != null) {
-                            BitmapPainter(
-                                drawable.toBitmap(width = 192, height = 192).asImageBitmap()
-                            )
-                        } else {
-                            BitmapPainter(
-                                android.graphics.Bitmap
-                                    .createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)
-                                    .asImageBitmap()
-                            )
-                        }
-                    }
-                    Column(
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            // 192dp = the preview bitmap's own 192px, so the
-                            // artwork is never scaled past 1:1 at mdpi and only
-                            // mildly at higher densities. `fill = false` on the
-                            // weight is what lets the tile stop growing at the
-                            // cap instead of being forced to its full share.
-                            .widthIn(max = APP_ICON_TILE_MAX_WIDTH)
-                            .clickable {
-                                if (selectedAppIcon != option.variant) {
-                                    selectedAppIcon = option.variant
-                                    AppIconRepository.apply(context, option.variant)
-                                }
-                            },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(1f)
-                                .clip(RoundedCornerShape(18.dp))
-                                .border(
-                                    width = if (isSelected) 2.dp else 0.5.dp,
-                                    color = if (isSelected) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.outlineVariant
-                                    },
-                                    shape = RoundedCornerShape(18.dp),
-                                ),
-                        ) {
-                            Image(
-                                painter = iconPainter,
-                                contentDescription = null,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clip(RoundedCornerShape(18.dp)),
-                            )
-                            if (isSelected) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(4.dp)
-                                        .size(22.dp)
-                                        .background(
-                                            color = Color.White,
-                                            shape = CircleShape,
-                                        ),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        Icons.Filled.CheckCircle,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                }
-                            }
-                        }
-                        Text(
-                            stringResource(option.titleRes),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (isSelected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
-                        )
-                    }
-                }
-            }
+            io.github.nanomuse.ui.muse.NivoIconPicker()
         }
+        io.github.nanomuse.ui.muse.NotificationIconSection() // nanoMuse: 通知图标可以跟随桌面或单独选择。
 
         // -- Language --
         SettingsSection(

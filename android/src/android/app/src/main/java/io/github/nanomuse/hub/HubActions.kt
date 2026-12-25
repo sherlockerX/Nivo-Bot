@@ -2,7 +2,6 @@ package io.github.nanomuse.hub
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -255,17 +254,15 @@ object HubActions {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(CHANNEL) == null) {
             nm.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.nm_hub_channel), NotificationManager.IMPORTANCE_DEFAULT))
         }
-        val open = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
-            PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        }
+        val open = com.openminis.app.offload.ScheduledNotificationReceiver.contentIntentFor(context, 0)
         val n = NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_nanomuse)
+            .also { io.github.nanomuse.status.NotificationBrand.apply(it, context) }
             .setContentTitle(title)
             .setContentText(text)
             .setSubText(from)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setAutoCancel(true)
-            .apply { if (open != null) setContentIntent(open) }
+            .setContentIntent(open)
             .build()
         // Android 13+ asks the person before an app may notify, and a channel can be silenced
         // on its own; `notify` would then drop the notice without a word, and the caller would

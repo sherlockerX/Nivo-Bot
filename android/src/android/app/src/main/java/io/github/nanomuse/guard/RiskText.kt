@@ -28,6 +28,7 @@ object RiskText {
     }
 
     fun title(context: Context, request: RiskRequest, agentName: String): String {
+        if (request.kind == GuardKind.BOT_CREATE) return context.getString(R.string.nm_bot_new)
         val a = request.assessment
         val target = targetLabel(context, a.target)
         if (request.kind == GuardKind.DEVICE) return context.getString(R.string.nm_risk_title_device, request.pageUrl ?: target ?: "")
@@ -43,6 +44,7 @@ object RiskText {
     }
 
     fun description(context: Context, request: RiskRequest, agentName: String): String {
+        if (request.kind == GuardKind.BOT_CREATE) return context.getString(R.string.nm_bot_confirm_creation)
         val a = request.assessment
         if (a.warnings.isNotEmpty()) {
             return context.getString(R.string.nm_risk_desc_warning, a.warnings.joinToString(", ") { warningLabel(context, it) })

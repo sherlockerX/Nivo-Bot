@@ -367,9 +367,9 @@ fun AppNavigation(
     LaunchedEffect(Unit) {
         val hasDeepLink = initialDeepLink != null && initialDeepLink !is DeepLinkAction.Unknown
         if (hasDeepLink) return@LaunchedEffect
-        // nanoMuse: 系统恢复的独立记录页及编辑器已有去向，启动偏好不能覆盖恢复栈。
+        // nanoMuse: 系统恢复的独立记录页、图库及编辑器已有去向，启动偏好不能覆盖恢复栈。
         if (navController.currentDestination?.route in setOf(io.github.nanomuse.ui.home.ROUTE_HOME_TAB,
-                io.github.nanomuse.ui.mosaic.ROUTE_MOSAIC_EDIT)) return@LaunchedEffect
+                io.github.nanomuse.ui.mosaic.ROUTE_MOSAIC_GALLERY, io.github.nanomuse.ui.mosaic.ROUTE_MOSAIC_EDIT)) return@LaunchedEffect
         // nanoMuse: 专注心得已是明确去向，不再用启动偏好跳到另一段聊天。
         if (io.github.nanomuse.ui.home.HomeBus.focusReflection.value != null) return@LaunchedEffect
         if (nmHomeActive) return@LaunchedEffect // nanoMuse
@@ -751,6 +751,15 @@ fun AppNavigation(
             )
         }
 
+        // nanoMuse: the photo gallery owns its filters and returns deletion undo to this entry.
+        composable(io.github.nanomuse.ui.mosaic.ROUTE_MOSAIC_GALLERY) { gallery ->
+            io.github.nanomuse.ui.mosaic.MosaicGalleryScreen(
+                results = gallery.savedStateHandle,
+                onClose = { navController.safePopBackStack() },
+                onOpenEntry = { navController.safeNavigate(it) },
+            )
+        }
+
         // Mosaic: the record editor (a photo, a sentence, a habit marked done) over the Mosaic tab.
         composable(
             route = io.github.nanomuse.ui.mosaic.ROUTE_MOSAIC_EDIT,
@@ -760,6 +769,8 @@ fun AppNavigation(
                 navArgument("entry") { type = NavType.StringType; nullable = true; defaultValue = null },
                 navArgument("source") { type = NavType.StringType; defaultValue = io.github.nanomuse.ui.mosaic.MosaicEditSource.NONE.name },
                 navArgument("draft") { type = NavType.StringType; nullable = true; defaultValue = null },
+                navArgument("photo") { type = NavType.StringType; nullable = true; defaultValue = null },
+                navArgument("gallery") { type = NavType.BoolType; defaultValue = false },
             ),
         ) { entry ->
             val args = entry.arguments
@@ -771,6 +782,13 @@ fun AppNavigation(
                     .firstOrNull { it.name == args?.getString("source") } ?: io.github.nanomuse.ui.mosaic.MosaicEditSource.NONE,
                 onClose = { navController.safePopBackStack() },
                 draftKey = args?.getString("draft"),
+                initialPhotoId = args?.getString("photo"),
+                fromGallery = args?.getBoolean("gallery") ?: false,
+                onGalleryDeleted = { id ->
+                    navController.previousBackStackEntry
+                        ?.takeIf { it.destination.route == io.github.nanomuse.ui.mosaic.ROUTE_MOSAIC_GALLERY }
+                        ?.savedStateHandle?.set(io.github.nanomuse.ui.mosaic.GALLERY_DELETED_ENTRY, id)
+                },
             )
         }
 
@@ -804,6 +822,16 @@ fun AppNavigation(
         // nanoMuse: the full OpenMinis session list (folders, search, bulk
         // actions), one tap behind the drawer's archive glyph. Picking a chat
         // hands it to the home shell underneath.
+        // nanoMuse: 专业角色使用独立工作区，避免走主聊天的默认工具权限。
+        composable(io.github.nanomuse.ui.bots.BOT_ROUTE + "/{create}") { entry ->
+            val target = entry.arguments?.getString("create").orEmpty()
+            io.github.nanomuse.ui.bots.BotScreen(providerRepository, skillRepository,
+                target == "true", target, prefillMain = { example ->
+                    // nanoMuse: the shell protects unfinished drafts and never sends a prefill.
+                    io.github.nanomuse.ui.home.HomeShell.prefill(navController, example)
+                }) { navController.safePopBackStack() }
+        }
+
         composable(io.github.nanomuse.ui.home.ROUTE_ALL_CHATS) {
             com.openminis.app.ui.sessions.SessionListScreen(
                 chatRepository = chatRepository,

@@ -519,7 +519,11 @@ fun NanoMuseHome(
                     onOpenSession = { id -> closeDrawer(); showSession(id) },
                     onNewChat = { closeDrawer(); showSession("__new__${UUID.randomUUID()}") },
                     onAllChats = { closeDrawer(); navController.safeNavigate(ROUTE_ALL_CHATS) },
+                    onBots = { create -> closeDrawer(); navController.safeNavigate(io.github.nanomuse.ui.bots.BOT_ROUTE + "/" + create) },
+                    onPinnedBot = { id -> closeDrawer(); navController.safeNavigate(io.github.nanomuse.ui.bots.BOT_ROUTE + "/pin-" + id) },
                     onSettings = { closeDrawer(); navController.safeNavigate(Routes.SETTINGS) },
+                    onScheduledTasks = { closeDrawer(); navController.safeNavigate(Routes.SCHEDULED_TASKS) },
+                    onNewSchedule = { closeDrawer(); navController.safeNavigate(Routes.scheduledTaskEdit()) },
                     onSetMain = { id -> MainChat.set(context, id); closeDrawer(); showSession(id) },
                     onSystemFiles = { closeDrawer(); navController.safeNavigate(io.github.nanomuse.ui.sysfiles.ROUTE_SYSTEM_FILES) },
                     // Mosaic: no Devices or Coding agents rows; both need the relay's hub.
@@ -624,8 +628,15 @@ fun NanoMuseHome(
                                 onStartCall = { navController.safeNavigate(io.github.nanomuse.call.callRoute(sid)) },
                                 // 离开聊天先收起键盘，免得输入框的键盘盖住教练页或点子页。
                                 onOpenCoach = { focusManager.clearFocus(force = true); tab = HomeTab.FEED },
-                                onOpenIdeas = { focusManager.clearFocus(force = true); openPage(HomeTab.IDEAS) },
                                 onOpenLibrary = { focusManager.clearFocus(force = true); openPage(HomeTab.LIBRARY) },
+                                onBotDraft = { text ->
+                                    focusManager.clearFocus(force = true)
+                                    navController.safeNavigate(io.github.nanomuse.ui.bots.BotDrafts.route(text))
+                                },
+                                onBotDestination = { target ->
+                                    focusManager.clearFocus(force = true)
+                                    navController.safeNavigate(io.github.nanomuse.ui.bots.BOT_ROUTE + "/" + target)
+                                },
                                 coachEntry = coachEntry?.takeIf { it.chatSessionId == sid },
                                 onCoachEntryConsumed = { requestId ->
                                     if (coachEntry?.requestId == requestId) coachEntry = null

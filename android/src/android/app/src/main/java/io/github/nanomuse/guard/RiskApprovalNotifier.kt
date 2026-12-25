@@ -42,7 +42,7 @@ class RiskApprovalNotifier(
             context, request.id.hashCode(),
             // A scheduled script without a chat is approved from whatever chat opens.
             if (io.github.nanomuse.routines.ScheduledResult.isSessionless(request.sessionId))
-                context.packageManager.getLaunchIntentForPackage(context.packageName) ?: Intent()
+                Intent(context, com.openminis.app.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             else OwnScheme.intent(context, Uri.parse("minis://session/${request.sessionId}"), Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -57,8 +57,7 @@ class RiskApprovalNotifier(
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_nanomuse)
-            .setLargeIcon(NanoMuseIdentity.face(context))
+            .also { io.github.nanomuse.status.NotificationBrand.apply(it, context) }
             .setContentTitle(title)
             .setContentText(body.lines().first())
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))

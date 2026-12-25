@@ -131,6 +131,33 @@ class TodoWidgetInstrumentedTest {
         }
     }
 
+    /** 首条任务让桌面首次加载任务行，缩小系统字号后也必须能刷新同一张卡片。 */
+    @Test fun should_showFirstTask_when_reusingEmptyWidgetWithSmallFonts() = runBlocking {
+        create("first-task")
+        val page = WidgetPage(store.dao.widgetTasks(store.ownerKey, today), 0, 1)
+        val empty = page.copy(rows = emptyList())
+        val display = WidgetDisplay(1, false, 0, 110, 220)
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            for (scale in listOf(0.75f, 0.85f, 0.9f, 1f, 1.6f, 2f)) {
+                val scaled = context.createConfigurationContext(Configuration(context.resources.configuration).apply {
+                    fontScale = scale
+                })
+                val factory = TodoWidgetViews(scaled, token, today)
+                val view = factory.render(display, empty, 0, 0).apply(scaled, LinearLayout(scaled))
+                val message = view.findViewById<TextView>(R.id.widget_message)
+                assertEquals(View.VISIBLE, message.visibility)
+                factory.render(display, page, 1, 0).reapply(scaled, view)
+                assertEquals(View.GONE, message.visibility)
+                assertEquals("整理笔记", view.findViewById<TextView>(R.id.widget_task).text.toString())
+                assertTrue(view.findViewById<TextView>(R.id.widget_priority).text.isNotBlank())
+                assertTrue(view.findViewById<TextView>(R.id.widget_status).text.isNotBlank())
+                factory.render(display, empty, 0, 1).reapply(scaled, view)
+                assertEquals(View.VISIBLE, message.visibility)
+                assertEquals(0, view.findViewById<LinearLayout>(R.id.widget_rows).childCount)
+            }
+        }
+    }
+
     @Test fun should_removeOldRows_when_reapplyingViews() = runBlocking {
         create("row")
         val page = WidgetPage(store.dao.widgetTasks(store.ownerKey, today), 0, 1)

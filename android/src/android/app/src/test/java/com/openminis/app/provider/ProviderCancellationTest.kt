@@ -3,6 +3,7 @@ package com.openminis.app.provider
 import com.openminis.app.data.model.LLMMessage
 import com.openminis.app.provider.anthropic.AnthropicProvider
 import com.openminis.app.provider.gemini.GeminiProvider
+import com.openminis.app.provider.openai.OpenAIProvider // nanoMuse: 同时验证两种OpenAI兼容协议。
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -56,8 +57,10 @@ class ProviderCancellationTest(private val providerName: String) {
             try {
                 assertTrue("模型请求没有到达测试服务", server.requestReceived.await(5, TimeUnit.SECONDS))
                 if (sendsHeaders) {
-                    val sourceFile = if (providerName == "anthropic") "AnthropicProvider.kt" else "GeminiProvider.kt"
-                    val method = if (isStreaming && status == 200) "readLine" else "string"
+                    // nanoMuse: OpenAI兼容接口的普通回复也在内部聚合流式数据。
+                    val sourceFile = provider.javaClass.simpleName + ".kt"
+                    val readsEvents = isStreaming || provider is OpenAIProvider
+                    val method = if (readsEvents && status == 200) "readLine" else "string"
                     assertTrue("模型没有进入阻塞响应体读取", awaitBodyReader(sourceFile, method))
                 }
                 job.cancel()
@@ -73,6 +76,8 @@ class ProviderCancellationTest(private val providerName: String) {
     }
 
     private fun provider(baseUrl: String): LLMProvider = when (providerName) {
+        // nanoMuse: 覆盖两种OpenAI兼容协议。
+        "openai", "responses" -> OpenAIProvider(apiKey = "fixture", basePath = baseUrl, useResponsesAPI = providerName == "responses")
         "anthropic" -> AnthropicProvider(apiKey = "fixture", basePath = baseUrl)
         else -> GeminiProvider(apiKey = "fixture", basePath = baseUrl)
     }
@@ -136,9 +141,9 @@ class ProviderCancellationTest(private val providerName: String) {
     }
 
     companion object {
-        /** 两种模型都必须通过相同的取消契约。 */
+        /** 各模型都必须通过相同的取消契约。 */
         @JvmStatic
         @Parameterized.Parameters(name = "{0}")
-        fun providers(): List<Array<String>> = listOf(arrayOf("anthropic"), arrayOf("gemini"))
+        fun providers(): List<Array<String>> = listOf("anthropic", "gemini", "openai", "responses").map { arrayOf(it) } // nanoMuse
     }
 }

@@ -301,6 +301,7 @@ private fun Preview(request: RiskRequest, expanded: Boolean, onToggle: () -> Uni
                     GuardKind.SCREEN -> R.string.nm_risk_preview_screen
                     GuardKind.COMPUTER -> R.string.nm_risk_preview_computer
                     GuardKind.DEVICE -> R.string.nm_risk_preview_device
+                    GuardKind.BOT_CREATE -> R.string.nm_bot_library
                 },
             ),
             fontSize = 11.sp,
@@ -335,6 +336,8 @@ private fun Preview(request: RiskRequest, expanded: Boolean, onToggle: () -> Uni
                         .padding(horizontal = 4.dp, vertical = 4.dp),
                 )
             }
+        } else if (request.kind == GuardKind.BOT_CREATE) {
+            Text(request.preview, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
         } else {
             Text(request.preview, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
             request.pageUrl?.let {

@@ -1,8 +1,36 @@
 <resources>
     <string name="nm_mosaic_day_empty_body">Une photo, une réflexion ou une habitude accomplie remplit un nuage. Le reste peut rester vide.</string>
     <string name="nm_mosaic_action_text">Réflexion</string>
-    <string name="nm_mosaic_photo_hint">Ajoutez une photo ou notez une réflexion.</string>
+    <string name="nm_mosaic_photo_hint">Ajoutez une ou plusieurs photos ou notez simplement une réflexion.</string>
     <string name="nm_mosaic_text_label">Réflexion</string>
     <string name="nm_mosaic_text_hint">Qu’avez-vous appris ou remarqué ?</string>
     <string name="nm_mosaic_err_empty">Ajoutez d’abord une photo ou une réflexion.</string>
+    <string name="nm_mosaic_gallery_title">Galerie de photos</string>
+    <string name="nm_mosaic_gallery_open">Ouvrir la note</string>
+    <string name="nm_mosaic_uncategorized">Sans catégorie</string>
+    <string name="nm_mosaic_tag_add">Créer une étiquette</string>
+    <string name="nm_mosaic_tag_rename">Renommer l’étiquette</string>
+    <string name="nm_mosaic_tag_name">Nom de l’étiquette</string>
+    <string name="nm_mosaic_tag_assign">Étiquettes de la photo</string>
+    <string name="nm_mosaic_tag_empty">Créez une étiquette pour cette photo.</string>
+    <string name="nm_mosaic_gallery_all">Toutes les photos</string>
+    <string name="nm_mosaic_gallery_empty">Aucune photo à afficher.</string>
+    <string name="nm_mosaic_gallery_back">Retour à Mosaic</string>
+    <string name="nm_mosaic_photo_add">Ajouter des photos</string>
+    <string name="nm_mosaic_photo_failed">Certaines photos sont illisibles. Sélectionnez-les à nouveau.</string>
+    <string name="nm_mosaic_photo_picker_failed">Impossible d&#8217;ouvrir le sélecteur de photos. Réessayez.</string>
+    <string name="nm_mosaic_photo_importing">Importation des photos…</string>
+    <string name="nm_mosaic_err_photo_missing">La photo sélectionnée est indisponible. Remplacez-la ou retirez-la.</string>
+    <string name="nm_mosaic_err_database">Échec de l’enregistrement. Votre texte et vos photos sont toujours là. Réessayez.</string>
+    <string name="nm_mosaic_deleted">Note placée dans la corbeille</string>
+    <string name="nm_mosaic_undo">Annuler</string>
+    <string name="nm_mosaic_photo_position">Photo %1$d sur %2$d</string>
+    <string name="nm_mosaic_photo_missing">Indisponible</string>
+    <string name="nm_mosaic_tag_duplicate">Ce nom est déjà utilisé.</string>
+    <string name="nm_mosaic_gallery_load_failed">Impossible de charger les photos.</string>
+    <string name="nm_mosaic_tag_load_failed">Impossible de charger les étiquettes.</string>
+    <string name="nm_mosaic_retry">Réessayer</string>
+    <string name="nm_mosaic_tag_name_required">Saisissez un nom pour cette étiquette.</string>
+    <string name="nm_mosaic_load_failed">Impossible de charger les notes.</string>
+    <string name="nm_mosaic_entry_unavailable">Cette note est désormais indisponible.</string>
 </resources>

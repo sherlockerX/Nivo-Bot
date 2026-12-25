@@ -98,8 +98,8 @@ class LockGuardService : Service() {
         val remaining = LockRuntime.remaining(this)
         val countsUp = snapshot?.countsUp == true
         val now = System.currentTimeMillis()
-        val notice = NotificationCompat.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.ic_lock_idle_lock)
-            .setColor(getColor(if (hasWarned) R.color.nm_widget_late else R.color.nm_widget_blue))
+        val notice = NotificationCompat.Builder(this, CHANNEL).also { io.github.nanomuse.status.NotificationBrand.apply(it, this) }
+            .apply { if (hasWarned) setColor(getColor(R.color.nm_widget_late)) }
             .setContentTitle(getString(R.string.nm_lock_title))
             .setContentText(getString(if (hasWarned) R.string.nm_lock_stale else R.string.nm_lock_running))
             .setContentIntent(content).setOngoing(true).setOnlyAlertOnce(true)

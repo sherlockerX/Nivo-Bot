@@ -51,7 +51,9 @@ class HubService : Service() {
         }
         if (watch == null) {
             watch = scope.launch {
-                combine(Hub.connected, Hub.devices) { on, list -> on to list.count { it.online && it.kind != "web" && it.id != Hub.deviceId(this@HubService) } }
+                combine(Hub.connected, Hub.devices, io.github.nanomuse.status.NotificationBrand.changes) { on, list, _ ->
+                    on to list.count { it.online && it.kind != "web" && it.id != Hub.deviceId(this@HubService) }
+                }
                     .collect { (on, n) -> notificationManager().notify(NOTIFICATION_ID, build(on, n)) }
             }
         }
@@ -72,9 +74,7 @@ class HubService : Service() {
                 NotificationChannel(CHANNEL, getString(R.string.nm_hub_service_channel), NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) },
             )
         }
-        val open = packageManager.getLaunchIntentForPackage(packageName)?.let {
-            PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        }
+        val open = com.openminis.app.offload.ScheduledNotificationReceiver.contentIntentFor(this, NOTIFICATION_ID)
         val stop = PendingIntent.getService(
             this, 1, Intent(this, HubService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -85,14 +85,14 @@ class HubService : Service() {
             else -> resources.getQuantityString(R.plurals.nm_hub_service_devices, others, others)
         }
         return NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_nanomuse)
+            .also { io.github.nanomuse.status.NotificationBrand.apply(it, this) }
             .setContentTitle(getString(R.string.nm_hub_service_title))
             .setContentText(text)
             .setOngoing(true)
             .setSilent(true)
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .apply { if (open != null) setContentIntent(open) }
+            .setContentIntent(open)
             .addAction(0, getString(R.string.nm_hub_service_stop), stop)
             .build()
     }

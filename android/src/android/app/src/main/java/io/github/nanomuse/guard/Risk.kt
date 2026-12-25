@@ -53,6 +53,7 @@ enum class GuardKind {
     COMPUTER,
     /** Another device doing something on this phone (0.1.31). [RiskRequest.pageUrl] carries its name. */
     DEVICE,
+    BOT_CREATE,
 }
 
 /**

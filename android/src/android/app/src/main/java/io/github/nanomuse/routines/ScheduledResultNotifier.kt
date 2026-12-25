@@ -79,8 +79,7 @@ object ScheduledResultNotifier {
             val shown = body.take(ScheduledResult.MAX_CHARS)
             val others = siblings(manager, tag(task.id))
             manager.notify(tag(task.id), task.id.hashCode(), NotificationCompat.Builder(context, if (decision.silentReason == null) CHANNEL else QUIET_CHANNEL)
-                .setSmallIcon(R.drawable.ic_stat_nanomuse)
-                .setLargeIcon(io.github.nanomuse.identity.NanoMuseIdentity.face(context))
+                .also { io.github.nanomuse.status.NotificationBrand.apply(it, context) }
                 .setContentTitle(title)
                 .setContentText(shown)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(shown))
@@ -135,7 +134,7 @@ object ScheduledResultNotifier {
         if (!grouped) { manager.cancel(SUMMARY_TAG, 0); return }
         val latest = postedTitle ?: others.maxBy { it.postTime }.notification.extras.getCharSequence(android.app.Notification.EXTRA_TITLE)
         manager.notify(SUMMARY_TAG, 0, NotificationCompat.Builder(context, QUIET_CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_nanomuse)
+            .also { io.github.nanomuse.status.NotificationBrand.apply(it, context) }
             .setContentTitle(context.getString(R.string.nm_sched_result_overflow, count))
             .setContentText(latest)
             .setGroup(GROUP).setGroupSummary(true)
@@ -177,7 +176,7 @@ object ScheduledResultNotifier {
         val title = context.getString(R.string.nm_sched_result_overflow, count)
         val others = siblings(manager, OVERFLOW_TAG)
         manager.notify(OVERFLOW_TAG, 0, NotificationCompat.Builder(context, QUIET_CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_nanomuse)
+            .also { io.github.nanomuse.status.NotificationBrand.apply(it, context) }
             .setContentTitle(title)
             .setOnlyAlertOnce(true).setAutoCancel(true)
             .apply { if (others.isNotEmpty()) setGroup(GROUP) } // Mosaic

@@ -20,7 +20,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,10 +33,12 @@ import com.openminis.app.data.db.ChatDao
 import com.openminis.app.data.model.LLMModel
 import com.openminis.app.data.model.ProviderConfig
 import com.openminis.app.data.model.ProviderType
-import org.json.JSONObject
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import io.github.nanomuse.ui.usage.UsageDashboard
+import io.github.nanomuse.ui.usage.UsageLoader
+import io.github.nanomuse.usage.UsageReport
+import io.github.nanomuse.usage.usageHistory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * [T-token-attribution-snapshot] How trustworthy a row's model attribution is.
@@ -78,24 +79,13 @@ private data class ModelStats(
     var outputTokens: Long = 0,
     var cacheCreationTokens: Long = 0,
     var cacheReadTokens: Long = 0,
-    val distinctDays: MutableSet<String> = mutableSetOf(),
+    val distinctDays: MutableSet<java.time.LocalDate> = mutableSetOf(),
     val distinctSessions: MutableSet<String> = mutableSetOf(),
 ) {
     val totalInput: Long get() = inputTokens + cacheReadTokens + cacheCreationTokens
 }
 
 private data class ProviderGroup(val name: String, val models: List<ModelStats>)
-
-private data class GrandTotal(
-    val totalInput: Long = 0,
-    val outputTokens: Long = 0,
-    val cacheReadTokens: Long = 0,
-    val cacheCreationTokens: Long = 0,
-) {
-    val cacheHitRate: Double?
-        get() = if (totalInput <= 0 || cacheReadTokens <= 0) null
-        else (cacheReadTokens.toDouble() / totalInput) * 100
-}
 
 /**
  * [T-android-usage-orphan-rows] Bucket for usage rows whose session row is
@@ -104,7 +94,7 @@ private data class GrandTotal(
  */
 private const val UNKNOWN_MODEL_KEY = "(unknown model)"
 
-private const val UNKNOWN_PROVIDER = "Unknown"
+
 
 /**
  * [T-token-attribution-snapshot] Map a stored `ProviderType` rawValue back to
@@ -150,134 +140,83 @@ fun UsageStatsScreen(
     providerConfig: ProviderConfig? = null,
     onBack: () -> Unit,
 ) {
-    var grandTotal by remember { mutableStateOf(GrandTotal()) }
-    var providerGroups by remember { mutableStateOf<List<ProviderGroup>>(emptyList()) }
-    var isLoaded by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        val records = chatDao.allUsageRecords()
-
-        val modelLookup = mutableMapOf<String, Pair<String, String>>()
-        for (m in LLMModel.allModels) modelLookup[m.id] = m.displayName to m.provider
-        providerConfig?.let { config ->
-            for (entry in config.modelEntries) {
-                if (entry.model.id !in modelLookup) {
-                    val instance = config.instances.find { it.id == entry.providerInstanceId }
-                    val providerName = instance?.providerType?.displayName ?: entry.model.provider
-                    modelLookup[entry.model.id] = entry.model.displayName to providerName
+    // nanoMuse: 打开时只查一次，翻页只刷新所选周期的汇总和模型分组。
+    SettingsScaffold(title = stringResource(R.string.settings_token_usage), onBack = onBack) {
+        Spacer(Modifier.height(16.dp))
+        UsageLoader(chatDao, { withContext(Dispatchers.Default) { usageHistory(chatDao.allUsageRecords()) } }) { history ->
+            UsageDashboard(history, session = false) { report ->
+                UsageLoader(report, { withContext(Dispatchers.Default) { groups(report, providerConfig) } }) { groups ->
+                    for (group in groups) {
+                        SettingsSection(header = group.name.ifBlank { stringResource(R.string.nm_tokens_provider) }) {
+                            group.models.forEachIndexed { index, model ->
+                                ExpandableModelRow(model, showDivider = index < group.models.lastIndex)
+                            }
+                        }
+                    }
                 }
             }
         }
-
-        val statsMap = mutableMapOf<String, ModelStats>()
-        val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-
-        for (record in records) {
-            val usage = try { JSONObject(record.tokenUsage) } catch (_: Exception) { continue }
-            val input = usage.optLong("inputTokens", 0)
-            val output = usage.optLong("outputTokens", 0)
-            val cacheCr = usage.optLong("cacheCreationTokens", usage.optLong("cacheCreationInputTokens", 0))
-            val cacheRd = usage.optLong("cacheReadTokens", usage.optLong("cacheReadInputTokens", 0))
-
-            // [T-android-usage-orphan-rows] GH#168: modelId is null for a
-            // message whose session row is gone (LEFT JOIN). Those tokens were
-            // still billed, so they are counted under a single "unknown" bucket
-            // instead of being dropped — matching iOS, where an unresolvable id
-            // falls back to the raw id and the "Other" provider group.
-            val modelKey = record.modelId ?: UNKNOWN_MODEL_KEY
-            val resolved = modelLookup[modelKey]
-
-            // [T-token-attribution-snapshot] Four distinct states — see
-            // [Attribution]. Bucket key includes the state so an estimated row
-            // never merges into a measured one and quietly inherits its
-            // credibility.
-            val attribution = classifyAttribution(
-                modelId = record.modelId,
-                hasSnapshot = record.hasSnapshot,
-                resolvesInConfig = resolved != null,
-            )
-
-            // Prefer the snapshot's own strings: for a removed provider they
-            // are the ONLY remaining source of a human-readable name.
-            val displayName = record.modelDisplayName?.takeIf { it.isNotBlank() }
-                ?: resolved?.first
-                ?: modelKey
-            val provider = record.providerType?.takeIf { it.isNotBlank() }
-                ?.let { raw -> providerDisplayName(raw) }
-                ?: resolved?.second
-                ?: UNKNOWN_PROVIDER
-
-            val stats = statsMap.getOrPut("$modelKey#${attribution.name}") {
-                ModelStats(modelKey, displayName, provider, attribution)
-            }
-            stats.inputTokens += input
-            stats.outputTokens += output
-            stats.cacheCreationTokens += cacheCr
-            stats.cacheReadTokens += cacheRd
-            stats.distinctDays.add(dateFormat.format(Date(record.createdAt)))
-            stats.distinctSessions.add(record.sessionId)
-        }
-
-        val providerOrder = listOf("OpenAI", "Anthropic", "Google Gemini", "Google", "Antigravity", "Unknown")
-        val grouped = statsMap.values.groupBy { it.provider }
-        val sortedGroups = grouped.entries.sortedBy { (name, _) ->
-            val idx = providerOrder.indexOf(name)
-            if (idx >= 0) idx else providerOrder.size
-        }.map { (name, models) ->
-            ProviderGroup(name, models.sortedByDescending { it.totalInput })
-        }
-
-        val allStats = statsMap.values
-        grandTotal = GrandTotal(
-            totalInput = allStats.sumOf { it.totalInput },
-            outputTokens = allStats.sumOf { it.outputTokens },
-            cacheReadTokens = allStats.sumOf { it.cacheReadTokens },
-            cacheCreationTokens = allStats.sumOf { it.cacheCreationTokens },
-        )
-
-        providerGroups = sortedGroups
-        isLoaded = true
-    }
-
-    SettingsScaffold(title = stringResource(R.string.usage_title), onBack = onBack) {
-        if (!isLoaded) return@SettingsScaffold
-
-        SettingsSection(header = stringResource(R.string.usage_section_total)) {
-            val stats = listOfNotNull(
-                stringResource(R.string.usage_label_total_input) to formatCount(grandTotal.totalInput),
-                stringResource(R.string.usage_label_output) to formatCount(grandTotal.outputTokens),
-                if (grandTotal.cacheReadTokens > 0) stringResource(R.string.usage_label_cache_read) to formatCount(grandTotal.cacheReadTokens) else null,
-                if (grandTotal.cacheCreationTokens > 0) stringResource(R.string.usage_label_cache_creation) to formatCount(grandTotal.cacheCreationTokens) else null,
-                grandTotal.cacheHitRate?.let { rate -> stringResource(R.string.usage_label_cache_hit_rate) to String.format("%.1f%%", rate) },
-            )
-            stats.forEachIndexed { idx, (label, value) ->
-                SettingsValueRow(
-                    title = label,
-                    value = value,
-                    valueColor = MaterialTheme.colorScheme.onSurface,
-                    showDivider = idx < stats.size - 1,
-                )
-            }
-        }
-
-        for (group in providerGroups) {
-            SettingsSection(header = group.name) {
-                group.models.forEachIndexed { idx, model ->
-                    ExpandableModelRow(
-                        model = model,
-                        showDivider = idx < group.models.size - 1,
-                    )
-                }
-            }
-        }
-
         Spacer(Modifier.height(24.dp))
     }
 }
 
+/** nanoMuse: 同名模型在不同服务商或不同归属可信度下分别计数。 */
+private fun groups(report: UsageReport, providerConfig: ProviderConfig?): List<ProviderGroup> {
+    val modelLookup = mutableMapOf<String, Pair<String, String>>()
+    for (m in LLMModel.allModels) modelLookup[m.id] = m.displayName to m.provider
+    providerConfig?.let { config ->
+        for (entry in config.modelEntries) {
+            if (entry.model.id !in modelLookup) {
+                val instance = config.instances.find { it.id == entry.providerInstanceId }
+                val providerName = instance?.providerType?.displayName ?: entry.model.provider
+                modelLookup[entry.model.id] = entry.model.displayName to providerName
+            }
+        }
+    }
+
+    val statsMap = mutableMapOf<Triple<String, String, Attribution>, ModelStats>()
+    for (record in report.samples) {
+        val modelKey = record.modelId ?: UNKNOWN_MODEL_KEY
+        val resolved = modelLookup[modelKey]
+
+        // [T-token-attribution-snapshot] Four distinct states — see
+        // [Attribution]. Bucket key includes the state so an estimated row
+        // never merges into a measured one and quietly inherits its
+        // credibility.
+        val attribution = classifyAttribution(
+            modelId = record.modelId,
+            hasSnapshot = record.measured,
+            resolvesInConfig = resolved != null,
+        )
+
+        // Prefer the snapshot's own strings: for a removed provider they
+        // are the ONLY remaining source of a human-readable name.
+        val displayName = record.name?.takeIf { it.isNotBlank() }
+            ?: resolved?.first
+            ?: modelKey
+        val provider = record.provider?.takeIf { it.isNotBlank() }
+            ?.let { raw -> providerDisplayName(raw) }
+            ?: resolved?.second
+            ?: ""
+
+        val stats = statsMap.getOrPut(Triple(provider, modelKey, attribution)) {
+            ModelStats(modelKey, displayName, provider, attribution)
+        }
+        stats.inputTokens += record.counts.fresh
+        stats.outputTokens += record.counts.output
+        stats.cacheCreationTokens += record.counts.write
+        stats.cacheReadTokens += record.counts.read
+        stats.distinctDays.add(record.day)
+        stats.distinctSessions.add(record.session)
+    }
+    return statsMap.values.groupBy { it.provider }.map { (name, models) ->
+        ProviderGroup(name, models.sortedByDescending { it.totalInput + it.outputTokens })
+    }.sortedByDescending { group -> group.models.sumOf { it.totalInput + it.outputTokens } }
+}
+
 @Composable
 private fun ExpandableModelRow(model: ModelStats, showDivider: Boolean) {
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by remember(model) { mutableStateOf(false) }
     val summary = "${formatCount(model.totalInput)} / ${formatCount(model.outputTokens)}"
 
     Column {
@@ -289,23 +228,14 @@ private fun ExpandableModelRow(model: ModelStats, showDivider: Boolean) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // [T-token-attribution-snapshot] Name plus, for the two states a
-            // user can act on, one short line saying why.
-            //
-            // ESTIMATED deliberately shows NOTHING. It was explained at first,
-            // but it is by far the most common state (every row predating the
-            // per-message columns) and repeating the same sentence under
-            // almost every row was pure noise — reported as such. The
-            // distinction still matters internally: estimated rows stay in
-            // their own bucket and never merge into a measured one, so the
-            // numbers remain honest even though the label is gone.
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    model.displayName,
+                    if (model.modelId == UNKNOWN_MODEL_KEY) stringResource(R.string.nm_tokens_unknown) else model.displayName,
                     style = MaterialTheme.typography.bodyLarge,
                 )
                 val caveat = when (model.attribution) {
-                    Attribution.MEASURED, Attribution.ESTIMATED -> null
+                    Attribution.MEASURED -> null
+                    Attribution.ESTIMATED -> stringResource(R.string.nm_tokens_estimate)
                     Attribution.UNKNOWN_SESSION -> stringResource(R.string.usage_attr_unknown_session)
                     Attribution.MEASURED_REMOVED -> stringResource(R.string.usage_attr_removed)
                 }
@@ -333,8 +263,8 @@ private fun ExpandableModelRow(model: ModelStats, showDivider: Boolean) {
 
         AnimatedVisibility(visible = expanded) {
             Column(modifier = Modifier.padding(start = 32.dp, end = 16.dp, bottom = 8.dp)) {
-                DetailRow(stringResource(R.string.usage_detail_input), formatCount(model.inputTokens))
-                DetailRow(stringResource(R.string.usage_detail_output), formatCount(model.outputTokens))
+                DetailRow(stringResource(R.string.usage_detail_input), java.text.NumberFormat.getIntegerInstance().format(model.inputTokens))
+                DetailRow(stringResource(R.string.usage_detail_output), java.text.NumberFormat.getIntegerInstance().format(model.outputTokens))
                 if (model.cacheReadTokens > 0) DetailRow(stringResource(R.string.usage_label_cache_read), formatCount(model.cacheReadTokens))
                 if (model.cacheCreationTokens > 0) DetailRow(stringResource(R.string.usage_label_cache_creation), formatCount(model.cacheCreationTokens))
                 val modelTotalInput = model.totalInput
@@ -345,10 +275,10 @@ private fun ExpandableModelRow(model: ModelStats, showDivider: Boolean) {
                 val days = model.distinctDays.size
                 val sessions = model.distinctSessions.size
                 if (days > 0) {
-                    DetailRow(stringResource(R.string.usage_detail_daily_avg), formatCount((model.inputTokens + model.outputTokens) / days))
+                    DetailRow(stringResource(R.string.usage_detail_daily_avg), formatCount((model.totalInput + model.outputTokens) / days))
                 }
                 if (sessions > 0) {
-                    DetailRow(stringResource(R.string.usage_detail_session_avg), formatCount((model.inputTokens + model.outputTokens) / sessions))
+                    DetailRow(stringResource(R.string.usage_detail_session_avg), formatCount((model.totalInput + model.outputTokens) / sessions))
                 }
                 DetailRow(stringResource(R.string.usage_detail_sessions), sessions.toString())
                 DetailRow(stringResource(R.string.usage_detail_active_days), days.toString())

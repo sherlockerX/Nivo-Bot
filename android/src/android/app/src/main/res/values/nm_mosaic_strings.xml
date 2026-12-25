@@ -151,9 +151,9 @@
 
     <string name="nm_mosaic_editor_title">Keep a record</string>
     <string name="nm_mosaic_editor_title_edit">Edit record</string>
-    <string name="nm_mosaic_photo_hint">Add a photo, or just write a reflection.</string>
-    <string name="nm_mosaic_photo_importing">Importing the photo…</string>
-    <string name="nm_mosaic_photo_failed">This picture could not be read. Choose another one, or save the text alone.</string>
+    <string name="nm_mosaic_photo_hint">Add one or more photos, or just write a reflection.</string>
+    <string name="nm_mosaic_photo_importing">Importing photos…</string>
+    <string name="nm_mosaic_photo_failed">Not all photos could be read. Try choosing them again.</string>
     <string name="nm_mosaic_photo_replace">Replace</string>
     <string name="nm_mosaic_photo_remove">Remove photo</string>
     <string name="nm_mosaic_camera_denied">Camera permission was not granted.</string>
@@ -181,9 +181,9 @@
     <string name="nm_mosaic_marked_done">Marked done</string>
     <string name="nm_mosaic_err_empty">Add a photo or a reflection first.</string>
     <string name="nm_mosaic_err_future">A day that has not come yet cannot have a record.</string>
-    <string name="nm_mosaic_err_photo_missing">The photo of this draft is gone. Choose it again.</string>
+    <string name="nm_mosaic_err_photo_missing">The selected photo is unavailable. Replace or remove it.</string>
     <string name="nm_mosaic_err_storage">The photo could not be stored. Check the free space and try again.</string>
-    <string name="nm_mosaic_err_database">Not saved. Your text and photo are still here; try again.</string>
+    <string name="nm_mosaic_err_database">Not saved. Your text and photos are still here. Try again.</string>
     <string name="nm_mosaic_err_action">That did not go through. Try again.</string>
     <string name="nm_mosaic_leave_title">Keep this draft?</string>
     <string name="nm_mosaic_leave_body">It opens again the next time you come back to this place.</string>
@@ -192,4 +192,26 @@
     <string name="nm_mosaic_delete_entry">Delete this record</string>
     <string name="nm_mosaic_delete_title">Delete this record?</string>
     <string name="nm_mosaic_delete_body">You can undo it right away. It stays in the bin for 7 days before it is removed.</string>
+    <string name="nm_mosaic_gallery_title">Photo gallery</string>
+    <string name="nm_mosaic_gallery_open">Open record</string>
+    <string name="nm_mosaic_uncategorized">Uncategorized</string>
+    <string name="nm_mosaic_tag_add">Add tag</string>
+    <string name="nm_mosaic_tag_rename">Rename tag</string>
+    <string name="nm_mosaic_tag_name">Tag name</string>
+    <string name="nm_mosaic_tag_assign">Photo tags</string>
+    <string name="nm_mosaic_tag_empty">Create a tag to label this photo.</string>
+    <string name="nm_mosaic_gallery_all">All photos</string>
+    <string name="nm_mosaic_gallery_empty">No photos to show.</string>
+    <string name="nm_mosaic_gallery_back">Back to Mosaic</string>
+    <string name="nm_mosaic_photo_add">Add photos</string>
+    <string name="nm_mosaic_photo_picker_failed">Could not open the photo picker. Try again.</string>
+    <string name="nm_mosaic_photo_position">Photo %1$d of %2$d</string>
+    <string name="nm_mosaic_photo_missing">Unavailable</string>
+    <string name="nm_mosaic_tag_duplicate">This tag name is already in use.</string>
+    <string name="nm_mosaic_gallery_load_failed">Photos could not be loaded.</string>
+    <string name="nm_mosaic_tag_load_failed">Tags could not be loaded.</string>
+    <string name="nm_mosaic_retry">Try again</string>
+    <string name="nm_mosaic_tag_name_required">Enter a tag name.</string>
+    <string name="nm_mosaic_load_failed">Records could not be loaded.</string>
+    <string name="nm_mosaic_entry_unavailable">This record is no longer available.</string>
 </resources>

@@ -9,9 +9,11 @@ import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 
 /** 只监听IPv4回环地址的最小SSE提供商，记录路径与模型，不记录头部或凭据。 */
-internal class ScheduledLoopbackProvider : AutoCloseable {
+internal class ScheduledLoopbackProvider(private val captureSyntheticMessages: Boolean = false) : AutoCloseable {
     private val server = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
     private val requests = LinkedBlockingQueue<Request>()
+    val started = java.util.concurrent.CountDownLatch(1)
+    val disconnected = LinkedBlockingQueue<String>()
     @Volatile private var failure: Throwable? = null
     private val thread = Thread({ serve() }, "scheduled-loopback-fixture").apply { isDaemon = true; start() }
 
@@ -49,8 +51,13 @@ internal class ScheduledLoopbackProvider : AutoCloseable {
                     offset += count
                 }
                 val json = JSONObject(body.toString(Charsets.UTF_8))
-                requests.add(Request(requestLine.split(' ')[1], json.getString("model")))
-                writeResponse(socket)
+                if (requestLine.contains("/embeddings ")) {
+                    embedding(socket, json)
+                    return
+                }
+                val messages = if (captureSyntheticMessages) json.getJSONArray("messages").toString() else ""
+                requests.add(Request(requestLine.split(' ')[1], json.getString("model"), messages))
+                writeResponse(socket, json.optJSONArray("tools")?.length() ?: 0)
                 return
             }
             if (line.startsWith("Content-Length:", ignoreCase = true)) length = line.substringAfter(':').trim().toInt()
@@ -69,8 +76,44 @@ internal class ScheduledLoopbackProvider : AutoCloseable {
         error("本地请求行超过夹具上限")
     }
 
-    private fun writeResponse(socket: Socket) {
-        val body = "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"fixture-ok\"},\"finish_reason\":null}]}\n\n" +
+    private fun embedding(socket: Socket, body: JSONObject) {
+        if (body.optString("model") == "hold-response") {
+            socket.getOutputStream().apply {
+                write("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{".toByteArray())
+                flush()
+            }
+            started.countDown()
+            // 客户端取消时，已读完响应头通常收到正常关闭；尚有未读字节时可能收到连接重置。
+            // 只认这两种结果。超时、额外字节和其他异常不能冒充取消成功。
+            val reason = try {
+                check(socket.getInputStream().read() == -1)
+                "EOF"
+            } catch (error: java.net.SocketException) {
+                if (error.message?.contains("reset", ignoreCase = true) != true) throw error
+                "RESET"
+            }
+            disconnected.add(reason)
+            return
+        }
+        val input = body.getJSONArray("input")
+        val data = org.json.JSONArray()
+        for (index in input.length() - 1 downTo 0) {
+            val term = input.getString(index)
+            val pair = if (term.contains("交通") || term.contains("火车")) listOf(1, 0) else listOf(0, 1)
+            data.put(JSONObject().put("index", index).put("embedding", org.json.JSONArray(pair)))
+        }
+        val value = JSONObject().put("data", data).toString().toByteArray()
+        val headers = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ${value.size}\r\nConnection: close\r\n\r\n"
+        socket.getOutputStream().apply { write(headers.toByteArray()); write(value); flush() }
+    }
+
+    private fun writeResponse(socket: Socket, toolCount: Int) {
+        val body = if (toolCount > 0) {
+            val function = JSONObject().put("name", "create_todo").put("arguments", JSONObject().put("title", "BOT_FIXTURE").toString())
+            val call = JSONObject().put("id", "fixture1").put("index", 0).put("type", "function").put("function", function)
+            """data: {"choices":[{"index":0,"delta":{"tool_calls":[$call]},"finish_reason":null}]}""" + "\n\n" +
+                """data: {"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}""" + "\n\ndata: [DONE]\n\n"
+        } else "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"fixture-ok\"},\"finish_reason\":null}]}\n\n" +
             "data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n" +
             "data: [DONE]\n\n"
         val bytes = body.toByteArray(Charsets.UTF_8)
@@ -79,5 +122,5 @@ internal class ScheduledLoopbackProvider : AutoCloseable {
     }
 
     /** 只保留合成请求的非敏感路由信息。 */
-    data class Request(val path: String, val model: String)
+    data class Request(val path: String, val model: String, val messages: String = "")
 }

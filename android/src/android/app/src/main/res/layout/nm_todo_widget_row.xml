@@ -7,17 +7,17 @@
         android:layout_weight="1" android:orientation="vertical" android:gravity="center_vertical" android:paddingEnd="4dp"
         android:background="?android:attr/selectableItemBackground">
         <TextView android:id="@+id/widget_task" android:layout_width="match_parent" android:layout_height="24dp"
-            android:gravity="center_vertical" android:textColor="@color/nm_widget_ink" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="14dp" android:autoSizeMaxTextSize="15sp"
+            android:gravity="center_vertical" android:textColor="@color/nm_widget_ink" android:autoSizeTextType="uniform" android:autoSizePresetSizes="@array/nm_todo_widget_title_sizes"
             android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" />
         <LinearLayout android:layout_width="match_parent" android:layout_height="20dp" android:gravity="center_vertical">
             <TextView android:id="@+id/widget_priority" android:layout_width="0dp" android:layout_weight="1"
                 android:layout_height="match_parent" android:gravity="center_vertical" android:layout_marginEnd="2dp"
                 android:fontFamily="sans-serif-medium" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false"
-                android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10dp" android:autoSizeMaxTextSize="12sp" />
+                android:autoSizeTextType="uniform" android:autoSizePresetSizes="@array/nm_todo_widget_meta_sizes" />
             <TextView android:id="@+id/widget_status" android:layout_width="0dp" android:layout_weight="1.68"
                 android:layout_height="match_parent" android:gravity="center_vertical|end" android:includeFontPadding="false"
                 android:fontFeatureSettings="tnum" android:maxLines="1" android:ellipsize="end" android:textSize="12sp"
-                android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10dp" android:autoSizeMaxTextSize="12sp" />
+                android:autoSizeTextType="uniform" android:autoSizePresetSizes="@array/nm_todo_widget_meta_sizes" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

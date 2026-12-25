@@ -268,7 +268,8 @@ class ToolOverlayController(private val context: Context) {
             layoutParams = FrameLayout.LayoutParams(logoSize, logoSize).apply {
                 gravity = Gravity.CENTER
             }
-            setImageResource(R.mipmap.ic_launcher)
+            // nanoMuse: 新建工具悬浮标时沿用当前Nivo图标。
+            setImageResource(com.openminis.app.data.repository.AppIconRepository.current(context).launcherRes)
             scaleType = ImageView.ScaleType.CENTER_CROP
             // Clip to a circle. `clipToOutline = true` + a circular
             // outline provider is the standard API-21+ recipe and avoids

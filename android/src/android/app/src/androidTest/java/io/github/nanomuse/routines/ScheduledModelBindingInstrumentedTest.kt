@@ -166,6 +166,19 @@ class ScheduledModelBindingInstrumentedTest {
         assertEquals("completed", withTimeout(5_000) { work.await() })
     }
 
+    /** 可见模型不等于用户已选择的定时模型；失败不得改写会话。 */
+    @Test fun should_refuseArbitraryModel_when_noSelectionExists() = runBlocking {
+        app.providerRepository.defaultPrimaryGroupId = null
+        app.providerRepository.lastUsedEntryId = null
+        val before = requireNotNull(app.chatRepository.getSession(chatId))
+        assertFalse(ScheduledModelBinding.apply(app, chatId, task(null, null), scheduledRun.runId,
+            ScheduledAccountAccess.capture(app)))
+        val after = requireNotNull(app.chatRepository.getSession(chatId))
+        assertEquals(before.modelBinding, after.modelBinding)
+        assertEquals(before.modelId, after.modelId)
+        assertNull(app.providerRepository.lastUsedEntryId)
+    }
+
     @Test fun should_reloadLastUsedDefault_when_noDefaultGroupIsConfigured() = runBlocking {
         app.providerRepository.defaultPrimaryGroupId = null
         val beforeLastUsed = app.providerRepository.lastUsedEntryId

@@ -58,7 +58,7 @@ fun MessageAnchorsSheet(viewModel: ChatViewModel, onDismiss: () -> Unit, onPick:
             else if (entries.isEmpty()) Text(stringResource(R.string.nm_anchor_empty), Modifier.padding(vertical = 16.dp))
             LazyColumn(Modifier.weight(1f)) {
                 items(entries, key = { it.id }) { entry ->
-                    Row(Modifier.fillMaxWidth().clickable { onPick(entry.id, query.trim()) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().clickable { onPick(entry.id, debounced.trim()) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(stringResource(if (entry.role == "user") R.string.nm_anchor_user else R.string.nm_anchor_assistant),
                                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
