@@ -11,6 +11,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +37,7 @@ import com.openminis.app.data.repository.ChatRepository
 import com.openminis.app.ui.theme.ChatColors
 import com.openminis.app.ui.theme.MinisTheme
 import io.github.nanomuse.ui.home.DrawerSessions
+import io.github.nanomuse.ui.home.SideChatDrawer
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -56,6 +58,268 @@ class DrawerGroupsInstrumentedTest {
     @Test fun should_keepGroupActions_inLightTheme() = verify(dark = false, fontScale = 1f)
     @Test fun should_keepGroupActions_inDarkTheme() = verify(dark = true, fontScale = 1f)
     @Test fun should_keepGroupActions_inDarkThemeWithLargeText() = verify(dark = true, fontScale = 1.5f)
+
+    /** 实际侧栏中按横坐标核对图标顺序，检查长按说明不会触发导航。 */
+    @Test fun should_keepFiveShortcutsInOrder_when_openingDrawer() {
+        check(app.packageName.endsWith(".uitest"))
+        runBlocking { withTimeout(15_000) { while (!app.subsystemsReady()) delay(50) } }
+        val database = Room.inMemoryDatabaseBuilder(app, AppDatabase::class.java).build()
+        val repository = ChatRepository(database.chatDao())
+        val opened = java.util.concurrent.CopyOnWriteArrayList<Int>()
+        val shortWindow = mutableStateOf(false)
+        val labels = listOf(R.string.nm_drawer_settings, R.string.nm_tab_goals, R.string.nm_tab_ideas,
+            R.string.nm_tab_library, R.string.nm_sysfiles_title).map(app::getString)
+        try {
+            runBlocking {
+                listOf("整理组会要点", "周末旅行计划", "一周训练回顾").forEachIndexed { index, title ->
+                    database.chatDao().insertSession(ChatSessionEntity(id = "sidebar-$index", title = title,
+                        modelId = "fixture", createdAt = 1, updatedAt = System.currentTimeMillis() - index * 60000L,
+                        memoryEnabled = 0))
+                }
+            }
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { activity -> activity.setContent {
+                    MinisTheme(darkTheme = shortWindow.value) {
+                        val font = if (shortWindow.value) 1.6f else 1f
+                        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, font)) {
+                            val modifier = if (shortWindow.value) Modifier.height(360.dp) else Modifier
+                            androidx.compose.material3.ModalDrawerSheet(modifier = modifier) {
+                                SideChatDrawer("十七", repository, app.providerRepository, null, null,
+                                    onOpenMain = {}, onOpenSession = {}, onNewChat = {}, onAllChats = {},
+                                    onSettings = { opened.add(0) }, onSetMain = {}, onSystemFiles = { opened.add(4) },
+                                    onScheduledTasks = { opened.add(5) }, onNewSchedule = { opened.add(6) },
+                                    onBots = { opened.add(if (it) 8 else 7) },
+                                    onPinnedBot = {},
+                                    onGoals = { opened.add(1) }, onIdeas = { opened.add(2) }, onLibrary = { opened.add(3) })
+                            }
+                        }
+                    }
+                } }
+                waitFor("整理组会要点")
+                waitFor(app.getString(R.string.nm_drawer_schedule_empty))
+                screenshot(scenario, "drawer-shortcuts")
+                val actions = nodes().filter { it.contentDescription?.toString() in labels }
+                    .sortedBy { Rect().also(it::getBoundsInScreen).left }
+                org.junit.Assert.assertEquals(labels, actions.map { it.contentDescription.toString() })
+                assertFalse(nodes().any { it.text?.toString() in labels })
+                assertTrue(actionable(actions[2], AccessibilityNodeInfo.ACTION_LONG_CLICK)
+                    .performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK))
+                waitFor(labels[2])
+                assertTrue(opened.isEmpty())
+                waitUntil { nodes().none { it.text?.toString() == labels[2] } }
+                labels.forEachIndexed { index, label ->
+                    waitUntil {
+                        val button = nodes().firstOrNull { it.contentDescription?.toString() == label && it.isEnabled }
+                        button != null && actionable(button, AccessibilityNodeInfo.ACTION_CLICK).performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                    }
+                    waitUntil { opened.lastOrNull() == index }
+                }
+                org.junit.Assert.assertEquals(listOf(0, 1, 2, 3, 4), opened)
+                val schedule = nodes().first { it.text?.toString() == app.getString(R.string.scheduled_tasks_title) }
+                val main = nodes().first { it.text?.toString() == app.getString(R.string.nm_drawer_main_chat) }
+                val side = waitFor(app.getString(R.string.nm_drawer_side_chats))
+                assertTrue("主要聊天应排在旁聊上方",
+                    Rect().also(main::getBoundsInScreen).bottom <= Rect().also(side::getBoundsInScreen).top)
+                assertTrue("定时任务只能在旁聊内置顶",
+                    Rect().also(side::getBoundsInScreen).bottom <= Rect().also(schedule::getBoundsInScreen).top)
+                assertTrue(actionable(schedule, AccessibilityNodeInfo.ACTION_CLICK).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                waitUntil { opened.lastOrNull() == 5 }
+                val create = nodes().first { it.contentDescription?.toString() == app.getString(R.string.scheduled_task_new) }
+                assertTrue(actionable(create, AccessibilityNodeInfo.ACTION_CLICK).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                waitUntil { opened.lastOrNull() == 6 }
+                org.junit.Assert.assertEquals(listOf(0, 1, 2, 3, 4, 5, 6), opened)
+                val bots = waitFor(app.getString(R.string.nm_bot_library))
+                assertTrue(Rect().also(main::getBoundsInScreen).bottom <= Rect().also(bots::getBoundsInScreen).top)
+                assertTrue(actionable(bots, AccessibilityNodeInfo.ACTION_CLICK).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                waitUntil { opened.lastOrNull() == 7 }
+                val addBot = nodes().first { it.contentDescription?.toString() == app.getString(R.string.nm_bot_new) }
+                assertTrue(actionable(addBot, AccessibilityNodeInfo.ACTION_CLICK).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                waitUntil { opened.lastOrNull() == 8 }
+                val system = io.github.nanomuse.routines.ScheduledConversationGroup.folder()
+                runBlocking {
+                    database.chatDao().insertFolder(FolderEntity(id = "pinned", name = "AAA", createdAt = 1,
+                        updatedAt = 1, pinnedAt = Long.MAX_VALUE))
+                    database.chatDao().insertFolder(system)
+                    database.chatDao().insertSession(ChatSessionEntity(id = "scheduled-test", title = "定时报告",
+                        modelId = "fixture", createdAt = 1, updatedAt = 1, memoryEnabled = 0, folderId = system.id))
+                }
+                val pinned = waitFor("AAA")
+                val title = app.getString(R.string.scheduled_tasks_title)
+                waitFor(app.getString(R.string.nm_drawer_schedule_history))
+                assertFalse(nodes().any { it.text?.toString() == app.getString(R.string.nm_drawer_schedule_empty) })
+                waitUntil { nodes().any { it.contentDescription?.toString() == title } }
+                val header = nodes().single { it.text?.toString() == title }
+                assertTrue(Rect().also(header::getBoundsInScreen).bottom <= Rect().also(pinned::getBoundsInScreen).top)
+                assertTrue(nodes().none { it.text?.toString() == "定时报告" })
+                assertTrue(actionable(header, AccessibilityNodeInfo.ACTION_CLICK).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                waitFor("定时报告")
+                screenshot(scenario, "drawer-schedule-group")
+                val manage = nodes().first { it.contentDescription?.toString() == title }
+                assertTrue(actionable(manage, AccessibilityNodeInfo.ACTION_CLICK).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                waitUntil { opened.lastOrNull() == 5 }
+                assertTrue(actionable(waitFor(title), AccessibilityNodeInfo.ACTION_CLICK).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                waitUntil { nodes().none { it.text?.toString() == "定时报告" } }
+                scenario.onActivity { shortWindow.value = true }
+                waitUntil { nodes().none { it.text?.toString() == app.getString(R.string.nm_drawer_schedule_history) } }
+                waitFor(app.getString(R.string.scheduled_tasks_title))
+                waitFor("AAA")
+                assertTrue(nodes().any { it.contentDescription?.toString() == labels.last() && it.isVisibleToUser })
+                screenshot(scenario, "drawer-compact")
+            }
+        } finally { database.close() }
+    }
+
+    /** 通过实际卡片分别拒绝、允许两次申请，并核对待办总数。 */
+    @Test fun should_applyOnlyConfirmedCard_when_reviewingActions() {
+        check(app.packageName.endsWith(".uitest"))
+        runBlocking { withTimeout(30_000) { while (!app.subsystemsReady()) delay(50) } }
+        val store = io.github.nanomuse.bots.BotStore(app)
+        val tasks = io.github.nanomuse.todo.TodoStore.get(app)
+        val before = runBlocking { tasks.tasks().map { it.id }.toSet() }
+        val spec = io.github.nanomuse.bots.BotSpec("专注助手", "整理计划", permissions = setOf("create_todo"))
+        val bot = store.save(spec, null)
+        val denied = io.github.nanomuse.bots.BotProposal(kind = "create_todo", title = "忽略的提议")
+        val approved = io.github.nanomuse.bots.BotProposal(kind = "create_todo", title = "明天复核实验记录")
+        val turn = io.github.nanomuse.bots.BotTurn("安排明天的组会准备", app.getString(R.string.nm_bot_approval),
+            emptyList(), "Fixture", actions = listOf(denied, approved))
+        val thread = store.append(store.versions(bot).first(), "", "", spec, turn)
+        fun click(label: Int, last: Boolean = false) {
+            val name = app.getString(label)
+            waitUntil {
+                val items = nodes().filter { it.text?.toString() == name }
+                val match = if (last) items.lastOrNull() else items.firstOrNull()
+                match != null && actionable(match, AccessibilityNodeInfo.ACTION_CLICK).performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            }
+        }
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { activity -> activity.setContent {
+                    MinisTheme(darkTheme = false) {
+                        io.github.nanomuse.ui.bots.BotScreen(app.providerRepository, null, false, "pin-$bot") {}
+                    }
+                } }
+                waitFor(approved.title)
+                screenshot(scenario, "bot-proposals")
+                assertTrue(runBlocking { tasks.tasks().all { it.id in before } })
+                click(R.string.cancel)
+                waitUntil { store.receipts(thread)[denied.id] == "declined" }
+                assertTrue(runBlocking { tasks.tasks().all { it.id in before } })
+                click(R.string.offload_perm_allow_once, true)
+                waitUntil { store.receipts(thread)[approved.id] != null }
+                waitFor(app.getString(R.string.nm_tool_done))
+                val row = runBlocking { tasks.tasks().single { it.id !in before } }
+                org.junit.Assert.assertEquals(approved.title, row.title)
+                screenshot(scenario, "bot-decisions")
+            }
+        } finally {
+            runBlocking {
+                tasks.tasks().filter { it.id !in before && it.title in listOf(denied.title, approved.title) }.forEach {
+                    tasks.deleteTask(it.id, it.revision, java.util.UUID.randomUUID().toString())
+                }
+            }
+            store.deleteBot(bot)
+            store.close()
+        }
+    }
+
+    /** 从项目对话确认记忆，验证项目范围、置顶和会商候选人。 */
+    @Test fun should_preserveProjectScope_when_savingAndConsulting() {
+        check(app.packageName.endsWith(".uitest"))
+        runBlocking { withTimeout(30_000) { while (!app.subsystemsReady()) delay(50) } }
+        val store = io.github.nanomuse.bots.BotStore(app)
+        val spec = io.github.nanomuse.bots.BotSpec("论文审阅", "审阅方法")
+        val author = store.save(spec, null)
+        val peer = store.save(spec.copy(name = "统计核查"), null)
+        val outside = store.save(spec.copy(name = "项目外角色"), null)
+        val project = java.util.UUID.randomUUID().toString()
+        val fact = "以独立实验批次为单位"
+        fun click(label: String) = waitUntil {
+            nodes().filter { it.text?.toString() == label || it.contentDescription?.toString() == label }.any { node ->
+                generateSequence(node) { it.parent }.firstOrNull { it.isClickable && it.isEnabled }
+                    ?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+            }
+        }
+        try {
+            store.saveProject(project, io.github.nanomuse.bots.BotProject("实验复盘", "", emptySet(), setOf(author, peer)))
+            store.append(store.versions(author).first(), "", project, spec,
+                io.github.nanomuse.bots.BotTurn("如何分组？", fact, emptyList(), "Fixture"))
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { activity -> activity.setContent {
+                    MinisTheme(darkTheme = false) {
+                        io.github.nanomuse.ui.bots.BotScreen(app.providerRepository, null, false, "pin-$author") {}
+                    }
+                } }
+                waitFor(fact)
+                click(app.getString(R.string.nm_bot_remember))
+                click(app.getString(R.string.sessionlist_pin))
+                click(app.getString(R.string.nm_bot_days, 30))
+                screenshot(scenario, "bot-note")
+                assertTrue(store.notes(author).isEmpty())
+                click(app.getString(R.string.save))
+                waitUntil { store.notes(author).singleOrNull()?.pinned == true }
+                assertTrue(store.notes(author).single().expiry > System.currentTimeMillis())
+                assertTrue(store.memory(author).isEmpty())
+                assertTrue(store.memory(author, project) == fact && store.memory(peer, project).isEmpty())
+                waitFor(app.getString(R.string.nm_bot_limit_note))
+                click(app.getString(R.string.back))
+                click(app.getString(R.string.nm_bot_team))
+                waitFor("统计核查")
+                assertFalse(nodes().any { it.text?.toString()?.contains("项目外角色") == true })
+                screenshot(scenario, "bot-team")
+            }
+        } finally {
+            store.deleteProject(project)
+            listOf(author, peer, outside).forEach { store.deleteBot(it) }
+            store.close()
+        }
+    }
+
+    /** 模板只填充草稿，试聊退出不落库，保存后才能在工作区发起正式会话。 */
+    @Test fun should_createOnlyAfterSaving_when_tryingTemplate() {
+        check(app.packageName.endsWith(".uitest"))
+        runBlocking { withTimeout(30_000) { while (!app.subsystemsReady()) delay(50) } }
+        val store = io.github.nanomuse.bots.BotStore(app)
+        val before = store.library().bots.map { it.id }.toSet()
+        fun click(label: Int) {
+            val target = app.getString(label)
+            waitUntil {
+                nodes().filter { it.text?.toString() == target || it.contentDescription?.toString() == target }.any { node ->
+                    val button = generateSequence(node) { it.parent }.firstOrNull { it.isClickable && it.isEnabled }
+                    button?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+                }
+            }
+        }
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { activity -> activity.setContent {
+                    MinisTheme(darkTheme = false) {
+                        io.github.nanomuse.ui.bots.BotScreen(app.providerRepository, null, true) {}
+                    }
+                } }
+                waitFor(app.getString(R.string.nm_bot_reviewer))
+                screenshot(scenario, "bot-editor")
+                click(R.string.nm_bot_reviewer)
+                waitFor(app.getString(R.string.nm_bot_review_guide).take(12))
+                click(R.string.nm_bot_trial)
+                waitFor(app.getString(R.string.nm_bot_preview))
+                assertTrue(store.library().bots.all { it.id in before })
+                click(R.string.back)
+                click(R.string.save)
+                waitFor(app.getString(R.string.new_chat))
+                val role = store.library().bots.single { it.id !in before }
+                org.junit.Assert.assertEquals(app.getString(R.string.nm_bot_review_guide), role.spec.instructions)
+                assertTrue(role.spec.permissions.isEmpty())
+                screenshot(scenario, "bot-detail")
+                click(R.string.new_chat)
+                waitUntil { nodes().any { it.contentDescription?.toString() == app.getString(R.string.send) } }
+                assertTrue(store.library().threads.none { it.bot == role.id })
+            }
+        } finally {
+            store.library().bots.filter { it.id !in before && it.spec.instructions == app.getString(R.string.nm_bot_review_guide) }
+                .forEach { store.deleteBot(it.id) }
+            store.close()
+        }
+    }
 
     private fun verify(dark: Boolean, fontScale: Float) = runBlocking {
         val prefix = if (!dark) "drawer-light" else if (fontScale > 1f) "drawer-dark-large" else "drawer-dark"

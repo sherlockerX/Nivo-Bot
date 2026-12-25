@@ -155,7 +155,7 @@ fun MuseNamePill(
             Spacer(Modifier.height(2.dp))
             Text(
                 text = statusLine,
-                modifier = if (onStatusClick == null) Modifier else Modifier.clickable(onClick = onStatusClick),
+                modifier = if (onStatusClick == null) Modifier else Modifier.clip(CircleShape).clickable(onClick = onStatusClick),
                 fontSize = MaterialTheme.typography.labelSmall.fontSize,
                 lineHeight = 14.sp,
                 fontWeight = FontWeight.Normal,

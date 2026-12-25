@@ -128,6 +128,7 @@ fun ScheduledTaskEditScreen(
     //   - {"type":"group","groupId":"…"} → bound to that group (load-balance / fallback)
     var modelBinding by remember { mutableStateOf<String?>(null) }
     var modelDisplay by remember { mutableStateOf<String?>(null) }
+    var botBinding by remember { mutableStateOf<String?>(null) } // nanoMuse: 绑定用户选择的角色版本。
     var startDateMs by remember { mutableStateOf<Long?>(null) }
     var endDateMs by remember { mutableStateOf<Long?>(null) }
 
@@ -138,6 +139,7 @@ fun ScheduledTaskEditScreen(
         prompt = existing.prompt
         scriptId = existing.scriptId // nanoMuse
         originalTask = existing
+        botBinding = existing.botBinding // nanoMuse: 保留过期引用，禁止静默改成普通聊天。
         repeatMode = existing.repeatMode
         customDays = existing.customDays
         // nanoMuse: [GH#557]
@@ -199,7 +201,7 @@ fun ScheduledTaskEditScreen(
             vm.listModels().firstOrNull { it.entryId == eid }?.modelId
         },
         startDateMs = startDateMs, endDateMs = endDateMs,
-    ).copy(scriptId = scriptId, scriptArgs = originalTask?.scriptArgs.orEmpty(),
+    ).copy(botBinding = botBinding, scriptId = scriptId, scriptArgs = originalTask?.scriptArgs.orEmpty(), // nanoMuse: 保存角色版本。
         requireOutput = originalTask?.requireOutput ?: false, logStdout = originalTask?.logStdout ?: false,
         origin = originalTask?.origin ?: "user_ui", runtime = originalTask?.runtime ?: io.github.nanomuse.routines.ScheduledRuntime(),
         hidden = originalTask?.hidden ?: false, goalId = originalTask?.goalId, intervalMinutes = originalTask?.intervalMinutes, // nanoMuse
@@ -250,6 +252,8 @@ fun ScheduledTaskEditScreen(
             label = label, onLabelChange = { label = it },
             prompt = prompt, onPromptChange = { prompt = it },
             needsPrompt = needsPrompt,
+            botBinding = botBinding, allowBot = scriptId == null && (originalTask == null || originalTask?.origin == "user_ui"), // nanoMuse: 用户新会话任务可指定专业角色。
+            onBotChange = { botBinding = it; modelBinding = null; modelDisplay = null }, // nanoMuse: 专业角色自带模型。
             times = times, onTimesChange = { times = it },
             repeatMode = repeatMode, onRepeatModeChange = { repeatMode = it },
             customDays = customDays, onCustomDaysChange = { customDays = it },
@@ -361,6 +365,7 @@ private fun EditFormBody(
     label: String, onLabelChange: (String) -> Unit,
     prompt: String, onPromptChange: (String) -> Unit,
     needsPrompt: Boolean,
+    botBinding: String?, allowBot: Boolean, onBotChange: (String?) -> Unit, // nanoMuse: 只在编辑器中授权。
     times: List<Pair<Int, Int>>, onTimesChange: (List<Pair<Int, Int>>) -> Unit,
     repeatMode: ScheduledRepeatMode, onRepeatModeChange: (ScheduledRepeatMode) -> Unit,
     customDays: Set<Int>, onCustomDaysChange: (Set<Int>) -> Unit,
@@ -418,8 +423,11 @@ private fun EditFormBody(
             modifier = Modifier.fillMaxWidth(),
         )
 
-        // ── Target mode ──
-        Column {
+        // nanoMuse: 绑定专业角色时，禁止同时选择普通会话或重跑。
+        if ((allowBot && targetKind == TargetKind.NEW) || botBinding != null) {
+            io.github.nanomuse.ui.bots.ScheduledBotPicker(botBinding, onBotChange)
+        }
+        if (botBinding == null) Column {
             SectionLabel(stringResource(R.string.scheduled_task_field_target))
             Spacer(Modifier.height(8.dp))
             val targetOpts = listOf(
@@ -610,8 +618,8 @@ private fun EditFormBody(
             )
         }
 
-        // ── Model (optional) ──
-        PickerRow(
+        // nanoMuse: 角色使用自己的模型，隐藏无效的覆盖设置。
+        if (botBinding == null) PickerRow(
             title = stringResource(R.string.scheduled_task_field_model),
             value = modelDisplay ?: stringResource(R.string.scheduled_task_model_default),
             onClick = { showModelPicker = true },

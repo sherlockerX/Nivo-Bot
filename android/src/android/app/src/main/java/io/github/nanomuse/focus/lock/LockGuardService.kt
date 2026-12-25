@@ -37,6 +37,8 @@ class LockGuardService : Service() {
                 if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)
         } catch (_: Exception) { stopSelf(); return START_NOT_STICKY }
         if (loop?.isActive == true) return START_STICKY
+        // 定时计划可接管普通计时，前台守护成功启动后移除旧的普通计时通知。
+        if (LockRuntime.state.value != null) io.github.nanomuse.focus.FocusLiveUpdate.show(this, null)
         loop = scope.launch {
             val monitor = LockForegroundMonitor(this@LockGuardService)
             var tick = 0
@@ -57,8 +59,10 @@ class LockGuardService : Service() {
                         }
                     }
                     if (tick % 10 == 0) getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification())
-                    if (tick % 30 == 0 && !LockPermissions.accessibilityConnected() && !hasWarned) {
-                        hasWarned = true; LockDiagnostics.record(this@LockGuardService, LockDiagnosticAction.SERVICE_LOST)
+                    if (tick % 30 == 0) {
+                        val disconnected = !LockPermissions.accessibilityConnected()
+                        if (disconnected && !hasWarned) LockDiagnostics.record(this@LockGuardService, LockDiagnosticAction.SERVICE_LOST)
+                        hasWarned = disconnected
                     }
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) {
@@ -93,13 +97,18 @@ class LockGuardService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE) }
         val remaining = LockRuntime.remaining(this)
         val countsUp = snapshot?.countsUp == true
-        return NotificationCompat.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.ic_lock_idle_lock)
+        val now = System.currentTimeMillis()
+        val notice = NotificationCompat.Builder(this, CHANNEL).also { io.github.nanomuse.status.NotificationBrand.apply(it, this) }
+            .apply { if (hasWarned) setColor(getColor(R.color.nm_widget_late)) }
             .setContentTitle(getString(R.string.nm_lock_title))
             .setContentText(getString(if (hasWarned) R.string.nm_lock_stale else R.string.nm_lock_running))
             .setContentIntent(content).setOngoing(true).setOnlyAlertOnce(true)
-            .setWhen(if (countsUp) snapshot!!.run.startedAt else System.currentTimeMillis() + remaining)
+            .setWhen(if (countsUp) now - (snapshot.run.durationMs - remaining).coerceAtLeast(0L) else now + remaining)
+            .setShowWhen(remaining > 0)
             .setUsesChronometer(remaining > 0).setChronometerCountDown(!countsUp)
             .setCategory(NotificationCompat.CATEGORY_SERVICE).build()
+        return io.github.nanomuse.status.LiveStatus.request(notice, remaining > 0 &&
+            com.openminis.app.service.DynamicIslandSupport.isDynamicIslandCapable(this))
     }
 
     companion object {

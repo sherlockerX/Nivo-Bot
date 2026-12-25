@@ -45,6 +45,7 @@ import com.openminis.app.data.repository.MemoryRepository
 import com.openminis.app.data.repository.ProviderRepository
 import com.openminis.app.provider.ImageBudget
 // nanoMuse: 无图片字节的处理说明，区分来源、原因和任务提醒。
+import io.github.nanomuse.chat.ChatTaskRun // nanoMuse: 每轮聊天独立记录通知结果。
 import io.github.nanomuse.chat.ImageProcessingAccumulator
 import io.github.nanomuse.chat.ImageProcessingNote
 import io.github.nanomuse.chat.ImageProcessingNotes
@@ -1129,7 +1130,11 @@ class ChatViewModel(
     // nanoMuse: 档案故障独立于模型请求，重试整理不再次发送用户原话。
     private val _nmCoachArchiveError = MutableStateFlow<String?>(null)
     val nmCoachArchiveError: StateFlow<String?> = _nmCoachArchiveError.asStateFlow()
-    private val nmStartingLesson = java.util.concurrent.atomic.AtomicBoolean(false)
+    // nanoMuse: 课节操作与归档故障独立展示，只有消息补录失败才允许重试整理。
+    private val nmStartingLesson = MutableStateFlow(false)
+    val nmLessonBusy = nmStartingLesson.asStateFlow()
+    private val nmLessonFailure = MutableStateFlow<String?>(null)
+    val nmLessonError = nmLessonFailure.asStateFlow()
 
     /** nanoMuse: 只接受当前账户服务中的权威专题绑定，不通过分组名或聊天标题授权。 */
     fun nmIsCoachPractice(): Boolean = runCatching {
@@ -1161,69 +1166,50 @@ class ChatViewModel(
 
     /** nanoMuse: 结束只归档当前课，不等同于通过考核；下一课由用户明确开始。 */
     fun nmEndCoachLesson(lessonId: String) {
-        // 与开始共用进行中标记：连点或开始、结束同时进行时只执行第一次。
-        if (_isStreaming.value || _isCompacting.value || !nmIsCoachPractice() || !nmStartingLesson.compareAndSet(false, true)) return
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                io.github.nanomuse.sync.ConversationSync.exclusive {
-                    val archiveFailure = io.github.nanomuse.coach.CoachConversationArchive.retryLocked(context, chatRepository, activeSessionId)
-                    if (archiveFailure != null) _nmCoachArchiveError.value = archiveFailure
-                    else {
-                        val service = io.github.nanomuse.coach.CoachRuntime.service(context)
-                        val result = service.execute(io.github.nanomuse.coach.CoachCommand(
-                            "end_lesson", java.util.UUID.randomUUID().toString(), service.state.value.revision, lessonId),
-                            scope = io.github.nanomuse.coach.CoachConversationScope(activeSessionId))
-                        _nmCoachArchiveError.value = result.message.takeUnless { result.success }
-                    }
-                }
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (failure: Exception) { _nmCoachArchiveError.value = failure.message ?: context.getString(R.string.nm_coach_failed) }
-            finally { nmStartingLesson.set(false) }
+        nmChangeLesson { chatId, epoch ->
+            io.github.nanomuse.coach.CoachConversationCoordinator.endInChat(context, chatRepository, chatId, lessonId, epoch)
         }
     }
 
     /** nanoMuse: 当前专题明确续课，不把礼貌回复或更正当作开始新课的意图。 */
     fun nmStartCoachLesson() {
-        if (_isStreaming.value || _isCompacting.value || !nmIsCoachPractice() || !nmStartingLesson.compareAndSet(false, true)) return
+        nmChangeLesson { chatId, epoch ->
+            val lessonId = io.github.nanomuse.coach.CoachConversationCoordinator.startInChat(
+                context, chatRepository, providerRepository, chatId, epoch)
+            if (lessonId != null && chatId == activeSessionId && epoch == io.github.nanomuse.coach.CoachRuntime.epoch.value) {
+                nmCoachShortcut(lessonId, null, context.getString(R.string.nm_coach_start))
+            }
+        }
+    }
+
+    // nanoMuse: 备课期间不锁住聊天；开课和结课互斥，未知错误保留操作入口。
+    private fun nmChangeLesson(action: suspend (String, Long) -> Unit) {
+        if (!nmCoachReady() || !nmStartingLesson.compareAndSet(false, true)) return
+        val chatId = activeSessionId
+        val epoch = io.github.nanomuse.coach.CoachRuntime.epoch.value
+        nmLessonFailure.value = null
         viewModelScope.launch {
             try {
-                val lessonId = withContext(Dispatchers.IO) {
-                    io.github.nanomuse.sync.ConversationSync.exclusive {
-                        val service = io.github.nanomuse.coach.CoachRuntime.service(context)
-                        val topic = service.topicForConversation(activeSessionId) ?: error("请重新打开当前专题")
-                        val scope = io.github.nanomuse.coach.CoachConversationScope(activeSessionId)
-                        // 与从教练页打开专题一致：先恢复暂停的当前课，暂停期间留下的原话才能整理进去；
-                        // 课程改版后锁定的旧课不恢复，由 start_lesson 按新标准开始新课。
-                        val current = topic.activeSessionId?.let { id -> service.state.value.sessions.find { it.id == id } }
-                        if (current?.status == "paused" && !current.requiresCourseReview && current.course.version ==
-                            service.state.value.tracks.find { it.course.id == current.course.id }?.course?.version) {
-                            val resumed = service.execute(io.github.nanomuse.coach.CoachCommand("resume_session",
-                                java.util.UUID.randomUUID().toString(), service.state.value.revision, current.id), scope = scope)
-                            check(resumed.success) { resumed.message }
-                        }
-                        val failure = io.github.nanomuse.coach.CoachConversationArchive.retryLocked(context, chatRepository, activeSessionId)
-                        check(failure == null) { failure.orEmpty() }
-                        val started = service.execute(io.github.nanomuse.coach.CoachCommand("start_lesson",
-                            java.util.UUID.randomUUID().toString(), service.state.value.revision, topic.id), scope = scope)
-                        check(started.success) { started.message }
-                        val lesson = service.state.value.sessions.single { it.id == started.targetId }
-                        if (lesson.status == "paused") {
-                            val resumed = service.execute(io.github.nanomuse.coach.CoachCommand("resume_session",
-                                java.util.UUID.randomUUID().toString(), service.state.value.revision, lesson.id), scope = scope)
-                            check(resumed.success) { resumed.message }
-                        }
-                        started.targetId
-                    }
-                }
+                action(chatId, epoch)
                 _nmCoachArchiveError.value = null
-                // 保存草稿优先；用户可用现有输入开始这一课，不能自动消费附件。
-                if (_inputText.value.isBlank() && _attachments.value.isEmpty() && _pastedTexts.value.isEmpty()) {
-                    nmSendCoachRequest(context.getString(R.string.nm_coach_start), lessonId)
-                }
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (failure: Exception) { _nmCoachArchiveError.value = failure.message ?: context.getString(R.string.nm_coach_failed) }
-            finally { nmStartingLesson.set(false) }
+            catch (failure: io.github.nanomuse.coach.CoachArchiveFailure) { _nmCoachArchiveError.value = failure.message }
+            catch (failure: Exception) { nmLessonFailure.value = failure.message ?: context.getString(R.string.nm_coach_failed) }
+            finally { nmStartingLesson.value = false }
         }
+    }
+
+    private fun nmCoachReady(): Boolean = sessionLoaded.value && !_isStreaming.value && !_isCompacting.value &&
+        _promptQueue.value.isEmpty() && pendingSendText == null && nmCoachRequest.value?.isRunning != true &&
+        nmAccountOperation.isCurrent() && nmIsCoachPractice()
+
+    /** nanoMuse: 仅发送当前练习的快捷指令，不消费草稿、附件或尚未确认的消息。 */
+    internal fun nmCoachShortcut(lessonId: String, feedbackId: String?, prompt: String) {
+        if (!nmCoachReady() || _inputText.value.isNotEmpty() || _attachments.value.isNotEmpty() || _pastedTexts.value.isNotEmpty()) return
+        val state = io.github.nanomuse.coach.CoachRuntime.service(context).state.value
+        if (!io.github.nanomuse.coach.CoachConversationCoordinator.acceptsShortcut(state, activeSessionId, lessonId, feedbackId)) return
+        nmLessonFailure.value = null
+        nmSendCoachRequest(prompt, lessonId)
     }
 
     /** nanoMuse: 显式教练请求不进入普通消息队列，失败保留领域中的原始回答。 */
@@ -1348,6 +1334,19 @@ class ChatViewModel(
         return nmPersonalRecordsAccess(userId, authorization)
             .denialReason(isReadOnly = true) == null
     }
+
+    // nanoMuse: check the calling grant on IO without walking mutable agent history while committing.
+    private var nmBotPrompted: io.github.nanomuse.coach.CoachTurnAuthorization? = null
+
+    private fun nmBotTurnCurrent(grant: io.github.nanomuse.coach.CoachTurnAuthorization?): Boolean =
+        grant != null && nmAccountOperation.isCurrent() && nmHeadlessDepth == 0 &&
+            nmScheduledRun == null && nmTaskDispatchId == null && grant.chatSessionId == activeSessionId &&
+            nmPersonalSessionVisible(grant.chatSessionId) &&
+            (context.applicationContext as? com.openminis.app.MinisApp)?.isAppForeground() == true &&
+            io.github.nanomuse.home.MainChat.isMain(context, grant.chatSessionId) &&
+            nmCoachTurns.currentAuthorization(grant.messageId) == grant &&
+            !nmCoachTurns.isCoachUser(grant.messageId) &&
+            _messages.value.lastOrNull { it.role == "user" && !it.isQueued }?.id == grant.messageId
 
     private val _stopStaleReadAloud = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
     val stopStaleReadAloud: SharedFlow<Unit> = _stopStaleReadAloud.asSharedFlow()
@@ -1605,6 +1604,9 @@ class ChatViewModel(
             todoEnabled = authorization != null && nmCoachTurns.currentAuthorization(authorization.messageId) == authorization && nmAccountOperation.isCurrent() && nmCoachAvailable() &&
                 io.github.nanomuse.home.MainChat.isMain(context, activeSessionId), // nanoMuse: 待办只在主聊天开放。
             personalRecordsRead = nmPersonalRecordsReadAvailable(authorization), // nanoMuse: 只读记录在当前用户普通聊天也可查询。
+            // nanoMuse: do not advertise bot creation to side chats, automation or unsaved turns.
+            botCreationEnabled = nmBotTurnCurrent(authorization) &&
+                nmPersonalRecordsAccess(authorization?.messageId, authorization).denialReason() == null,
         )
 
     /**
@@ -2064,21 +2066,9 @@ class ChatViewModel(
 
     // ── Session token usage (iOS parity: TokenUsageSheet data) ─────────────
 
-    /**
-     * Aggregated token usage for this session, computed from all persisted
-     * `token_usage` JSON rows. Mirrors iOS [sessionTokenStats].
-     *
-     * @param context the most recent [LLMUsage.latestContextTokens] — reflects
-     * how much of the model's context window was consumed at the last turn.
-     * @param loopCount number of agent loop iterations (approximated by
-     * max(tool_use blocks, assistant message count), matching iOS).
-     */
-    data class SessionTokenStats(
-        val input: Long,
-        val output: Long,
-        val cacheRead: Long,
-        val cacheWrite: Long,
-        val context: Int,
+    /** nanoMuse: 统计快照和会话整体循环估算。 */
+    internal data class SessionTokenStats(
+        val history: io.github.nanomuse.usage.UsageHistory,
         val loopCount: Int,
     )
 
@@ -2098,39 +2088,14 @@ class ChatViewModel(
         return ThinkingInfo(supported, enabled, levelText)
     }
 
-    /**
-     * Load session-level token aggregates from the database. Suspend so the
-     * Token Usage sheet can fetch on demand without keeping a live subscription
-     * — token data rarely changes mid-view, and we want to avoid reactive
-     * overhead per token chunk.
-     */
-    suspend fun loadSessionTokenStats(): SessionTokenStats {
+    /** nanoMuse: 只查当前会话，打开用量面板不会改变已载入的消息范围。 */
+    internal suspend fun loadSessionTokenStats(): SessionTokenStats {
         val sid = realSessionId.ifEmpty { sessionId }
-        if (sid.isEmpty()) return SessionTokenStats(0, 0, 0, 0, 0, 0)
-        nmLoadAllMessages() // nanoMuse: 统计整段对话
-        val usages = chatRepository.sessionTokenUsages(sid)
-        var input = 0L
-        var output = 0L
-        var cacheRead = 0L
-        var cacheWrite = 0L
-        var context = 0
-        for (json in usages) {
-            try {
-                val obj = org.json.JSONObject(json)
-                input += obj.optLong("inputTokens", 0L)
-                output += obj.optLong("outputTokens", 0L)
-                cacheRead += obj.optLong("cacheReadTokens", 0L)
-                cacheWrite += obj.optLong("cacheCreationTokens", 0L)
-                val ctx = obj.optInt("latestContextTokens", 0)
-                if (ctx > 0) context = ctx
-            } catch (_: Exception) { /* skip malformed row */ }
+        val dao = chatRepository.dao
+        return withContext(Dispatchers.Default) {
+            val history = io.github.nanomuse.usage.usageHistory(dao.nmSessionUsageRecords(sid))
+            SessionTokenStats(history, io.github.nanomuse.usage.estimateLoops(dao, sid))
         }
-        val snapshot = _messages.value
-        val assistantCount = snapshot.count { it.role == "assistant" }
-        val toolCalls = snapshot.filter { it.role == "assistant" }
-            .sumOf { msg -> msg.toolBlocks.count { it.kind != "text" && it.kind != "info" } }
-        val loops = maxOf(toolCalls, assistantCount)
-        return SessionTokenStats(input, output, cacheRead, cacheWrite, context, loops)
     }
 
     // [T-android-split-chat] toggleMemorySheet / dismissMemorySheet moved to ChatViewModelUiStateExt.kt.
@@ -5254,8 +5219,11 @@ class ChatViewModel(
             } ?: false
             else -> {
                 val groupId = providerRepository.defaultPrimaryGroupId
-                if (groupId != null && restoreFromBinding(JSONObject().put("type", "group").put("groupId", groupId).toString())) true
-                else applyNewChatDefaultModel()
+                // nanoMuse: 无人值守只继承默认组或真实的上次选择，不能自动转向最新添加的付费模型。
+                if (groupId != null) restoreFromBinding(JSONObject().put("type", "group").put("groupId", groupId).toString())
+                else providerRepository.lastUsedVisibleEntry()?.let { entry ->
+                    restoreFromBinding(JSONObject().put("type", "entry").put("entryId", entry.id).toString())
+                } ?: false
             }
         }
         if (!resolved || currentProvider == null || currentModel == null) return false
@@ -6337,16 +6305,17 @@ class ChatViewModel(
             try {
                 SessionConcurrencyManager.acquireSlot(activeSessionId)
                 AppLogger.debug(TAG_STREAM, "$label streamJob slot acquired")
-                SessionActivityTracker.setActive(activeSessionId, onStop = { cancelStream() }, brief = _messages.value.lastOrNull { it.role == "user" && !it.isQueued }?.content.orEmpty()) // nanoMuse: 每条任务独立展示请求摘要。
-                val activeFallbackStrategy = run {
-                    val groupId = _selectedGroupId.value
-                    groupId?.let { providerRepository.config.value.modelGroups.find { g -> g.id == it }?.fallbackStrategy }
-                        ?: com.openminis.app.data.model.FallbackStrategy.default
-                }
-                val fallbackProviders = buildFallbackProviders(launchedProvider)
+                val taskRun = startChatTask() // nanoMuse: 收尾只认本轮凭据。
                 try {
+                    val activeFallbackStrategy = run {
+                        val groupId = _selectedGroupId.value
+                        groupId?.let { providerRepository.config.value.modelGroups.find { g -> g.id == it }?.fallbackStrategy }
+                            ?: com.openminis.app.data.model.FallbackStrategy.default
+                    }
+                    val fallbackProviders = buildFallbackProviders(launchedProvider)
                     AppLogger.info(TAG_STREAM, "$label runAgentLoop CALL")
                     runAgentLoop(
+                        taskRun = taskRun, // nanoMuse
                         provider = launchedProvider,
                         systemPrompt = systemPrompt,
                         fallbackProviders = fallbackProviders,
@@ -6360,23 +6329,11 @@ class ChatViewModel(
                 } catch (e: Exception) {
                     AppLogger.error(TAG_STREAM, "$label runAgentLoop EXCEPTION ${e.javaClass.simpleName}: ${e.message}")
                     Log.e(TAG, "Agent loop error ($label)", e)
-                    setInlineError(e.message ?: "Unknown error")
-                    // T298: flag the upcoming setInactive() so the
-                    // background completion notifier renders the ❌
-                    // variant instead of a clean success.
-                    SessionActivityTracker.markStreamError(activeSessionId)
+                    setInlineError(taskRun, e.message ?: "Unknown error")
                 } finally {
                     AppLogger.info(TAG_STREAM, "$label streamJob FINALLY enter")
-                    // [T-android-overlay-reply-status-34599] Surface
-                    // the assistant's most recent reply text to the
-                    // overlay BEFORE setInactive so the post-completion
-                    // overlay state (no-running, has-outcome) carries a
-                    // non-null excerpt. Reading _messages here is safe:
-                    // we're in the finally block of the agent loop and
-                    // the stream has already flushed its last delta.
-                    publishOverlayReplyExcerpt(activeSessionId)
-                    SessionActivityTracker.setInactive(activeSessionId)
-                    SessionConcurrencyManager.releaseSlot(activeSessionId)
+                    SessionActivityTracker.finishChat(taskRun, isCancelled = !isActive) // nanoMuse: 旧回调不能结算新任务。
+                    SessionConcurrencyManager.releaseSlot(taskRun.sessionId)
                     AppLogger.info(TAG_STREAM, "$label streamJob FINALLY exit")
                 }
             } catch (e: CancellationException) {
@@ -6905,6 +6862,7 @@ class ChatViewModel(
      * Mirrors iOS AIChatViewModel.drainQueuedPrompts().
      */
     private suspend fun drainQueuedPrompts(
+        taskRun: ChatTaskRun, // nanoMuse: 由当前聊天任务持有，排队请求重新判断。
         provider: LLMProvider,
         systemPrompt: String?,
         fallbackProviders: List<FallbackCandidate>,
@@ -6986,6 +6944,7 @@ class ChatViewModel(
 
             try {
                 runAgentLoop(
+                    taskRun = taskRun, // nanoMuse
                     provider = provider,
                     systemPrompt = systemPrompt,
                     fallbackProviders = fallbackProviders,
@@ -7001,7 +6960,7 @@ class ChatViewModel(
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Agent loop (queued-drain) error", e)
-                setInlineError(e.message ?: "Unknown error")
+                setInlineError(taskRun, e.message ?: "Unknown error")
                 break
             }
         }
@@ -7731,21 +7690,22 @@ class ChatViewModel(
                     // Acquire concurrency slot (suspends if at max)
                     SessionConcurrencyManager.acquireSlot(activeSessionId)
                     AppLogger.debug(TAG_STREAM, "send streamJob slot acquired")
-                    SessionActivityTracker.setActive(activeSessionId, onStop = { cancelStream() }, brief = _messages.value.lastOrNull { it.role == "user" && !it.isQueued }?.content.orEmpty()) // nanoMuse: 每条任务独立展示请求摘要。
-
-                    // Resolve the active group's fallback strategy
-                    val activeFallbackStrategy = run {
-                        val groupId = _selectedGroupId.value
-                        groupId?.let { providerRepository.config.value.modelGroups.find { g -> g.id == it }?.fallbackStrategy }
-                            ?: com.openminis.app.data.model.FallbackStrategy.default
-                    }
-
-                    // Build full fallback provider list upfront (mirrors iOS triedEntries approach)
-                    val fallbackProviders = buildFallbackProviders(provider)
-
+                    val taskRun = startChatTask() // nanoMuse: 收尾只认本轮凭据。
                     try {
+
+                        // Resolve the active group's fallback strategy
+                        val activeFallbackStrategy = run {
+                            val groupId = _selectedGroupId.value
+                            groupId?.let { providerRepository.config.value.modelGroups.find { g -> g.id == it }?.fallbackStrategy }
+                                ?: com.openminis.app.data.model.FallbackStrategy.default
+                        }
+
+                        // Build full fallback provider list upfront (mirrors iOS triedEntries approach)
+                        val fallbackProviders = buildFallbackProviders(provider)
+
                         AppLogger.info(TAG_STREAM, "send runAgentLoop CALL")
                         runAgentLoop(
+                            taskRun = taskRun, // nanoMuse
                             provider = provider,
                             systemPrompt = systemPrompt,
                             fallbackProviders = fallbackProviders,
@@ -7756,7 +7716,7 @@ class ChatViewModel(
                         nmAfterTurn() // nanoMuse: the first conversation steps forward when a turn completes
                         // Drain any prompts the user queued while this loop was running.
                         // Skipped on cancel: cancelled job won't reach here.
-                        drainQueuedPrompts(provider, systemPrompt, fallbackProviders, activeFallbackStrategy)
+                        drainQueuedPrompts(taskRun, provider, systemPrompt, fallbackProviders, activeFallbackStrategy)
                         AppLogger.info(TAG_STREAM, "send drainQueuedPrompts RETURN")
                     } catch (e: CancellationException) {
                         AppLogger.info(TAG_STREAM, "send runAgentLoop CANCELLED")
@@ -7764,21 +7724,11 @@ class ChatViewModel(
                     } catch (e: Exception) {
                         AppLogger.error(TAG_STREAM, "send runAgentLoop EXCEPTION ${e.javaClass.simpleName}: ${e.message}")
                         Log.e(TAG, "Agent loop error (all fallbacks exhausted)", e)
-                        setInlineError(e.message ?: "Unknown error")
-                        // T298: completion notifier should show the ❌ variant.
-                        SessionActivityTracker.markStreamError(activeSessionId)
+                        setInlineError(taskRun, e.message ?: "Unknown error")
                     } finally {
                         AppLogger.info(TAG_STREAM, "send streamJob FINALLY enter")
-                        // [T-android-overlay-reply-status-34599] Surface
-                        // the assistant's most recent reply text to the
-                        // overlay BEFORE setInactive so the post-completion
-                        // overlay state (no-running, has-outcome) carries a
-                        // non-null excerpt. Reading _messages here is safe:
-                        // we're in the finally block of the agent loop and
-                        // the stream has already flushed its last delta.
-                        publishOverlayReplyExcerpt(activeSessionId)
-                        SessionActivityTracker.setInactive(activeSessionId)
-                        SessionConcurrencyManager.releaseSlot(activeSessionId)
+                        SessionActivityTracker.finishChat(taskRun, isCancelled = !isActive) // nanoMuse: 旧回调不能结算新任务。
+                        SessionConcurrencyManager.releaseSlot(taskRun.sessionId)
                         AppLogger.info(TAG_STREAM, "send streamJob FINALLY exit")
                     }
                 } catch (e: CancellationException) {
@@ -7832,7 +7782,9 @@ class ChatViewModel(
      *  is not implicitly cleared by isStreaming=false. */
     private var nmErrorWrite: kotlinx.coroutines.Job? = null // nanoMuse: 重试先取消过期错误写入。
 
-    private fun setInlineError(errorText: String) {
+    private fun setInlineError(taskRun: ChatTaskRun, errorText: String) {
+        if (!SessionActivityTracker.ownsChat(taskRun)) return // nanoMuse: 不给重试消息附上旧错误。
+        taskRun.fail() // nanoMuse: 失败只记录到当前执行，不污染下一次重试。
         // [T-error-persist-android] Never let an empty/blank error string reach
         // the banner. The UI gate is `message.error?.let { … }` — a non-null ""
         // would render an EMPTY error banner, and (now that errors persist) it
@@ -7858,11 +7810,12 @@ class ChatViewModel(
             lastAssistantIdx = msgs.lastIndex
         }
         val msg = msgs[lastAssistantIdx]
-        msgs[lastAssistantIdx] = msg.copy(error = safeError, isStreaming = false, isAwaitingModelResponse = false)
+        // nanoMuse: 参数还在生成的工具没有执行，失败后不留下持续旋转的预览。
+        msgs[lastAssistantIdx] = msg.copy(error = safeError, isStreaming = false, isAwaitingModelResponse = false,
+            toolBlocks = msg.toolBlocks.filterNot { it.kind == "tool_use" && it.toolStatus == ToolBlockStatus.STREAMING })
         _messages.value = msgs
         val sid = realSessionId.ifEmpty { sessionId }
         val userId = msgs.getOrNull(userIndex)?.id ?: return
-        if (SessionActivityTracker.isActive(sid)) SessionActivityTracker.markStreamError(sid) // nanoMuse: 失败的任务不显示为绿色完成。
         val dbIds = msg.sourceDbIds
         nmErrorWrite?.cancel()
         nmErrorWrite = viewModelScope.launch {
@@ -8125,16 +8078,17 @@ class ChatViewModel(
                 try {
                     SessionConcurrencyManager.acquireSlot(activeSessionId)
                     AppLogger.debug(TAG_STREAM, "retryLast streamJob slot acquired")
-                    SessionActivityTracker.setActive(activeSessionId, onStop = { cancelStream() }, brief = _messages.value.lastOrNull { it.role == "user" && !it.isQueued }?.content.orEmpty()) // nanoMuse: 每条任务独立展示请求摘要。
-                    val activeFallbackStrategy = run {
-                        val groupId = _selectedGroupId.value
-                        groupId?.let { providerRepository.config.value.modelGroups.find { g -> g.id == it }?.fallbackStrategy }
-                            ?: com.openminis.app.data.model.FallbackStrategy.default
-                    }
-                    val fallbackProviders = buildFallbackProviders(provider)
+                    val taskRun = startChatTask() // nanoMuse: 收尾只认本轮凭据。
                     try {
+                        val activeFallbackStrategy = run {
+                            val groupId = _selectedGroupId.value
+                            groupId?.let { providerRepository.config.value.modelGroups.find { g -> g.id == it }?.fallbackStrategy }
+                                ?: com.openminis.app.data.model.FallbackStrategy.default
+                        }
+                        val fallbackProviders = buildFallbackProviders(provider)
                         AppLogger.info(TAG_STREAM, "retryLast runAgentLoop CALL")
                         runAgentLoop(
+                            taskRun = taskRun, // nanoMuse
                             provider = provider,
                             systemPrompt = systemPrompt,
                             fallbackProviders = fallbackProviders,
@@ -8143,7 +8097,7 @@ class ChatViewModel(
                         )
                         AppLogger.info(TAG_STREAM, "retryLast runAgentLoop RETURN normal")
                         nmAfterTurn() // nanoMuse
-                        drainQueuedPrompts(provider, systemPrompt, fallbackProviders, activeFallbackStrategy)
+                        drainQueuedPrompts(taskRun, provider, systemPrompt, fallbackProviders, activeFallbackStrategy)
                         AppLogger.info(TAG_STREAM, "retryLast drainQueuedPrompts RETURN")
                     } catch (e: CancellationException) {
                         AppLogger.info(TAG_STREAM, "retryLast runAgentLoop CANCELLED")
@@ -8151,21 +8105,11 @@ class ChatViewModel(
                     } catch (e: Exception) {
                         AppLogger.error(TAG_STREAM, "retryLast runAgentLoop EXCEPTION ${e.javaClass.simpleName}: ${e.message}")
                         Log.e(TAG, "Agent loop error (retryLast)", e)
-                        setInlineError(e.message ?: "Unknown error")
-                        // T298: completion notifier should show the ❌ variant.
-                        SessionActivityTracker.markStreamError(activeSessionId)
+                        setInlineError(taskRun, e.message ?: "Unknown error")
                     } finally {
                         AppLogger.info(TAG_STREAM, "retryLast streamJob FINALLY enter")
-                        // [T-android-overlay-reply-status-34599] Surface
-                        // the assistant's most recent reply text to the
-                        // overlay BEFORE setInactive so the post-completion
-                        // overlay state (no-running, has-outcome) carries a
-                        // non-null excerpt. Reading _messages here is safe:
-                        // we're in the finally block of the agent loop and
-                        // the stream has already flushed its last delta.
-                        publishOverlayReplyExcerpt(activeSessionId)
-                        SessionActivityTracker.setInactive(activeSessionId)
-                        SessionConcurrencyManager.releaseSlot(activeSessionId)
+                        SessionActivityTracker.finishChat(taskRun, isCancelled = !isActive) // nanoMuse: 旧回调不能结算新任务。
+                        SessionConcurrencyManager.releaseSlot(taskRun.sessionId)
                         AppLogger.info(TAG_STREAM, "retryLast streamJob FINALLY exit")
                     }
                 } catch (e: CancellationException) {
@@ -8603,6 +8547,7 @@ class ChatViewModel(
     }
 
     private suspend fun runAgentLoop(
+        taskRun: ChatTaskRun, // nanoMuse: 由当前聊天任务持有，排队请求重新判断。
         provider: LLMProvider,
         systemPrompt: String?,
         fallbackProviders: List<FallbackCandidate> = emptyList(),
@@ -8610,6 +8555,7 @@ class ChatViewModel(
         userOrigin: io.github.nanomuse.coach.UserTurnOrigin? = null,
         initialAuthorization: io.github.nanomuse.coach.CoachTurnAuthorization? = null,
     ) {
+        taskRun.beginAttempt() // nanoMuse: 清除排队前一条消息的结果。
         nmAccountOperation.requireCurrent() // nanoMuse: 包括取消清理或旧页面重新派发。
         // nanoMuse: 取消后的旧循环不得重新取得授权，收尾固定到本循环的请求与用户代次。
         if (!kotlinx.coroutines.currentCoroutineContext().isActive) throw CancellationException()
@@ -9094,6 +9040,7 @@ class ChatViewModel(
             var nmUnfinishedRetries = 0
             // nanoMuse: 重试或换模型后，上一次尝试的编号、推理内容和结束状态都不再有效。
             fun nmResetAttempt() {
+                taskRun.beginAttempt() // nanoMuse: 换模型时丢弃前一次尝试的部分正文。
                 dedupeStartCounts.clear()
                 dedupeCompleteCounts.clear()
                 inFlightRenamedId.clear()
@@ -9229,6 +9176,7 @@ class ChatViewModel(
                         // T307: append-only on the StringBuilder; .toString()
                         // is taken once below at flush time, not per delta.
                         turnTextSb.append(chunk.text)
+                        taskRun.noteText(chunk.text) // nanoMuse: 只计模型正文，忽略推理和工具输入。
                         // Append to the trailing text block — or open a new one if the last
                         // block isn't a text block (i.e. a tool call or thinking was in between).
                         // This preserves the chronological interleaving of text and tool calls
@@ -9800,6 +9748,11 @@ class ChatViewModel(
                 }
             }  // end while (!collectDone)
 
+            // nanoMuse: 模型在参数生成中途达到上限时，保留文字，去掉未执行的预览，避免作为空调用存入历史。
+            allToolBlocks.subList(turnStartBlockIndex, allToolBlocks.size).removeAll {
+                it.kind == "tool_use" && it.toolStatus == ToolBlockStatus.STREAMING
+            }
+
             // T307: materialise the per-turn StringBuilder ONCE at the
             // turn boundary. After this point everything is plain String
             // semantics — `turnText` participates in cross-turn accumulation
@@ -9858,8 +9811,9 @@ class ChatViewModel(
                 }
                 val turnParts = buildTurnParts(allToolBlocks, turnStartBlockIndex, toolInputMap)
                 val blockMeta = allToolBlocks.filter { it.kind == "tool_use" }.associateBy { it.id }
-                val nmIsFinalTeaching = io.github.nanomuse.chat.isFinalReplyReady(turnFinishReason, turnText,
-                    allToolBlocks.any { it.kind == "tool_use" && it.toolStatus in setOf(ToolBlockStatus.PENDING, ToolBlockStatus.RUNNING, ToolBlockStatus.STREAMING) })
+                val hasPendingTools = allToolBlocks.any { it.kind == "tool_use" && it.toolStatus in setOf(
+                    ToolBlockStatus.PENDING, ToolBlockStatus.RUNNING, ToolBlockStatus.STREAMING) }
+                val nmIsFinalTeaching = io.github.nanomuse.chat.isFinalReplyReady(turnFinishReason, turnText, hasPendingTools)
                 val nmFinalDbId = persistAssistantTurn(turnParts, lastUsage, turnReasoningContent, blockMeta,
                     coachArchiveText = turnText.takeIf { nmIsFinalTeaching && nmIsCoachPractice() && nmScheduledRun == null && nmTaskDispatchId == null },
                     imageNotes = nmPendingImageBlock) // nanoMuse: 说明与该子轮一起保存。
@@ -9890,7 +9844,7 @@ class ChatViewModel(
                 // below (system-reminder retry, then the empty-response hint),
                 // which already covers it well — re-routing it here would lose
                 // that recovery.
-                if (turnFinishReason == null && hasVisibleContent) {
+                if (!nmStreamEnded && turnFinishReason == null && hasVisibleContent) { // nanoMuse: 仅有结束标记也已正常完成。
                     AppLogger.warning(
                         TAG_STREAM,
                         "stream closed without a finish reason after ${accumulatedText.length} chars — " +
@@ -9898,7 +9852,7 @@ class ChatViewModel(
                     )
                     withContext(Dispatchers.Main) {
                         setInlineError(
-                            context.getString(R.string.chat_error_stream_dropped_partial),
+                            taskRun, context.getString(R.string.chat_error_stream_dropped_partial),
                         )
                     }
                     // [T-android-group-pause-badge-restamp] A LIVE interruption just
@@ -9970,11 +9924,12 @@ class ChatViewModel(
                         else ->
                             context.getString(R.string.error_empty_response_generic)
                     }
-                    withContext(Dispatchers.Main) { setInlineError(hint) }
+                    withContext(Dispatchers.Main) { setInlineError(taskRun, hint) }
                 }
                 // nanoMuse: 过程文字可能在很久以后才出现工具，不能用等待时长推测最终答案。
-                if (io.github.nanomuse.chat.isFinalReplyReady(turnFinishReason, turnText,
-                    allToolBlocks.any { it.kind == "tool_use" && it.toolStatus in setOf(ToolBlockStatus.PENDING, ToolBlockStatus.RUNNING, ToolBlockStatus.STREAMING) })) {
+                // nanoMuse: 本轮终止事件和最终正文必须同时存在，不能把已执行的工具算成答案。
+                taskRun.endReply(turnFinishReason, nmStreamEnded, turnText, hasPendingTools)
+                if (nmIsFinalTeaching) {
                     kotlinx.coroutines.currentCoroutineContext().let { current -> if (!current.isActive) throw kotlinx.coroutines.CancellationException() }
                     nmFinalDbId?.let { nmArchiveCoachMessage(it, "assistant", turnText) }
                     _finalReplies.emit(
@@ -9992,6 +9947,7 @@ class ChatViewModel(
                 loopExitedNormally = true
                 break
             }
+            taskRun.beginAttempt() // nanoMuse: 此处只有工具请求，没有可交付的最终正文。
             AppLogger.info(TAG_STREAM, "runAgentLoop turn=$turn dispatching ${toolCalls.size} tool call(s), continuing")
 
             // [T-android-session-last-message-live-tool-call] Push a live
@@ -10038,10 +9994,12 @@ class ChatViewModel(
                 // Mutates `args` in place; downstream argsStr and preflight see
                 // the repaired payload. Mirrors iOS repairToolArgs in
                 // AIChatViewModel.swift.
+                // nanoMuse: reject repaired writes and keep private role instructions out of repair logs.
+                val nmBotCall = name == io.github.nanomuse.bots.BotCreationTool.NAME
                 val repairs = com.openminis.app.provider.ToolJsonRepair.repair(
                     name, args, toolInputChunkRings[id]?.lastOrNull(), agentTools(nmLoop.authorization),
                 )
-                if (repairs.isNotEmpty()) {
+                if (!nmBotCall && repairs.isNotEmpty()) {
                     AppLogger.warning(
                         "ToolPreflight",
                         "[ToolRepair] REPAIRED tool=$name id=$id strategies=[${repairs.joinToString(", ")}] " +
@@ -10151,7 +10109,10 @@ class ChatViewModel(
                 // AIChatViewModel.swift. Synthesizes a tool_result error so the
                 // model can self-correct on the next turn without us spawning
                 // shells or touching the filesystem on `{}` args.
-                val preflightError = preflightValidateToolCall(name, args, agentTools(nmLoop.authorization))
+                // nanoMuse: a partial role or a repaired field is not a valid creation request.
+                val preflightError = if (nmBotCall && repairs.isNotEmpty()) {
+                    "Bot arguments were altered in transit. Nothing was saved."
+                } else preflightValidateToolCall(name, args, agentTools(nmLoop.authorization))
                 if (preflightError != null) {
                     // nanoMuse: 格式校验也会在工具分发前失败，教练界面必须得到失败状态。
                     if (name in setOf(io.github.nanomuse.coach.CoachAgentBridge.QUERY, io.github.nanomuse.coach.CoachAgentBridge.COMMAND)) {
@@ -10162,7 +10123,8 @@ class ChatViewModel(
                             nmCoachRequests.toolFailure(user.id, "invalid_tool_arguments", preflightError)
                         }
                     }
-                    val chunkRing: List<String> = toolInputChunkRings.remove(id) ?: emptyList()
+                    // nanoMuse: do not log chunks of private bot instructions.
+                    val chunkRing: List<String> = toolInputChunkRings.remove(id)?.takeUnless { nmBotCall } ?: emptyList()
                     AppLogger.warning(
                         "ToolPreflight",
                         "BLOCKED tool=$name id=$id reason=\"$preflightError\" " +
@@ -10181,7 +10143,10 @@ class ChatViewModel(
                     // strings.xml refactor in other sessions. Promote to a
                     // localized R.string entry in a follow-up if needed.
                     val uiMessage = "Blocked invalid tool call"
-                    val modelMessage = "Error: Tool call rejected before execution. $preflightError The arguments your client sent were empty or missing required fields — re-issue the call with all required parameters filled in. Do not retry with the same empty arguments."
+                    // nanoMuse: a missing name or purpose must come from the person.
+                    val modelMessage = if (nmBotCall) {
+                        "Error: $preflightError No bot was saved. Ask only for missing information. Do not invent or retry."
+                    } else "Error: Tool call rejected before execution. $preflightError The arguments your client sent were empty or missing required fields — re-issue the call with all required parameters filled in. Do not retry with the same empty arguments."
                     val blockIdxPre = allToolBlocks.indexOfFirst { it.id == id }
                     if (blockIdxPre >= 0) {
                         val elapsedPre = System.currentTimeMillis() - allToolBlocks[blockIdxPre].startTimeMs
@@ -10206,9 +10171,10 @@ class ChatViewModel(
                     continue
                 }
 
-                android.util.Log.d("ToolChain[VM]", "[turn=$turn] executeTool START name=$name args=${argsStr.take(200)}")
+                // nanoMuse: exclude private bot names and instructions from dispatch logs.
+                if (!nmBotCall) android.util.Log.d("ToolChain[VM]", "[turn=$turn] executeTool START name=$name args=${argsStr.take(200)}")
                 val result = executeTool(name, argsStr, id, allToolBlocks, assistantId, accumulatedText)
-                android.util.Log.d("ToolChain[VM]", "[turn=$turn] executeTool END name=$name success=${result.success} title=${result.toolTitle} outputLen=${result.output.length} output=${result.output.take(200)}")
+                if (!nmBotCall) android.util.Log.d("ToolChain[VM]", "[turn=$turn] executeTool END name=$name success=${result.success} title=${result.toolTitle} outputLen=${result.output.length} output=${result.output.take(200)}")
 
                 // Record post-execution. WARNING text is appended to the tool
                 // result so the model sees it on its next turn. No block here —
@@ -10248,7 +10214,7 @@ class ChatViewModel(
                     } else {
                         result.output
                     }
-                    val finalContent = if (existingContent.length > resultContent.length) existingContent else resultContent
+                    val finalContent = if (!nmBotCall && existingContent.length > resultContent.length) existingContent else resultContent // nanoMuse: use the receipt, not streamed arguments.
                     // [T-truncated-args-visibility #119] A call built from
                     // truncated args must not render as a clean success — that
                     // silence is the reported bug. Show it with the same weight
@@ -10523,6 +10489,19 @@ class ChatViewModel(
         val toolTitle = try { JSONObject(argsJson).optString("tool_title", name) } catch (_: Exception) { name }
 
         return when (name) {
+            // nanoMuse: capture the calling loop, never borrow authorization from a newer turn.
+            io.github.nanomuse.bots.BotCreationTool.NAME -> {
+                val loop = kotlinx.coroutines.currentCoroutineContext()[io.github.nanomuse.coach.CoachRequestLoop]
+                val grant = loop?.authorization
+                val userId = loop?.userId
+                io.github.nanomuse.bots.BotCreationTool.execute(context, argsJson, nmAccountOperation,
+                    access = { nmPersonalRecordsAccess(userId, grant) },
+                    current = { nmBotTurnCurrent(grant) },
+                    claim = {
+                        if (grant == null || nmBotPrompted == grant) false
+                        else { nmBotPrompted = grant; true }
+                    })
+            }
             // nanoMuse: 教练只通过明确工具修改共享状态，普通Markdown不会触发命令。
             io.github.nanomuse.coach.CoachAgentBridge.QUERY,
             io.github.nanomuse.coach.CoachAgentBridge.COMMAND -> executeCoachTool(name, argsJson, assistantId)
@@ -12858,21 +12837,10 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
         val folder: String?,
     )
 
-    /**
-     * [T-android-overlay-reply-status-34599] Pull the most recent
-     * assistant text out of `_messages` and hand it to
-     * [SessionActivityTracker.publishLastReply]. The tracker truncates
-     * to a fixed-width excerpt and pairs it with [sessionId] so the
-     * floating overlay can render a "tap to open this chat" capsule
-     * after the stream completes. No-op when no assistant message has
-     * content yet (e.g. fail during the very first turn).
-     */
-    private fun publishOverlayReplyExcerpt(sessionId: String) {
-        val snapshot = _messages.value
-        val text = snapshot.asReversed().firstOrNull { msg ->
-            msg.role == "assistant" && msg.content.isNotBlank()
-        }?.content
-        SessionActivityTracker.publishLastReply(sessionId, text)
+    /** nanoMuse: 用当前用户请求启动计时，不从聊天历史反推执行结果。 */
+    private fun startChatTask(): ChatTaskRun {
+        val brief = _messages.value.lastOrNull { it.role == "user" && !it.isQueued }?.content.orEmpty()
+        return SessionActivityTracker.startChat(activeSessionId, brief) { cancelStream() }
     }
 
     fun cancelStream() {
@@ -12895,15 +12863,11 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
         // doesn't run until then — meanwhile RPC chat.session.status would
         // still report isRunning=true and the user thinks the stop button
         // did nothing.
-        // [T-android-overlay-reply-status-34599] User-initiated cancel:
-        // surface any reply we already streamed + tag outcome as
-        // Cancelled so the overlay's glyph reflects the actual end
-        // state (⊘) instead of carrying over the prior tool's outcome.
-        publishOverlayReplyExcerpt(activeSessionId)
+        // nanoMuse: 取消时保留聊天内容，不取上一轮回答作为悬浮窗摘要。
         SessionActivityTracker.clearToolRunning(com.openminis.app.service.ToolOutcome.Cancelled)
-        SessionActivityTracker.setInactive(activeSessionId)
+        SessionActivityTracker.setInactive(activeSessionId, isCancelled = true) // nanoMuse: 主动停止不等于完成。
         if (isDraft && realSessionId.isNotEmpty() && activeSessionId != sessionId) {
-            SessionActivityTracker.setInactive(sessionId)
+            SessionActivityTracker.setInactive(sessionId, isCancelled = true) // nanoMuse: 同时处理草稿会话。
         }
         // Stop whichever shell the agent loop is actually dispatching against.
         // Before `ensureSession()` that is the draft id; after, the real id.
@@ -13006,18 +12970,19 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
                 try {
                     SessionConcurrencyManager.acquireSlot(activeSessionId)
                     AppLogger.debug(TAG_STREAM, "resumeQueueAfterCancel streamJob slot acquired")
-                    SessionActivityTracker.setActive(activeSessionId, onStop = { cancelStream() }, brief = _messages.value.lastOrNull { it.role == "user" && !it.isQueued }?.content.orEmpty()) // nanoMuse: 每条任务独立展示请求摘要。
-
-                    val activeFallbackStrategy = run {
-                        val groupId = _selectedGroupId.value
-                        groupId?.let { providerRepository.config.value.modelGroups.find { g -> g.id == it }?.fallbackStrategy }
-                            ?: com.openminis.app.data.model.FallbackStrategy.default
-                    }
-                    val fallbackProviders = buildFallbackProviders(provider)
-
+                    val taskRun = startChatTask() // nanoMuse: 收尾只认本轮凭据。
                     try {
+
+                        val activeFallbackStrategy = run {
+                            val groupId = _selectedGroupId.value
+                            groupId?.let { providerRepository.config.value.modelGroups.find { g -> g.id == it }?.fallbackStrategy }
+                                ?: com.openminis.app.data.model.FallbackStrategy.default
+                        }
+                        val fallbackProviders = buildFallbackProviders(provider)
+
                         AppLogger.info(TAG_STREAM, "resumeQueueAfterCancel drainQueuedPrompts CALL")
                         drainQueuedPrompts(
+                            taskRun = taskRun, // nanoMuse
                             provider = provider,
                             systemPrompt = systemPrompt,
                             fallbackProviders = fallbackProviders,
@@ -13030,19 +12995,11 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
                     } catch (e: Exception) {
                         AppLogger.error(TAG_STREAM, "resumeQueueAfterCancel drain EXCEPTION ${e.javaClass.simpleName}: ${e.message}")
                         Log.e(TAG, "Queued drain error (resumeQueueAfterCancel)", e)
-                        setInlineError(e.message ?: "Unknown error")
+                        setInlineError(taskRun, e.message ?: "Unknown error")
                     } finally {
                         AppLogger.info(TAG_STREAM, "resumeQueueAfterCancel streamJob FINALLY enter")
-                        // [T-android-overlay-reply-status-34599] Surface
-                        // the assistant's most recent reply text to the
-                        // overlay BEFORE setInactive so the post-completion
-                        // overlay state (no-running, has-outcome) carries a
-                        // non-null excerpt. Reading _messages here is safe:
-                        // we're in the finally block of the agent loop and
-                        // the stream has already flushed its last delta.
-                        publishOverlayReplyExcerpt(activeSessionId)
-                        SessionActivityTracker.setInactive(activeSessionId)
-                        SessionConcurrencyManager.releaseSlot(activeSessionId)
+                        SessionActivityTracker.finishChat(taskRun, isCancelled = !isActive) // nanoMuse: 旧回调不能结算新任务。
+                        SessionConcurrencyManager.releaseSlot(taskRun.sessionId)
                         AppLogger.info(TAG_STREAM, "resumeQueueAfterCancel streamJob FINALLY exit")
                     }
                 } catch (e: CancellationException) {
@@ -13302,17 +13259,18 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
                 try {
                     SessionConcurrencyManager.acquireSlot(activeSessionId)
                     AppLogger.debug(TAG_STREAM, "resume streamJob slot acquired")
-                    SessionActivityTracker.setActive(activeSessionId, onStop = { cancelStream() }, brief = _messages.value.lastOrNull { it.role == "user" && !it.isQueued }?.content.orEmpty()) // nanoMuse: 每条任务独立展示请求摘要。
-                    val activeFallbackStrategy = run {
-                        val groupId = _selectedGroupId.value
-                        groupId?.let {
-                            providerRepository.config.value.modelGroups.find { g -> g.id == it }?.fallbackStrategy
-                        } ?: com.openminis.app.data.model.FallbackStrategy.default
-                    }
-                    val fallbackProviders = buildFallbackProviders(provider)
+                    val taskRun = startChatTask() // nanoMuse: 收尾只认本轮凭据。
                     try {
+                        val activeFallbackStrategy = run {
+                            val groupId = _selectedGroupId.value
+                            groupId?.let {
+                                providerRepository.config.value.modelGroups.find { g -> g.id == it }?.fallbackStrategy
+                            } ?: com.openminis.app.data.model.FallbackStrategy.default
+                        }
+                        val fallbackProviders = buildFallbackProviders(provider)
                         AppLogger.info(TAG_STREAM, "resume runAgentLoop CALL")
                         runAgentLoop(
+                            taskRun = taskRun, // nanoMuse
                             provider = provider,
                             systemPrompt = systemPrompt,
                             fallbackProviders = fallbackProviders,
@@ -13321,7 +13279,7 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
                         )
                         AppLogger.info(TAG_STREAM, "resume runAgentLoop RETURN normal")
                         nmAfterTurn() // nanoMuse
-                        drainQueuedPrompts(provider, systemPrompt, fallbackProviders, activeFallbackStrategy)
+                        drainQueuedPrompts(taskRun, provider, systemPrompt, fallbackProviders, activeFallbackStrategy)
                         AppLogger.info(TAG_STREAM, "resume drainQueuedPrompts RETURN")
                     } catch (e: CancellationException) {
                         AppLogger.info(TAG_STREAM, "resume runAgentLoop CANCELLED")
@@ -13329,19 +13287,11 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
                     } catch (e: Exception) {
                         AppLogger.error(TAG_STREAM, "resume runAgentLoop EXCEPTION ${e.javaClass.simpleName}: ${e.message}")
                         Log.e(TAG, "Agent loop error (resume)", e)
-                        setInlineError(e.message ?: "Unknown error")
+                        setInlineError(taskRun, e.message ?: "Unknown error")
                     } finally {
                         AppLogger.info(TAG_STREAM, "resume streamJob FINALLY enter")
-                        // [T-android-overlay-reply-status-34599] Surface
-                        // the assistant's most recent reply text to the
-                        // overlay BEFORE setInactive so the post-completion
-                        // overlay state (no-running, has-outcome) carries a
-                        // non-null excerpt. Reading _messages here is safe:
-                        // we're in the finally block of the agent loop and
-                        // the stream has already flushed its last delta.
-                        publishOverlayReplyExcerpt(activeSessionId)
-                        SessionActivityTracker.setInactive(activeSessionId)
-                        SessionConcurrencyManager.releaseSlot(activeSessionId)
+                        SessionActivityTracker.finishChat(taskRun, isCancelled = !isActive) // nanoMuse: 旧回调不能结算新任务。
+                        SessionConcurrencyManager.releaseSlot(taskRun.sessionId)
                         AppLogger.info(TAG_STREAM, "resume streamJob FINALLY exit")
                     }
                 } catch (e: CancellationException) {
@@ -13599,6 +13549,8 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
                                 toolArgs = toolInput,
                                 content = result?.output?.lines()?.takeLast(80)?.joinToString("\n") ?: "",
                                 toolStatus = when {
+                                    // nanoMuse: a request without a matching result is not a save receipt.
+                                    result == null && value.optString("name") == io.github.nanomuse.bots.BotCreationTool.NAME -> ToolBlockStatus.FAILED
                                     result == null -> ToolBlockStatus.SUCCESS
                                     !result.success && (
                                         result.output.startsWith(CANCELLED_MARKER) ||

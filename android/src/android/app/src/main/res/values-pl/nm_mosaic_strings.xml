@@ -1,8 +1,36 @@
 <resources>
     <string name="nm_mosaic_day_empty_body">Zdjęcie, refleksja lub wykonany nawyk wypełnia jedną chmurę. Pozostałe mogą zostać puste.</string>
     <string name="nm_mosaic_action_text">Refleksja</string>
-    <string name="nm_mosaic_photo_hint">Dodaj zdjęcie lub zapisz refleksję.</string>
+    <string name="nm_mosaic_photo_hint">Dodaj jedno lub kilka zdjęć albo zapisz tylko refleksję.</string>
     <string name="nm_mosaic_text_label">Refleksja</string>
     <string name="nm_mosaic_text_hint">Czego udało się nauczyć lub co zwróciło twoją uwagę?</string>
     <string name="nm_mosaic_err_empty">Najpierw dodaj zdjęcie lub refleksję.</string>
+    <string name="nm_mosaic_gallery_title">Galeria zdjęć</string>
+    <string name="nm_mosaic_gallery_open">Otwórz wpis</string>
+    <string name="nm_mosaic_uncategorized">Bez kategorii</string>
+    <string name="nm_mosaic_tag_add">Dodaj tag</string>
+    <string name="nm_mosaic_tag_rename">Zmień nazwę tagu</string>
+    <string name="nm_mosaic_tag_name">Nazwa tagu</string>
+    <string name="nm_mosaic_tag_assign">Tagi zdjęcia</string>
+    <string name="nm_mosaic_tag_empty">Utwórz tag, aby oznaczyć zdjęcie.</string>
+    <string name="nm_mosaic_gallery_all">Wszystkie zdjęcia</string>
+    <string name="nm_mosaic_gallery_empty">Brak zdjęć do wyświetlenia.</string>
+    <string name="nm_mosaic_gallery_back">Wróć do Mosaic</string>
+    <string name="nm_mosaic_photo_add">Dodaj zdjęcia</string>
+    <string name="nm_mosaic_photo_failed">Nie udało się odczytać wszystkich zdjęć. Wybierz je ponownie.</string>
+    <string name="nm_mosaic_photo_picker_failed">Nie udało się otworzyć selektora zdjęć. Spróbuj ponownie.</string>
+    <string name="nm_mosaic_photo_importing">Importowanie zdjęć…</string>
+    <string name="nm_mosaic_err_photo_missing">Wybrane zdjęcie jest niedostępne. Zastąp je lub usuń.</string>
+    <string name="nm_mosaic_err_database">Nie udało się zapisać. Tekst i zdjęcia nadal tu są. Spróbuj ponownie.</string>
+    <string name="nm_mosaic_deleted">Wpis przeniesiono do kosza</string>
+    <string name="nm_mosaic_undo">Cofnij</string>
+    <string name="nm_mosaic_photo_position">Zdjęcie %1$d z %2$d</string>
+    <string name="nm_mosaic_photo_missing">Niedostępne</string>
+    <string name="nm_mosaic_tag_duplicate">Ta nazwa tagu jest już zajęta.</string>
+    <string name="nm_mosaic_gallery_load_failed">Nie udało się wczytać zdjęć.</string>
+    <string name="nm_mosaic_tag_load_failed">Nie udało się wczytać tagów.</string>
+    <string name="nm_mosaic_retry">Spróbuj ponownie</string>
+    <string name="nm_mosaic_tag_name_required">Wpisz nazwę tagu.</string>
+    <string name="nm_mosaic_load_failed">Nie udało się wczytać wpisów.</string>
+    <string name="nm_mosaic_entry_unavailable">Ten wpis nie jest już dostępny.</string>
 </resources>

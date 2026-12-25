@@ -85,4 +85,12 @@
     <string name="nm_todo_import_summary">นำเข้า %1$d รายการงานและเก็บรายการเดิมไว้ %2$d รายการ บันทึกประจำวันที่เชื่อมโยง %3$d รายการไม่มีอยู่หรือถูกลบ จึงไม่ได้กู้คืนลิงก์เหล่านั้น ประวัติการทำงานเสร็จยังอยู่</string>
     <string name="nm_todo_unlink">ยกเลิกการเชื่อมโยงงาน</string>
     <string name="nm_external_prompt_review_draft">เก็บฉบับร่างหรือเนื้อหาที่กำลังแก้ไขไว้แล้ว โปรดตรวจสอบในแชตก่อนเริ่มคำขอนี้</string>
+    <string name="nm_todo_widget_pin">เพิ่มในหน้าจอหลัก</string>
+    <string name="nm_todo_widget_manual">แตะหน้าจอหลักค้างไว้ เลือกวิดเจ็ต แล้วเลือกงานของ Nivo</string>
+    <string name="nm_todo_widget_description">ดู เพิ่ม และทำงานให้เสร็จจากหน้าจอหลัก</string>
+    <string name="nm_todo_widget_done">เสร็จวันนี้ %1$d งาน</string>
+    <string name="nm_todo_widget_next">หน้าถัดไป ขณะนี้หน้า %1$d จาก %2$d</string>
+    <string name="nm_todo_widget_clear_today">วันนี้ไม่มีงานค้าง</string>
+    <string name="nm_todo_widget_clear">ไม่มีงานค้าง</string>
+    <string name="nm_todo_widget_retry">โหลดไม่สำเร็จ แตะเพื่อลองอีกครั้ง</string>
 </resources>

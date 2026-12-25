@@ -1162,7 +1162,7 @@
     <string name="settings_bg_overlay_footer">Показывать небольшую плавающую капсулу с текущим инструментом, пока Nivo в фоне. Требуется разрешение на отображение поверх других приложений. Нажмите капсулу, чтобы вывести Nivo на передний план; перетащите, чтобы переместить её.</string>
     <string name="settings_bg_overlay_permission_needed">Разрешите отображение поверх других приложений для включения</string>
     <string name="settings_dynamic_island">Динамический остров (Live Updates)</string>
-    <string name="settings_dynamic_island_footer">Показывать статус Nivo Agent на чипе состояния Android 16. Когда включено, заменяет плавающий оверлей, чтобы не было двух индикаторов сразу.</string>
+    <string name="settings_dynamic_island_footer">В Android 16 и новее ход работы ИИ может отображаться в строке состояния. Если система показывает обычное уведомление, включённая плавающая панель остаётся доступной.</string>
     <string name="settings_dynamic_island_unsupported">Ваша версия системы пока не поддерживает Live Updates (нужен Android 16+ с включённой функцией).</string>
     <string name="agent_loop_section_title">Модели, которые Nivo может вызывать во время выполнения</string>
     <string name="agent_loop_section_footer">Во время задачи Nivo агент вызывает эти модели для подзадач, таких как генерация изображения или создание сводки — работы, которую не может выполнить его собственная модель. Также вызываются из терминала через minis-model-use. Только они видны Nivo Agent.</string>

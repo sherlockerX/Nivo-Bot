@@ -7,8 +7,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
-/** Sends response headers, then holds the entire body until the client closes the socket. */
-class BodyHoldingServer(status: Int = 200) : AutoCloseable {
+/** 发送响应头和可选的部分正文，随后保持连接，直到客户端主动关闭。 */
+class BodyHoldingServer(status: Int = 200, prefix: String = "") : AutoCloseable {
     private val server = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))
     @Volatile private var client: Socket? = null
     val port: Int get() = server.localPort
@@ -32,11 +32,14 @@ class BodyHoldingServer(status: Int = 200) : AutoCloseable {
                     }
                     repeat(length) { input.read() }
                     val output = connection.getOutputStream()
+                    val bytes = prefix.toByteArray(Charsets.UTF_8)
+                    val contentType = if (prefix.isEmpty()) "application/json" else "text/event-stream"
                     output.write(
-                        ("HTTP/1.1 $status Fixture\r\nContent-Length: 64\r\n" +
-                            "Content-Type: application/json\r\nConnection: close\r\n\r\n")
+                        ("HTTP/1.1 $status Fixture\r\nContent-Length: ${bytes.size + 64}\r\n" +
+                            "Content-Type: $contentType\r\nConnection: close\r\n\r\n")
                             .toByteArray(Charsets.US_ASCII),
                     )
+                    output.write(bytes)
                     output.flush()
                     headersSent.countDown()
                     while (input.read() >= 0) { /* wait for the peer, never send the body */ }

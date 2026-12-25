@@ -342,6 +342,27 @@ interface ChatDao {
     """)
     suspend fun allUsageRecords(): List<UsageRecord>
 
+    // nanoMuse: 会话统计限定在当前对话，按消息顺序找到最近的上下文用量。
+    @Query("""
+        SELECT COALESCE(m.model_id, s.model_id) AS modelId,
+               m.model_display_name  AS modelDisplayName,
+               m.provider_type       AS providerType,
+               (m.model_id IS NOT NULL) AS hasSnapshot,
+               m.token_usage AS tokenUsage, m.created_at AS createdAt, m.session_id AS sessionId
+        FROM messages m LEFT JOIN sessions s ON m.session_id = s.id
+        WHERE m.session_id = :sessionId AND m.token_usage IS NOT NULL
+        ORDER BY m.sort_order, m.created_at, m.id
+    """)
+    suspend fun nmSessionUsageRecords(sessionId: String): List<UsageRecord>
+
+    /** nanoMuse: 分批读取含工具的助手消息，限制临时内存占用。 */
+    @Query("SELECT parts_json FROM messages WHERE session_id = :sessionId AND role = 'assistant' AND parts_json LIKE '%toolUse%' ORDER BY sort_order, id LIMIT :limit OFFSET :offset")
+    suspend fun nmToolParts(sessionId: String, limit: Int, offset: Int): List<String>
+
+    /** 读取当前会话保存的助手消息数，作为循环次数的估计下限。 */
+    @Query("SELECT COUNT(*) FROM messages WHERE session_id = :sessionId AND role = 'assistant'")
+    suspend fun nmAssistantCount(sessionId: String): Int
+
     // Last message preview for session list
     @Query("""
         SELECT parts_json FROM messages

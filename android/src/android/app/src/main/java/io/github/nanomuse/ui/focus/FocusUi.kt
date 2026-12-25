@@ -33,6 +33,7 @@ object FocusUi {
  */
 @Composable
 fun FocusHeader(onOpenDrawer:()->Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val view by FocusUi.view.collectAsState()
     var more by remember { mutableStateOf(false) }
     val isTimer=view=="timer"
@@ -55,6 +56,10 @@ fun FocusHeader(onOpenDrawer:()->Unit) {
                     DropdownMenuItem(text={Text(stringResource(R.string.nm_lock_permissions))},onClick={more=false;FocusUi.view.value="lock-permissions"})
                     DropdownMenuItem(text={Text(stringResource(R.string.nm_lock_settings))},onClick={more=false;FocusUi.view.value="lock-settings"})
                     HorizontalDivider()
+                    DropdownMenuItem(text = { Text(stringResource(R.string.nm_todo_widget_pin)) }, onClick = {
+                        more = false
+                        io.github.nanomuse.widget.WidgetLinks.pin(context, io.github.nanomuse.widget.WidgetTarget.FOCUS)
+                    })
                     DropdownMenuItem(text={Text(stringResource(R.string.nm_focus_export))},onClick={more=false;FocusUi.exportRequested.value=true})
                     DropdownMenuItem(text={Text(stringResource(R.string.nm_focus_how_it_works))},onClick={more=false;FocusUi.helpOpen.value=true})
                 }

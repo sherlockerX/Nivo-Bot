@@ -1,0 +1,5 @@
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="@color/nm_widget_paper" />
+    <stroke android:width="2dp" android:color="@color/nm_widget_blue" />
+    <corners android:radius="16dp" />
+</shape>

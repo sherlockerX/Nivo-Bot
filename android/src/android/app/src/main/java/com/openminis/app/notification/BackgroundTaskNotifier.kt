@@ -66,7 +66,8 @@ class BackgroundTaskNotifier(
      * the main thread. No-ops silently if the user has disabled
      * notifications or the app is in foreground.
      */
-    fun notifyTaskCompleted(sessionId: String, isError: Boolean = false) {
+    fun notifyTaskCompleted(result: io.github.nanomuse.chat.TaskResult) { // nanoMuse: 后台也显示真实结果。
+        val sessionId = result.sessionId
         if (!backgroundSettings.taskNotificationsEnabled.value) return
         if (isAppForeground()) return
         // nanoMuse: a scheduled run tells its result through its own task notification (one per run);
@@ -77,22 +78,18 @@ class BackgroundTaskNotifier(
         scope.launch {
             try {
                 val session = chatRepository.getSession(sessionId)
-                val rawTitle = session?.title?.takeIf { it.isNotBlank() }
-                    ?: context.getString(R.string.notif_task_completed_default_title)
-                val title = if (isError) "❌ $rawTitle" else rawTitle
-                val body = if (isError) {
-                    context.getString(R.string.notif_task_failed_body)
-                } else {
-                    context.getString(R.string.notif_task_completed_body)
-                }
-                postNotification(sessionId, title, body)
+                // nanoMuse: 查询过程中切回前台或关闭提醒时，不再补发旧结果。
+                if (isAppForeground() || !backgroundSettings.taskNotificationsEnabled.value) return@launch
+                val title = session?.title?.takeIf { it.isNotBlank() } ?: context.getString(R.string.nm_notif_chat_fallback)
+                postNotification(result, title)
             } catch (t: Throwable) {
                 AppLogger.warning(TAG, "notifyTaskCompleted failed: ${t.message}")
             }
         }
     }
 
-    private fun postNotification(sessionId: String, title: String, body: String) {
+    private fun postNotification(result: io.github.nanomuse.chat.TaskResult, title: String) {
+        val sessionId = result.sessionId // nanoMuse: 使用已结束的会话身份。
         // Pre-Tiramisu: we don't need the runtime permission, just post.
         // Tiramisu+: NotificationManagerCompat.areNotificationsEnabled
         // is the right gate — POST_NOTIFICATIONS is requested at toggle-on
@@ -119,11 +116,7 @@ class BackgroundTaskNotifier(
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_nanomuse) // nanoMuse: flat status-bar mark
-            .setLargeIcon(io.github.nanomuse.identity.NanoMuseIdentity.face(context)) // nanoMuse: the agent is the sender
-            .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .also { io.github.nanomuse.status.TaskNotification.decorateResult(it, context, title, result) } // nanoMuse: 右侧展示结果。
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)

@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.openminis.app.R
 import io.github.nanomuse.todo.TodoTask
+import io.github.nanomuse.todo.todoPriorityLabel
 import io.github.nanomuse.ui.home.MuseTones
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -90,6 +91,14 @@ internal fun TodoBadge(text: String, color: Color = MaterialTheme.colorScheme.on
     }
 }
 
+/** 保留旗帜的颜色提示，同时直接标出重要和紧急的组合。 */
+@Composable
+internal fun TodoPriorityBadge(task: TodoTask) {
+    if (!task.isImportant && !task.isUrgent) return
+    TodoBadge(stringResource(todoPriorityLabel(task.isImportant, task.isUrgent)),
+        if (task.isUrgent) MuseTones.danger else MuseTones.action, Icons.Outlined.Flag)
+}
+
 /** 任务标题优先，元数据为次级；状态入口有独立触摸区，主列表可直接完成或重开。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -119,6 +128,7 @@ internal fun TodoTaskRow(task: TodoTask, onOpen: (TodoTask) -> Unit, onToggle: (
                     color = if (task.status == "done") MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                     textDecoration = if (task.status == "done") TextDecoration.LineThrough else TextDecoration.None)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    TodoPriorityBadge(task)
                     TodoBadge(todoStatusLabel(task.status), statusColor)
                     if (task.groupName.isNotBlank()) TodoBadge(task.groupName, icon = Icons.Outlined.Folder)
                     tags.take(3).forEach { TodoBadge(it, icon = Icons.Outlined.Tag) }
@@ -141,10 +151,6 @@ internal fun TodoTaskRow(task: TodoTask, onOpen: (TodoTask) -> Unit, onToggle: (
                 Icon(Icons.Outlined.Timer, stringResource(R.string.nm_focus_for_task) + ": " + task.title, Modifier.size(21.dp),
                     tint = MaterialTheme.colorScheme.primary)
             }
-            if (task.isImportant || task.isUrgent) Icon(Icons.Outlined.Flag,
-                listOfNotNull(stringResource(R.string.nm_todo_important).takeIf { task.isImportant },
-                    stringResource(R.string.nm_todo_urgent).takeIf { task.isUrgent }).joinToString(", "),
-                Modifier.padding(top = 12.dp).size(17.dp), tint = if (task.isUrgent) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
         }
     }
 }

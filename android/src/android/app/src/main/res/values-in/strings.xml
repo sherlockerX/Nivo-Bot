@@ -1165,7 +1165,7 @@
     <string name="settings_bg_overlay_footer">Tampilkan kapsul mengambang kecil berisi alat yang sedang berjalan saat Nivo berada di latar belakang. Memerlukan izin untuk tampil di atas aplikasi lain. Ketuk kapsul untuk membawa Nivo ke depan; seret untuk memindahkannya.</string>
     <string name="settings_bg_overlay_permission_needed">Izinkan tampil di atas aplikasi lain untuk mengaktifkan</string>
     <string name="settings_dynamic_island">Dynamic Island (Live Updates)</string>
-    <string name="settings_dynamic_island_footer">Tampilkan status Agen secara langsung pada chip status Android 16. Jika aktif, ini menggantikan overlay mengambang sehingga Anda tidak melihat dua indikator status sekaligus.</string>
+    <string name="settings_dynamic_island_footer">Mulai Android 16, aktivitas AI dapat muncul di bilah status. Jika hanya notifikasi biasa yang muncul, kapsul mengambang yang diaktifkan tetap tersedia.</string>
     <string name="settings_dynamic_island_unsupported">Versi sistem Anda saat ini belum mendukung Live Updates (memerlukan Android 16+ dengan fitur tersebut diaktifkan).</string>
     <string name="agent_loop_section_title">Model yang Dapat Dipanggil Nivo Saat Berjalan</string>
     <string name="agent_loop_section_footer">Selama menjalankan tugas, Nivo memanggil model-model ini untuk sub-tugas seperti membuat gambar atau meringkas teks — pekerjaan yang tidak dapat dilakukan modelnya sendiri. Dapat juga dipanggil dari terminal melalui minis-model-use. Hanya model inilah yang terlihat oleh Agen.</string>

@@ -46,6 +46,8 @@ class ScheduledRunScope(val taskId: String, val startedAtMs: Long = System.curre
 
 /** 在途任务的会话隔离上下文，结束后所有上报立即失效。 */
 object ScheduledRunScopes {
+    private val running = kotlinx.coroutines.flow.MutableStateFlow(false)
+    internal val hasRunningTask: kotlinx.coroutines.flow.StateFlow<Boolean> = running
     private val active = ConcurrentHashMap<String, ScheduledRunScope>()
     private val taskBindings = mutableMapOf<String, ScheduledRunScope>()
 
@@ -55,6 +57,7 @@ object ScheduledRunScopes {
         if (active.containsKey(sessionId) || taskBindings.containsKey(scope.taskId)) return false
         active[sessionId] = scope
         taskBindings[scope.taskId] = scope
+        running.value = true
         return true
     }
 
@@ -62,6 +65,7 @@ object ScheduledRunScopes {
     @Synchronized
     fun leave(sessionId: String, scope: ScheduledRunScope) {
         if (active.remove(sessionId, scope)) taskBindings.remove(scope.taskId, scope)
+        running.value = active.isNotEmpty()
     }
 
     /** 普通命令不带任务环境，运行中的命令使用当前上下文。 */

@@ -185,6 +185,7 @@
     <!-- nanoMuse: AGP 9 rejects android:extractNativeLibs here; app/build.gradle.kts asks for
          the same extracted libraries (proot runs from the native library directory) through
          packaging.jniLibs.useLegacyPackaging. -->
+    <!-- nanoMuse: 系统和圆形图标使用独立的Nivo资源，桌面仍按用户选择的别名显示。 -->
     <application
         android:name=".MinisApp"
         android:allowBackup="false"
@@ -195,7 +196,8 @@
         android:preserveLegacyExternalStorage="true"
         android:networkSecurityConfig="@xml/network_security_config"
         android:usesCleartextTraffic="true"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="${nmApplicationIcon}"
+        android:roundIcon="${nmApplicationIcon}"
         android:label="@string/app_name"
         android:localeConfig="@xml/locales_config"
         android:supportsRtl="true"
@@ -245,13 +247,8 @@
             </intent-filter>
         </activity>
 
-        <!-- T-android-dynamic-app-icon: launcher-icon aliases. Exactly
-             ONE of these three is enabled at any time; AppIconRepository
-             flips the enabled state in response to a Settings → App Icon
-             tap. All three target MainActivity, so the user-visible
-             launcher entry just swaps icon + label, no actual activity
-             change. Pre-install state: "auto" is enabled in the manifest
-             (android:enabled="true"), the other two are disabled. -->
+        <!-- nanoMuse: 保留原有三个入口的组件名和启用状态，新增两款默认关闭。
+             五款图标共用主页面和长按快捷操作，新安装默认启用蓝紫款。 -->
         <activity-alias
             android:name=".MainActivityIconAuto"
             android:targetActivity=".MainActivity"
@@ -304,6 +301,34 @@
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MainActivityIconGold"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_gold"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MainActivityIconSunset"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_sunset"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity-alias>
 
         <!-- Share receiver activity -->
@@ -600,6 +625,64 @@
         <!-- nanoMuse: keeps the phone on the hub in the background -->
         <!-- nanoMuse: 本地版不注册内置设备中继服务。 -->
 
+        <!-- nanoMuse: 系统桌面托管清单，任务修改仅通过应用签发的不可变按钮进入。 -->
+        <receiver android:name="io.github.nanomuse.todo.widget.TodoWidgetProvider" android:exported="false"
+            android:label="@string/nm_todo_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/nm_todo_widget_info" />
+        </receiver>
+        <!-- nanoMuse: 各桌面组件独立固定，数据变化由应用内观察器合并刷新。 -->
+        <receiver android:name="io.github.nanomuse.widget.FocusWidgetProvider" android:exported="false"
+            android:label="@string/nm_focus_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/nm_focus_widget_info" />
+        </receiver>
+        <receiver android:name="io.github.nanomuse.widget.MosaicWidgetProvider" android:exported="false"
+            android:label="@string/nm_tab_mosaic">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/nm_mosaic_widget_info" />
+        </receiver>
+        <!-- nanoMuse: 选择训练技能后直接返回桌面，避免把主窗口带到前台。 -->
+        <activity android:name="io.github.nanomuse.widget.CoachPickerActivity" android:exported="false"
+            android:excludeFromRecents="true" android:taskAffinity="" android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <receiver android:name="io.github.nanomuse.widget.CoachWidgetProvider" android:exported="false"
+            android:label="@string/nm_coach_profile_today">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/nm_coach_widget_info" />
+        </receiver>
         <!-- nanoMuse: 专注到时结算仅由系统PendingIntent触发，不接收外部广播。 -->
         <receiver android:name="io.github.nanomuse.focus.FocusAlarmReceiver" android:exported="false" />
         <activity android:name="io.github.nanomuse.ui.focus.FocusImmersiveActivity" android:exported="false"

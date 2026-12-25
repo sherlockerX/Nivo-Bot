@@ -1,0 +1,22 @@
+<resources>
+    <string name="nm_widget_manual">長按主畫面空白處，開啟小工具，然後在Nivo中選擇「%1$s」。</string>
+    <string name="nm_widget_duration">%1$d分鐘，點按可切換時長</string>
+    <string name="nm_widget_switch_course">切換能力</string>
+    <string name="nm_widget_focus_description">選擇待辦，開始、暫停或繼續專注計時。</string>
+    <string name="nm_widget_focus_remaining_label">剩餘</string>
+    <string name="nm_widget_focus_decrease">減少5分鐘</string>
+    <string name="nm_widget_focus_increase">增加5分鐘</string>
+    <string name="nm_widget_focus_lock_on">開始時鎖定</string>
+    <string name="nm_widget_focus_lock_off">不鎖手機</string>
+    <string name="nm_widget_focus_lock_setup">設定鎖定權限</string>
+    <string name="nm_widget_focus_lock_active">手機鎖定中</string>
+    <string name="nm_widget_focus_phone_available">手機可用</string>
+    <string name="nm_widget_focus_start_locked">開始並鎖定</string>
+    <string name="nm_widget_focus_lock_attention">檢查鎖定狀態</string>
+    <string name="nm_widget_focus_setup">設定權限</string>
+    <string name="nm_widget_focus_view">查看專注</string>
+    <string name="nm_widget_focus_choose_duration">時長·目前%1$d分鐘</string>
+    <string name="nm_widget_mosaic_description">寫下心得、拍照，或從相簿選取照片。</string>
+    <string name="nm_widget_coach_description">選擇能力，開始、繼續或回顧今天的訓練。</string>
+    <string name="nm_widget_priority_normal">一般</string>
+</resources>

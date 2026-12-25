@@ -682,7 +682,13 @@ internal fun buildFlatChatItems(
         // it; leave the whole turn out (its steps are still in the history).
         // The look-back below skips such turns too, so the reply that
         // follows one keeps its header.
-        if (!foldSteps && !showSteps && message.role != "system" && stepsOnlyTurn(message)) continue
+        // nanoMuse: keep the app receipt even when the entire tool-only turn would be hidden.
+        val botReceipt = message.toolBlocks.filter {
+            it.kind == "tool_use" && it.toolName == io.github.nanomuse.bots.BotCreationTool.NAME &&
+                (it.toolStatus == ToolBlockStatus.SUCCESS || it.toolStatus == ToolBlockStatus.FAILED ||
+                    it.toolStatus == ToolBlockStatus.CANCELLED || it.toolStatus == ToolBlockStatus.TIMEOUT)
+        }.maxByOrNull { if (it.toolStatus == ToolBlockStatus.SUCCESS) 1 else 0 }
+        if (!foldSteps && !showSteps && !isSystem && botReceipt == null && stepsOnlyTurn(message)) continue
         val prevNonSystem = (idx - 1 downTo 0).asSequence()
             .map { messages[it] }
             .firstOrNull { it.role != "system" && (foldSteps || showSteps || !stepsOnlyTurn(it)) }
@@ -726,6 +732,10 @@ internal fun buildFlatChatItems(
             out.add(dedupe(FlatChatItem.AssistantSteps(message.id, processBlocks, message.isStreaming, isThinking)))
         }
         val processIds = processBlocks.map { it.id }.toSet()
+        // nanoMuse: render the app result separately from markdown and process pills.
+        if (!isSystem && botReceipt != null) {
+            out.add(dedupe(FlatChatItem.AssistantInfo(message.id, botReceipt)))
+        }
         blocks.forEachIndexed { index, block ->
             if (block.id in processIds) return@forEachIndexed
             when (block.kind) {

@@ -1,8 +1,36 @@
 <resources>
     <string name="nm_mosaic_day_empty_body">写真や振り返り、達成した習慣を記録するたびに雲が一つ埋まります。残りは空いたままでかまいません。</string>
     <string name="nm_mosaic_action_text">振り返り</string>
-    <string name="nm_mosaic_photo_hint">写真を追加するか、振り返りを書きましょう。</string>
+    <string name="nm_mosaic_photo_hint">写真を1枚以上追加するか、振り返りだけを書きましょう。</string>
     <string name="nm_mosaic_text_label">振り返り</string>
     <string name="nm_mosaic_text_hint">どんな学びや気づきがありましたか？</string>
     <string name="nm_mosaic_err_empty">まず写真を追加するか、振り返りを書いてください。</string>
+    <string name="nm_mosaic_gallery_title">フォトギャラリー</string>
+    <string name="nm_mosaic_gallery_open">記録を開く</string>
+    <string name="nm_mosaic_uncategorized">未分類</string>
+    <string name="nm_mosaic_tag_add">タグを作成</string>
+    <string name="nm_mosaic_tag_rename">タグ名を変更</string>
+    <string name="nm_mosaic_tag_name">タグ名</string>
+    <string name="nm_mosaic_tag_assign">写真のタグ</string>
+    <string name="nm_mosaic_tag_empty">タグを作成して写真に付けられます。</string>
+    <string name="nm_mosaic_gallery_all">すべての写真</string>
+    <string name="nm_mosaic_gallery_empty">表示する写真はありません。</string>
+    <string name="nm_mosaic_gallery_back">Mosaic に戻る</string>
+    <string name="nm_mosaic_photo_add">写真を追加</string>
+    <string name="nm_mosaic_photo_failed">読み込めない写真がありました。もう一度選択してください。</string>
+    <string name="nm_mosaic_photo_picker_failed">写真選択画面を開けませんでした。もう一度お試しください。</string>
+    <string name="nm_mosaic_photo_importing">写真を読み込んでいます…</string>
+    <string name="nm_mosaic_err_photo_missing">選択した写真は使用できません。差し替えるか、取り除いてください。</string>
+    <string name="nm_mosaic_err_database">保存できませんでした。文章と写真は残っています。もう一度お試しください。</string>
+    <string name="nm_mosaic_deleted">記録をゴミ箱に移動しました</string>
+    <string name="nm_mosaic_undo">元に戻す</string>
+    <string name="nm_mosaic_photo_position">写真 %1$d / %2$d</string>
+    <string name="nm_mosaic_photo_missing">表示できません</string>
+    <string name="nm_mosaic_tag_duplicate">このタグ名はすでに使われています。</string>
+    <string name="nm_mosaic_gallery_load_failed">写真を読み込めませんでした。</string>
+    <string name="nm_mosaic_tag_load_failed">タグを読み込めませんでした。</string>
+    <string name="nm_mosaic_retry">再試行</string>
+    <string name="nm_mosaic_tag_name_required">タグ名を入力してください。</string>
+    <string name="nm_mosaic_load_failed">記録を読み込めませんでした。</string>
+    <string name="nm_mosaic_entry_unavailable">この記録はもう利用できません。</string>
 </resources>

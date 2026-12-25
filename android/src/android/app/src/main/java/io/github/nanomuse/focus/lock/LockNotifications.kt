@@ -2,11 +2,10 @@ package io.github.nanomuse.focus.lock
 
 import android.app.*
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import androidx.core.app.NotificationCompat
 import com.openminis.app.R
 import io.github.nanomuse.account.AccountData
+import io.github.nanomuse.focus.FocusLiveUpdate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -19,13 +18,9 @@ object LockNotifications {
         if (warnedWindow == window.occurrenceIds) return
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel("nanomuse_focus_lock_setup", context.getString(R.string.nm_lock_permissions), NotificationManager.IMPORTANCE_DEFAULT))
-        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
-            action = Intent.ACTION_VIEW; data = Uri.parse("nanomuse://views/focus")
-        }
-        val content = launch?.let { PendingIntent.getActivity(context, 48252, it,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE) }
+        val content = FocusLiveUpdate.open(context, 48252)
         runCatching { manager.notify(48252, NotificationCompat.Builder(context, "nanomuse_focus_lock_setup")
-            .setSmallIcon(android.R.drawable.ic_lock_idle_lock).setContentTitle(context.getString(R.string.nm_lock_permissions))
+            .also { io.github.nanomuse.status.NotificationBrand.apply(it, context) }.setContentTitle(context.getString(R.string.nm_lock_permissions))
             .setContentText(context.getString(R.string.nm_lock_schedule_waiting)).setContentIntent(content).setAutoCancel(true).build())
             warnedWindow = window.occurrenceIds
         }
@@ -45,13 +40,9 @@ object LockNotifications {
             if (!preferences.edit().putStringSet("delivered", (seen.takeLastBounded() + receipt).toSet()).commit()) return@synchronized
             val manager = context.getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(NotificationChannel("nanomuse_focus", context.getString(R.string.nm_focus_title), NotificationManager.IMPORTANCE_DEFAULT))
-            val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
-                action = Intent.ACTION_VIEW; data = Uri.parse("nanomuse://views/focus")
-            }
-            val content = launch?.let { PendingIntent.getActivity(context, 48251, it,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE) }
+            val content = FocusLiveUpdate.open(context, 48251)
             val notification = NotificationCompat.Builder(context, "nanomuse_focus")
-                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle(context.getString(R.string.nm_focus_finished))
+                .also { io.github.nanomuse.status.NotificationBrand.apply(it, context) }.setContentTitle(context.getString(R.string.nm_focus_finished))
                 .setContentText(context.getString(R.string.nm_focus_finished_hint)).setOnlyAlertOnce(true)
                 .setContentIntent(content).setAutoCancel(true).build()
             runCatching { manager.notify(48251, notification) }

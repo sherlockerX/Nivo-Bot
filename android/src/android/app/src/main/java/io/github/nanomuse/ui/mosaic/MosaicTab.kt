@@ -64,6 +64,7 @@ import java.time.temporal.IsoFields
 fun MosaicTab(
     onOpenDrawer: () -> Unit,
     onOpenEditor: (String) -> Unit,
+    onAwaitNavigation: suspend () -> Unit = {},
     bottomInset: Dp = 0.dp,
 ) {
     val context = LocalContext.current
@@ -139,6 +140,21 @@ fun MosaicTab(
         trail = ""
     }
 
+    val widgetRequest by io.github.nanomuse.widget.WidgetLinks.pending.collectAsState()
+    LaunchedEffect(widgetRequest) {
+        val request = widgetRequest?.takeIf { it.target == io.github.nanomuse.widget.WidgetTarget.MOSAIC } ?: return@LaunchedEffect
+        val source = MosaicEditSource.entries.firstOrNull { it.name == request.parts.singleOrNull() } ?: return@LaunchedEffect
+        if (source != MosaicEditSource.NONE) onAwaitNavigation()
+        if (!io.github.nanomuse.widget.WidgetLinks.take(context, request)) return@LaunchedEffect
+        val day = LocalDate.now().toEpochDay()
+        pickerOpen = false
+        habitsOpen = false
+        scopeName = MosaicScope.DAY.name
+        anchorDay = day
+        trail = ""
+        if (source != MosaicEditSource.NONE) onOpenEditor(mosaicEditRoute(day, source = source))
+    }
+
     val range = remember(scope, anchorDay) { MosaicCalendar.range(scope, anchor) }
     var latest by remember { mutableStateOf<MosaicPeriod?>(null) }
     LaunchedEffect(range) { store.period(range).collect { latest = it } }
@@ -180,7 +196,8 @@ fun MosaicTab(
 
     // The header stays put above the list; the list scrolls under it.
     Column(Modifier.fillMaxSize().background(ChatColors.background)) {
-    MosaicHeader(onOpenDrawer, onCalendar = { pickerOpen = true }, onHabits = { habitsOpen = true }, onToday = {
+    MosaicHeader(onOpenDrawer, onGallery = { onOpenEditor(ROUTE_MOSAIC_GALLERY) },
+        onCalendar = { pickerOpen = true }, onHabits = { habitsOpen = true }, onToday = {
         scopeName = MosaicScope.DAY.name; anchorDay = today.toEpochDay(); trail = ""
     })
     reflectionNotice?.let { receipt ->
@@ -329,4 +346,4 @@ fun rememberToday(): LocalDate {
 }
 
 /** How long the "Deleted · Undo" line stays. */
-private const val UNDO_MS = 6_000L
+internal const val UNDO_MS = 6_000L

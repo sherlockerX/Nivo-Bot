@@ -19,10 +19,10 @@ import com.openminis.app.provider.applyUserAgentOverride
 import com.openminis.app.provider.safeOptString
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.channels.awaitClose
+import io.github.nanomuse.net.ReplyStreamWatch // nanoMuse: 每次对话请求独立计时和取消。
+import io.github.nanomuse.net.ResponseToolBatch // nanoMuse: 校验最终快照中的工具和参数。
+import kotlinx.coroutines.channels.ProducerScope
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.collect
@@ -179,38 +179,6 @@ class OpenAIProvider private constructor(
          * advertised the model as available.
          */
         internal const val CODEX_CLIENT_VERSION = "0.162.1"
-
-        /**
-         * [T-android-stale-conn-retry-hang] Streaming time-to-first-byte
-         * budget: response HEADERS must arrive within this window. Does NOT
-         * bound the SSE body — a flowing stream stays unlimited.
-         *
-         * [T-android-ttfb-upload-split / #188] This window now starts at
-         * `requestBodyEnd` (upload complete), NOT at call start — a large
-         * multimodal body over a slow proxy could burn the whole budget just
-         * uploading, so a healthy-but-slow server looked like a dead
-         * connection. See [STREAM_UPLOAD_CAP_MS] for the upload-phase bound.
-         *
-         * Raised 30s -> 120s (user report, TG soyo): complex agent turns,
-         * locally-hosted large models, and slow relay endpoints can legitimately
-         * take well over 30s to emit the first response header, and the old
-         * budget cancelled those healthy requests as false timeouts. readTimeout
-         * is 600s, so 120s stays comfortably inside it while still catching a
-         * genuinely dead connection.
-         */
-        private const val STREAM_TTFB_TIMEOUT_MS = 120_000L
-
-        /**
-         * [T-android-ttfb-upload-split / #188] Overall ceiling for the UPLOAD
-         * phase (call start → requestBodyEnd). Keeps the watchdog effective if
-         * the body upload itself wedges (writeTimeout is 30s per write op, but a
-         * trickling proxy can dribble bytes forever without tripping it). Chosen
-         * generous so a legitimately large body over a slow link isn't cut off:
-         * the writeTimeout(30s) already bounds a fully-stalled socket; this only
-         * catches the slow-but-never-idle case. Once upload completes the tighter
-         * [STREAM_TTFB_TIMEOUT_MS] takes over.
-         */
-        private const val STREAM_UPLOAD_CAP_MS = 120_000L
 
         /**
          * Factory for OAuth-bearer OpenAI-compatible providers that aren't
@@ -637,7 +605,7 @@ class OpenAIProvider private constructor(
         thinkingLevel: ThinkingLevel,
     ): Flow<LLMStreamChunk> = rawStreamMessage(
         messages, systemPrompt, maxTokens, temperature, imageParts, tools, thinkingLevel,
-    ).failOnSilentEmptyCompletion(name)
+    ).flowOn(Dispatchers.IO).failOnSilentEmptyCompletion(name) // nanoMuse: 阻塞读写交给IO线程。
 
     private fun rawStreamMessage(
         messages: List<LLMMessage>,
@@ -741,80 +709,32 @@ class OpenAIProvider private constructor(
             )
         }
 
-        // [T-android-ttfb-upload-split / #188] Attach per-call state the trace
-        // listener fills in (upload-done timestamp + physical connection) so the
-        // watchdog below can (a) start the TTFB clock only after upload and
-        // (b) evict THIS ONE connection on timeout.
-        val watchState = CallWatchState()
-        val call = client.newCall(request.newBuilder().tag(CallWatchState::class.java, watchState).build())
-        // [T-android-stale-conn-retry-hang] Time-to-first-byte watchdog. A
-        // request written into a dead pooled h2 tunnel (local proxy socket
-        // survives a network flap) produces NO further events — no headers,
-        // no failure — until the 600s read timeout, so the UI showed
-        // "thinking" forever.
-        //
-        // [T-android-ttfb-upload-split / #188] The window is split in two so
-        // slow-but-healthy uploads aren't mistaken for a dead connection:
-        //   1. UPLOAD phase (call start → requestBodyEnd): bounded loosely by
-        //      STREAM_UPLOAD_CAP_MS. writeTimeout(30s) already catches a fully
-        //      stalled socket; this only catches slow-trickle-forever.
-        //   2. TTFB phase (requestBodyEnd → response headers): the tight
-        //      STREAM_TTFB_TIMEOUT_MS budget, measured FROM upload completion.
-        // On timeout we cancel the call AND evict just this connection so the
-        // auto-retry gets a fresh one (a sibling session's connection is never
-        // touched — no evictAll). Once headers arrive the watchdog stops and a
-        // flowing SSE stream has NO total-duration limit, as before.
-        val ttfbTimedOut = java.util.concurrent.atomic.AtomicBoolean(false)
-        val headersArrived = java.util.concurrent.atomic.AtomicBoolean(false)
-        val callStartNanos = System.nanoTime()
-        val ttfbWatchdog = launch {
-            val pollMs = 250L
-            var timedOutPhase: String? = null
-            while (!headersArrived.get()) {
-                val uploadDoneAt = watchState.uploadDoneAtNanos.get()
-                val nowNanos = System.nanoTime()
-                if (uploadDoneAt == 0L) {
-                    // Still uploading (or connecting) — loose upload-phase cap.
-                    val elapsedMs = (nowNanos - callStartNanos) / 1_000_000L
-                    if (elapsedMs >= STREAM_UPLOAD_CAP_MS) { timedOutPhase = "upload"; break }
-                } else {
-                    // Upload finished — tight TTFB budget measured from that point.
-                    val sinceUploadMs = (nowNanos - uploadDoneAt) / 1_000_000L
-                    if (sinceUploadMs >= STREAM_TTFB_TIMEOUT_MS) { timedOutPhase = "ttfb"; break }
-                }
-                delay(pollMs)
+        // nanoMuse: 响应头、首条数据和后续静默共用本次请求的计时器。
+        val watch = ReplyStreamWatch.forChat(messages, systemPrompt, thinkingLevel.isEnabled || isOAuth)
+        val call = client.newCall(request.newBuilder().tag(ReplyStreamWatch::class.java, watch).build())
+        try {
+            watch.execute(call) { response ->
+                readStreamResponse(response, watch, call, request, headerMap, bodyStr, startTime)
             }
-            if (timedOutPhase != null && !headersArrived.get()) {
-                ttfbTimedOut.set(true)
-                val budgetS = if (timedOutPhase == "ttfb") STREAM_TTFB_TIMEOUT_MS / 1000 else STREAM_UPLOAD_CAP_MS / 1000
-                com.openminis.app.logging.AppLogger.warning(
-                    "OpenAIProvider",
-                    "[T-android-ttfb-upload-split] no response headers ($timedOutPhase phase, ${budgetS}s) — cancelling call + evicting connection (stale pooled connection?)",
-                )
-                call.cancel()
-                // Targeted eviction: close ONLY this call's physical connection so
-                // the retry can't reuse it. Never evictAll — concurrent sessions
-                // may hold healthy connections in the shared pool.
-                try {
-                    watchState.connection.get()?.socket()?.close()
-                } catch (_: Throwable) {
-                    // Best-effort; call.cancel() already unblocks execute().
-                }
-            }
+            channel.close()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            // 先让收集方读完已发出的片段，随后按原有策略处理网络或服务商错误。
+            close(mapError(failure))
         }
-        val response = try {
-            call.execute()
-        } catch (e: IOException) {
-            if (ttfbTimedOut.get()) {
-                throw LLMError.TransientError(
-                    "no response from server (${STREAM_TTFB_TIMEOUT_MS / 1000}s TTFB) — check network/proxy",
-                )
-            }
-            throw e
-        } finally {
-            headersArrived.set(true)
-            ttfbWatchdog.cancel()
-        }
+    }
+
+    /** nanoMuse: 在同一取消范围内处理响应正文和错误正文，连接由请求计时器统一释放。 */
+    private suspend fun ProducerScope<LLMStreamChunk>.readStreamResponse(
+        response: Response,
+        watch: ReplyStreamWatch,
+        call: Call, // nanoMuse: 服务商在结束后可能会另发用量，最多短暂等待。
+        request: Request,
+        headerMap: Map<String, String>,
+        bodyStr: String,
+        startTime: Long,
+    ) {
         // T321: response-side diagnostic log (status + select header values).
         run {
             val rh = response.headers
@@ -835,7 +755,6 @@ class OpenAIProvider private constructor(
                 "OpenAIProvider",
                 "[T321] ← HTTP ${response.code} error body: $errorBody"
             )
-            response.close()
             // T302: skip the LLMRequestLog write entirely on release builds —
             // not just to avoid the (already-truncated) retention cost, but to
             // dodge constructing the Entry / headerMap copies that go with it.
@@ -876,22 +795,9 @@ class OpenAIProvider private constructor(
         // pulls the image (or a structured failure), emits a MediaAttachment
         // chunk, and finishes — bypassing the chat/tool SSE state machine below.
         if (isCodexImageModel) {
-            try {
-                handleCodexImageStream(reader) { chunk -> trySend(chunk) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                close(mapError(e)) // nanoMuse: 直接交出原始错误，不包成取消
-            } finally {
-                reader.close()
-                response.close()
-            }
-            channel.close()
-            awaitClose {
-                try { call.cancel() } catch (_: Exception) {}
-                try { response.close() } catch (_: Exception) {}
-            }
-            return@callbackFlow
+            // nanoMuse: 等收到终态才停止计时，避免仅返回响应头的图片请求一直等待。
+            handleCodexImageStream(reader, watch) { chunk -> trySend(chunk) }
+            return
         }
 
         // Chat Completions: tool calls are streamed as deltas keyed by index.
@@ -901,8 +807,8 @@ class OpenAIProvider private constructor(
         // the call_id separately because the agent loop needs the call_id to correlate
         // tool results, but the next request must echo back the item_id verbatim — so we
         // emit a combined "callId|fcId" identifier that splitResponsesAPIIds() unpacks.
-        data class ResponsesToolCallAccumulator(var callId: String = "", var name: String = "", val args: StringBuilder = StringBuilder(), var started: Boolean = false)
-        val responsesToolCalls = mutableMapOf<String, ResponsesToolCallAccumulator>()
+        // nanoMuse: 预览随分片更新，调用须等整批收齐再交付。
+        val responsesToolCalls = ResponseToolBatch(::combineResponsesAPIIds)
         // One-shot info log the first time the Responses API streams a reasoning
         // delta — useful for confirming the Thinking pipeline is wired up when
         // diagnosing "I set thinking high but see nothing" reports.
@@ -936,9 +842,7 @@ class OpenAIProvider private constructor(
         // the stream tail can emit Finished for streams that end WITHOUT a
         // `data: [DONE]` sentinel — see the emission site after the read loop.
         var finishReason: String? = null
-        // True once the [DONE] branch has emitted Finished, so the tail below
-        // does not send a second one.
-        var sentFinished = false
+        var sawDone = false // nanoMuse: 在校验工具并发出结果后统一发送结束事件。
 
         try {
             send(LLMStreamChunk.Started)
@@ -960,38 +864,18 @@ class OpenAIProvider private constructor(
                     if (it.startsWith(" ")) it.removePrefix(" ") else it
                 }
                 if (payload == "[DONE]") {
-                    // [T-android-think-prefix-stream] Flush whatever the parser
-                    // still holds (a cross-chunk tag tail, or an unterminated
-                    // <think>). Idempotent, so the finish_reason path may also
-                    // call it. Withheld trailing whitespace is dropped by design.
-                    thinkParser.finishTurn().let { fin ->
-                        if (fin.thinking.isNotEmpty()) {
-                            reasoningAccum.append(fin.thinking)
-                            send(LLMStreamChunk.ThinkingDelta(fin.thinking))
-                        }
-                        if (fin.visible.isNotEmpty()) send(LLMStreamChunk.Text(fin.visible))
-                    }
-                    // [T-android-think-prefix-stream] Persist reasoning captured
-                    // EITHER from the `reasoning_content` field or from a
-                    // `<think>` prefix. Gating solely on sawReasoningField would
-                    // stream think-tag reasoning live and then drop it — the
-                    // thinking bubble would vanish on session reload.
-                    if (sawReasoningField || reasoningAccum.isNotEmpty()) {
-                        send(LLMStreamChunk.ReasoningContent(reasoningAccum.toString()))
-                    }
-                    send(LLMStreamChunk.Finished(finishReason, isTerminated = true)) // nanoMuse: [DONE]就是结束标记
-                    sentFinished = true
+                    sawDone = true // nanoMuse: 记录终态，先校验本轮尚未交付的调用。
                     break
                 }
 
                 val event = try { JSONObject(payload) } catch (e: Exception) {
                     com.openminis.app.logging.AppLogger.warning(
                         "OpenAIProvider",
-                        "[T321] SSE JSON parse failed: ${e.message} payload=${payload.take(300)}"
+                        "[T321] SSE JSON parse failed: size=${payload.length}" // nanoMuse: 不记录对话和工具原文。
                     )
                     continue
                 }
-                android.util.Log.d("ToolChain[Provider]", "RAW SSE: $payload")
+                watch.onEvent(event) // nanoMuse: 仅真实进展续期，不把原始对话和工具参数写入日志。
                 sseEventCount++
 
                 // T321: per-event delta-field summary. Only counts/lengths,
@@ -1068,59 +952,18 @@ class OpenAIProvider private constructor(
                             val delta = event.optString("delta", "")
                             if (delta.isNotEmpty()) send(LLMStreamChunk.Text(delta))
                         }
-                        // function_call item announced — capture call_id + name, start accumulator.
-                        type == "response.output_item.added" -> {
-                            val item = event.optJSONObject("item") ?: continue
-                            val itemType = item.optString("type", "")
-                            if (itemType == "function_call") {
-                                val itemId = item.optString("id", "")
-                                val callId = item.optString("call_id", "")
-                                val name = item.optString("name", "")
-                                if (itemId.isNotEmpty() && callId.isNotEmpty() && name.isNotEmpty()) {
-                                    responsesToolCalls[itemId] = ResponsesToolCallAccumulator(callId = callId, name = name)
-                                    val combined = combineResponsesAPIIds(callId, itemId)
-                                    android.util.Log.d("ToolChain[Provider]", "→ ToolUseStart (Responses) id=$combined name=$name")
-                                    send(LLMStreamChunk.ToolUseStart(combined, name))
-                                    responsesToolCalls[itemId]?.started = true
-                                }
-                            }
+                        // nanoMuse: 支持省略起始事件或仅在完成时提供参数的兼容服务。
+                        type == "response.output_item.added" || type == "response.output_item.done" -> {
+                            responsesToolCalls.record(event.optJSONObject("item"), done = type.endsWith(".done"))
+                                ?.let { send(it) }
                         }
                         type == "response.function_call_arguments.delta" -> {
-                            val itemId = event.optString("item_id", "")
-                            val delta = event.optString("delta", "")
-                            val acc = responsesToolCalls[itemId]
-                            if (acc != null && delta.isNotEmpty()) {
-                                acc.args.append(delta)
-                                val combined = combineResponsesAPIIds(acc.callId, itemId)
-                                send(LLMStreamChunk.ToolInputDelta(combined, acc.args.toString()))
-                            } else if (acc == null) {
-                                // Pre-T107 this branch silently dropped the entire tool call
-                                // because no accumulator was set up — leaving the model with
-                                // no real tool channel and provoking <tool_call>{...} text
-                                // hallucinations. Keep a warn so any future regression here
-                                // surfaces in the daily log instead of a silent failure.
-                                com.openminis.app.logging.AppLogger.warning(
-                                    "OpenAIProvider",
-                                    "Responses API: function_call_arguments.delta for unknown item_id=$itemId — dropping"
-                                )
-                            }
+                            responsesToolCalls.append(event)?.let { send(it) }
                         }
-                        // The accumulator is finalized at response.output_item.done, when the
-                        // arguments stream has flushed. The completed item carries `arguments`
-                        // as a JSON string — we prefer that authoritative value over our own
-                        // streamed buffer in case the API ever emits a corrected payload.
-                        type == "response.output_item.done" -> {
-                            val item = event.optJSONObject("item") ?: continue
-                            val itemType = item.optString("type", "")
-                            if (itemType == "function_call") {
-                                val itemId = item.optString("id", "")
-                                val acc = responsesToolCalls.remove(itemId) ?: continue
-                                val argsStr = item.optString("arguments", acc.args.toString())
-                                val args = try { JSONObject(argsStr) } catch (_: Exception) { JSONObject() }
-                                val combined = combineResponsesAPIIds(acc.callId, itemId)
-                                android.util.Log.d("ToolChain[Provider]", "→ ToolCallComplete (Responses) id=$combined name=${acc.name} args=${args.toString().take(300)}")
-                                send(LLMStreamChunk.ToolCallComplete(combined, acc.name, args))
-                            }
+                        type == "response.function_call_arguments.done" -> responsesToolCalls.confirmArguments(event)
+                        type == "error" -> { // nanoMuse: 流中报错后有的服务仍保持连接。
+                            val message = event.safeOptString("message").ifBlank { event.optJSONObject("error")?.safeOptString("message").orEmpty() }
+                            throw LLMError.ProviderError(message.ifBlank { "response.failed" })
                         }
                         type == "response.failed" -> {
                             // [T-responses-terminal-events] Explicit terminal
@@ -1225,23 +1068,21 @@ class OpenAIProvider private constructor(
                         }
                         type == "response.completed" -> {
                             val resp = event.optJSONObject("response")
-                            val status = resp?.optString("status", "")
+                            val status = resp?.safeOptString("status").orEmpty() // nanoMuse: 异常终态不得下发工具。
+                            if (status.isNotBlank() && status != "completed") {
+                                throw LLMError.ProviderError("response.$status")
+                            }
                             // When the model emitted tool calls the API returns status=completed
                             // with no stop_reason; surface "tool_use" so the agent loop knows to
                             // dispatch the calls instead of treating the turn as final.
-                            val sawToolCalls = responsesToolCalls.isNotEmpty() ||
-                                (resp?.optJSONArray("output")?.let { out ->
-                                    var found = false
-                                    for (i in 0 until out.length()) {
-                                        if (out.optJSONObject(i)?.optString("type") == "function_call") { found = true; break }
-                                    }
-                                    found
-                                } ?: false)
-                            finishReason = when {
-                                sawToolCalls -> "tool_use"
-                                status == "completed" -> "stop"
-                                else -> status
+                            // nanoMuse: 最终快照可能重复已收齐的条目，也可能是唯一一次给出工具调用。
+                            if (contentLen == 0) {
+                                val text = ResponseToolBatch.finalText(resp)
+                                if (text.isNotEmpty()) send(LLMStreamChunk.Text(text))
+                                contentLen = text.length
                             }
+                            responsesToolCalls.mergeOutput(resp).forEach { send(it) }
+                            finishReason = if (responsesToolCalls.size > 0) "tool_use" else "stop"
                             if (!sawFinishReason) {
                                 sawFinishReason = true
                                 // [T-codex-fast-mode] The response object inside
@@ -1266,6 +1107,7 @@ class OpenAIProvider private constructor(
                                 )
                                 send(LLMStreamChunk.Usage(parseResponsesAPIUsage(usage)))
                             }
+                            break // nanoMuse: 已收到终态和用量，服务商保持连接时也能完成。
                         }
                         type == "response.output_text.done" -> {
                             // Text output complete, no action needed
@@ -1381,95 +1223,49 @@ class OpenAIProvider private constructor(
                         )
                         send(LLMStreamChunk.Usage(parseChatCompletionsUsage(usage)))
                     }
-                }
-            }
-
-            // [T-android-think-prefix-stream] Stream-end flush, for streams that
-            // end without a `[DONE]` sentinel. finishTurn() is idempotent, so
-            // running after the [DONE] path already flushed is a no-op.
-            thinkParser.finishTurn().let { fin ->
-                if (fin.thinking.isNotEmpty()) {
-                    reasoningAccum.append(fin.thinking)
-                    send(LLMStreamChunk.ThinkingDelta(fin.thinking))
-                }
-                if (fin.visible.isNotEmpty()) send(LLMStreamChunk.Text(fin.visible))
-            }
-
-            // Emit ToolCallComplete for all accumulated tool calls
-            for ((_, acc) in toolCallAccumulators) {
-                if (acc.id.isNotEmpty() && acc.name.isNotEmpty()) {
-                    val args = try { JSONObject(acc.args.toString()) } catch (_: Exception) { JSONObject() }
-                    android.util.Log.d("ToolChain[Provider]", "→ ToolCallComplete id=${acc.id} name=${acc.name} args=${args.toString().take(300)}")
-                    send(LLMStreamChunk.ToolCallComplete(acc.id, acc.name, args))
-                }
-            }
-            // Drain Responses-API tool accumulators that didn't get an output_item.done
-            // before the stream closed. Without this, mid-tool-call truncation (server
-            // closes connection while function_call_arguments is still streaming) leaves
-            // ChatViewModel.toolCalls empty: the agent loop sees no tool calls, exits,
-            // and the UI hangs with the tool thumbnail spinning while the stop button
-            // disappears (T247 root cause; same path hit by T237 DeepSeek truncation).
-            for ((itemId, acc) in responsesToolCalls) {
-                if (acc.callId.isNotEmpty() && acc.name.isNotEmpty()) {
-                    val args = try { JSONObject(acc.args.toString()) } catch (_: Exception) { JSONObject() }
-                    val combined = combineResponsesAPIIds(acc.callId, itemId)
-                    com.openminis.app.logging.AppLogger.warning(
-                        "OpenAIProvider",
-                        "Stream ended mid-tool-call id=$combined name=${acc.name} argsLen=${acc.args.length} — flushing as ToolCallComplete (T248)",
-                    )
-                    send(LLMStreamChunk.ToolCallComplete(combined, acc.name, args))
-                }
-            }
-            responsesToolCalls.clear()
-
-            // T321: stream ended — final tally + warning if we never saw a
-            // finish_reason. The latter is the strongest signal of a server-
-            // side truncation / connection-dropped scenario.
-            // [T-android-responses-missing-finished] Emit the terminal chunk for
-            // streams that end without a `data: [DONE]` sentinel.
-            //
-            // Finished was only ever sent from the [DONE] branch. Chat
-            // Completions always sends that sentinel, but the Responses API
-            // terminates with `response.completed` and many relays simply close
-            // the socket afterwards — no [DONE] ever arrives. The read loop then
-            // exits normally, the channel closes, and no Finished is emitted.
-            //
-            // Downstream, ChatViewModel.runAgentLoop only ever assigns
-            // turnFinishReason from a Finished chunk, so it stayed null and the
-            // turn was reported as "stream closed without a finish reason" —
-            // the red "连接中断，此回复可能不完整" banner on a reply that was in
-            // fact complete. It looked intermittent because it depends on the
-            // relay: those that do append [DONE] worked, the rest did not, which
-            // is why the same model on the same account failed only sometimes,
-            // and why Chat Completions models (deepseek) never showed it.
-            //
-            // Gated on sawFinishReason: reaching here WITHOUT one is a genuine
-            // truncation, and must keep falling through to the warning below so
-            // the interrupted-reply UI still fires for real drops.
-            if (sawFinishReason && !sentFinished) {
-                // Mirror the [DONE] branch's ordering: flush the think-tag
-                // parser and reasoning blob before the terminal chunk, or a
-                // trailing <think> tail would be dropped and reasoning would
-                // vanish on reload.
-                thinkParser.finishTurn().let { fin ->
-                    if (fin.thinking.isNotEmpty()) {
-                        reasoningAccum.append(fin.thinking)
-                        send(LLMStreamChunk.ThinkingDelta(fin.thinking))
+                    if (sawFinishReason) {
+                        // nanoMuse: 回复已经完成，只给独立的用量事件留出短暂窗口。
+                        watch.finishReading()
+                        if (!sawUsageBlock) ReplyStreamWatch.readFinalUsage(reader, call)?.let { usage ->
+                            sawUsageBlock = true
+                            send(LLMStreamChunk.Usage(parseChatCompletionsUsage(usage)))
+                        }
+                        break
                     }
-                    if (fin.visible.isNotEmpty()) send(LLMStreamChunk.Text(fin.visible))
                 }
-                if (sawReasoningField || reasoningAccum.isNotEmpty()) {
-                    send(LLMStreamChunk.ReasoningContent(reasoningAccum.toString()))
+            }
+            watch.finishReading() // nanoMuse: 超时断流时不能把未收齐的参数交给工具执行。
+
+            // nanoMuse: 先完成整批校验，再依次交付正文、工具和唯一的结束标记。
+            val hasTerminal = sawDone || sawFinishReason
+            val calls = when {
+                finishReason == "length" || finishReason == "content_filter" -> emptyList()
+                isResponsesAPI -> responsesToolCalls.finish(hasTerminal)
+                else -> toolCallAccumulators.values.map { acc ->
+                    if (!hasTerminal || acc.id.isBlank() || acc.name.isBlank()) {
+                        ResponseToolBatch.invalidCall()
+                    }
+                    val args = ResponseToolBatch.checkedArguments(acc.args.toString())
+                    LLMStreamChunk.ToolCallComplete(acc.id, acc.name, args)
                 }
-                send(LLMStreamChunk.Finished(finishReason))
-                sentFinished = true
-                com.openminis.app.logging.AppLogger.info(
-                    "OpenAIProvider",
-                    "[T321] stream ended without [DONE] — emitted Finished(finishReason=$finishReason) from tail"
-                )
+            }
+            val tail = thinkParser.finishTurn()
+            if (tail.thinking.isNotEmpty()) {
+                reasoningAccum.append(tail.thinking)
+                send(LLMStreamChunk.ThinkingDelta(tail.thinking))
+            }
+            if (tail.visible.isNotEmpty()) send(LLMStreamChunk.Text(tail.visible))
+            if (hasTerminal && (sawReasoningField || reasoningAccum.isNotEmpty())) {
+                send(LLMStreamChunk.ReasoningContent(reasoningAccum.toString()))
+            }
+            calls.forEach { send(it) }
+            if (hasTerminal) {
+                if (isResponsesAPI && calls.isNotEmpty()) finishReason = "tool_use"
+                if (sawDone && finishReason == null && contentLen > 0 && calls.isEmpty()) finishReason = "stop"
+                send(LLMStreamChunk.Finished(finishReason, isTerminated = true))
             }
 
-            if (!sawFinishReason) {
+            if (!hasTerminal) { // nanoMuse: 只有结束标记时同样属于正常收尾。
                 com.openminis.app.logging.AppLogger.warning(
                     "OpenAIProvider",
                     "[T321] stream ended WITHOUT finish_reason: events=$sseEventCount " +
@@ -1493,20 +1289,7 @@ class OpenAIProvider private constructor(
                 "[T321] stream parse exception: ${e.javaClass.simpleName}: ${e.message} @ $frames " +
                     "(events=$sseEventCount contentLen=$contentLen reasoningLen=$reasoningLen)"
             )
-            close(mapError(e)) // nanoMuse: 直接交出原始错误；已送出的片段先送达，不因取消而丢失
-        } finally {
-            reader.close()
-            response.close()
-        }
-        channel.close()
-        // T171: when the coroutine is cancelled (user tapped stop), the
-        // reader loop above is suspended inside the OkHttp source — only
-        // call.cancel() will tear the socket down promptly. response.close()
-        // is also explicit so connection-pool leaks are impossible if cancel
-        // races with the finally block.
-        awaitClose {
-            try { call.cancel() } catch (_: Exception) {}
-            try { response.close() } catch (_: Exception) {}
+            throw e // nanoMuse: 统一由外层区分用户取消、请求超时和解析失败。
         }
     }
 
@@ -2673,6 +2456,7 @@ class OpenAIProvider private constructor(
      */
     private suspend fun handleCodexImageStream(
         reader: BufferedReader,
+        watch: ReplyStreamWatch, // nanoMuse: 与当前网络请求一起结束。
         emit: (LLMStreamChunk) -> Unit,
     ) {
         var b64Result: String? = null
@@ -2717,6 +2501,7 @@ class OpenAIProvider private constructor(
             if (payload == "[DONE]") break
 
             val event = try { JSONObject(payload) } catch (e: Exception) { continue }
+            watch.onEvent(event) // nanoMuse: 图片流也受首条事件和中途静默期限保护。
             when (event.optString("type")) {
                 "response.output_item.done" -> {
                     event.optJSONObject("item")?.let { scanItem(it) }
@@ -2735,8 +2520,9 @@ class OpenAIProvider private constructor(
                             }
                         }
                     }
+                    break // nanoMuse: 完成事件已经包含最终结果，连接可能不会主动关闭。
                 }
-                "response.failed", "error" -> {
+                "response.failed", "response.incomplete", "error" -> { // nanoMuse: 未完成也是终态。
                     val msg = event.optJSONObject("response")?.optJSONObject("error")?.optString("message")
                         ?.takeIf { it.isNotEmpty() }
                         ?: event.optJSONObject("error")?.optString("message")?.takeIf { it.isNotEmpty() }
@@ -2746,6 +2532,7 @@ class OpenAIProvider private constructor(
             }
         }
 
+        watch.finishReading() // nanoMuse: 只给网络读取计时，不计入后续的本地解码。
         // Success: base64 image extracted. Detect the real format from the
         // decoded bytes (PNG / JPEG / WebP / GIF) instead of assuming PNG.
         val b64 = b64Result
@@ -3476,29 +3263,6 @@ class OpenAIProvider private constructor(
 }
 
 /**
- * [T-android-ttfb-upload-split / #188] Per-call state the streaming TTFB
- * watchdog shares with [OkHttpNetTraceListener]. Attached to the streaming
- * request as an OkHttp request tag; the listener fills it in from its
- * event callbacks (which run on OkHttp's I/O thread during `execute()`),
- * and the watchdog coroutine reads it.
- *
- * Why: the watchdog must NOT count request-body UPLOAD time against the
- * 30s time-to-first-byte budget (a 1.3MB body over a slow proxy took 24-27s,
- * leaving almost nothing for the server, so a healthy server looked like a
- * dead connection — #188). The listener signals [uploadDoneAtNanos] on
- * `requestBodyEnd`; only then does the real TTFB clock start. [connection]
- * is captured so the watchdog can evict THIS ONE physical connection on
- * timeout (never the whole pool — a sibling session's healthy connection
- * must survive).
- */
-private class CallWatchState {
-    /** Set by requestBodyEnd — the moment upload finished (monotonic nanos). */
-    val uploadDoneAtNanos = java.util.concurrent.atomic.AtomicLong(0L)
-    /** Physical connection serving this call, captured at connectionAcquired. */
-    val connection = java.util.concurrent.atomic.AtomicReference<okhttp3.Connection?>(null)
-}
-
-/**
  * [T-android-openai-codex-timeout]
  * Network-leg trace listener for OpenAIProvider's OkHttpClient. Logs every
  * OkHttp call lifecycle event with timestamps so a future SocketTimeout
@@ -3619,9 +3383,7 @@ private class OkHttpNetTraceListener : EventListener() {
 
     override fun connectionAcquired(call: Call, connection: Connection) {
         val conn = System.identityHashCode(connection).toString(16)
-        // [T-android-ttfb-upload-split / #188] Capture the physical connection so
-        // the TTFB watchdog can evict THIS ONE on timeout (targeted, never the pool).
-        call.request().tag(CallWatchState::class.java)?.connection?.set(connection)
+        // nanoMuse: 连接可能被多个HTTP/2请求共享，取消时只终止当前调用。
         com.openminis.app.logging.AppLogger.info(
             tag,
             "[${callTag(call)}] +${ms()}ms connectionAcquired conn#$conn route=${connection.route()} proto=${connection.protocol()}"
@@ -3658,9 +3420,8 @@ private class OkHttpNetTraceListener : EventListener() {
     }
 
     override fun requestBodyEnd(call: Call, byteCount: Long) {
-        // [T-android-ttfb-upload-split / #188] Upload finished — from here the
-        // real time-to-first-byte clock starts (the watchdog polls this).
-        call.request().tag(CallWatchState::class.java)?.uploadDoneAtNanos?.set(System.nanoTime())
+        // nanoMuse: 从上传结束开始等待首个数据事件。
+        call.request().tag(ReplyStreamWatch::class.java)?.uploaded()
         com.openminis.app.logging.AppLogger.info(
             tag,
             "[${callTag(call)}] +${ms()}ms requestBodyEnd bytes=$byteCount"

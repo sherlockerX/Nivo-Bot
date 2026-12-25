@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="nm_notice_clock_bg">#363848</color>
+    <color name="nm_notice_done_bg">#153F34</color>
+    <color name="nm_notice_done">#97E5C4</color>
+    <color name="nm_notice_failed_bg">#542E30</color>
+    <color name="nm_notice_failed">#FFB7AE</color>
+    <color name="nm_notice_stopped_bg">#373B45</color>
+    <color name="nm_notice_stopped">#D9DFEC</color>
+</resources>

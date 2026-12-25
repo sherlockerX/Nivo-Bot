@@ -1161,7 +1161,7 @@
     <string name="settings_bg_overlay_footer">Afișează o mică pastilă plutitoare cu instrumentul curent cât timp Nivo este în fundal. Necesită permisiunea de afișare peste alte aplicații. Atinge pastila pentru a aduce Nivo în prim-plan; trage de ea pentru a o muta.</string>
     <string name="settings_bg_overlay_permission_needed">Pentru activare, permite afișarea peste alte aplicații</string>
     <string name="settings_dynamic_island">Dynamic Island (Live Updates)</string>
-    <string name="settings_dynamic_island_footer">Afișează starea Agentului în timp real pe indicatorul de stare din Android 16. Când este activată, înlocuiește suprapunerea plutitoare, ca să nu vezi doi indicatori deodată.</string>
+    <string name="settings_dynamic_island_footer">Începând cu Android 16, activitatea AI poate apărea în bara de stare. Dacă apare doar o notificare normală, capsula flotantă activată rămâne disponibilă.</string>
     <string name="settings_dynamic_island_unsupported">Versiunea actuală a sistemului tău nu acceptă încă Live Updates (necesită Android 16+ cu funcția activată).</string>
     <string name="agent_loop_section_title">Modelele pe care Nivo le poate apela în timpul execuției</string>
     <string name="agent_loop_section_footer">În timpul unei sarcini, Nivo apelează aceste modele pentru subsarcini precum generarea unei imagini sau rezumarea unui text — lucruri pe care modelul său nu le poate face. Pot fi apelate și din terminal, prin minis-model-use. Doar acestea sunt vizibile pentru Agent.</string>

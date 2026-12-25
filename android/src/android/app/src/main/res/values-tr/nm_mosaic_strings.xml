@@ -1,8 +1,36 @@
 <resources>
     <string name="nm_mosaic_day_empty_body">Bir fotoğraf, bir düşünce veya tamamlanan bir alışkanlık bir bulutu doldurur. Diğerleri boş kalabilir.</string>
     <string name="nm_mosaic_action_text">Düşünceler</string>
-    <string name="nm_mosaic_photo_hint">Bir fotoğraf ekleyin veya düşüncelerinizi yazın.</string>
+    <string name="nm_mosaic_photo_hint">Bir veya daha fazla fotoğraf ekleyin ya da sadece düşüncelerinizi yazın.</string>
     <string name="nm_mosaic_text_label">Düşünceler</string>
     <string name="nm_mosaic_text_hint">Ne öğrendiniz veya fark ettiniz?</string>
     <string name="nm_mosaic_err_empty">Önce bir fotoğraf ekleyin veya düşüncelerinizi yazın.</string>
+    <string name="nm_mosaic_gallery_title">Fotoğraf galerisi</string>
+    <string name="nm_mosaic_gallery_open">Kaydı aç</string>
+    <string name="nm_mosaic_uncategorized">Kategorisiz</string>
+    <string name="nm_mosaic_tag_add">Etiket oluştur</string>
+    <string name="nm_mosaic_tag_rename">Etiketi yeniden adlandır</string>
+    <string name="nm_mosaic_tag_name">Etiket adı</string>
+    <string name="nm_mosaic_tag_assign">Fotoğraf etiketleri</string>
+    <string name="nm_mosaic_tag_empty">Bu fotoğraf için bir etiket oluşturun.</string>
+    <string name="nm_mosaic_gallery_all">Tüm fotoğraflar</string>
+    <string name="nm_mosaic_gallery_empty">Gösterilecek fotoğraf yok.</string>
+    <string name="nm_mosaic_gallery_back">Mosaic’e dön</string>
+    <string name="nm_mosaic_photo_add">Fotoğraf ekle</string>
+    <string name="nm_mosaic_photo_failed">Bazı fotoğraflar okunamadı. Lütfen yeniden seçin.</string>
+    <string name="nm_mosaic_photo_picker_failed">Fotoğraf seçici açılamadı. Tekrar deneyin.</string>
+    <string name="nm_mosaic_photo_importing">Fotoğraflar içe aktarılıyor…</string>
+    <string name="nm_mosaic_err_photo_missing">Seçilen fotoğraf kullanılamıyor. Fotoğrafı değiştirin veya kaldırın.</string>
+    <string name="nm_mosaic_err_database">Kaydedilemedi. Metniniz ve fotoğraflarınız hâlâ burada. Tekrar deneyin.</string>
+    <string name="nm_mosaic_deleted">Kayıt çöp kutusuna taşındı</string>
+    <string name="nm_mosaic_undo">Geri al</string>
+    <string name="nm_mosaic_photo_position">Fotoğraf %1$d / %2$d</string>
+    <string name="nm_mosaic_photo_missing">Kullanılamıyor</string>
+    <string name="nm_mosaic_tag_duplicate">Bu etiket adı zaten kullanılıyor.</string>
+    <string name="nm_mosaic_gallery_load_failed">Fotoğraflar yüklenemedi.</string>
+    <string name="nm_mosaic_tag_load_failed">Etiketler yüklenemedi.</string>
+    <string name="nm_mosaic_retry">Tekrar dene</string>
+    <string name="nm_mosaic_tag_name_required">Bir etiket adı girin.</string>
+    <string name="nm_mosaic_load_failed">Kayıtlar yüklenemedi.</string>
+    <string name="nm_mosaic_entry_unavailable">Bu kayıt artık kullanılamıyor.</string>
 </resources>

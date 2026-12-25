@@ -30,7 +30,8 @@ object ShortcutPinner {
 
         val icon: IconCompat = when {
             iconBitmap == null -> IconCompat.createWithResource(
-                context, R.mipmap.ic_launcher,
+                // nanoMuse: 未提供站点图标时使用当前Nivo图标。
+                context, com.openminis.app.data.repository.AppIconRepository.current(context).launcherRes,
             )
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ->
                 IconCompat.createWithAdaptiveBitmap(iconBitmap)

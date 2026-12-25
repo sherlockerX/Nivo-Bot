@@ -113,7 +113,11 @@ object DeepLinkHandler {
                 "/alarm" -> DeepLinkAction.OpenAlarmList
                 // nanoMuse: 记录查询结果使用真实页面入口，点击后沿用应用现有导航。
                 "/focus" -> DeepLinkAction.OpenHomeTab(io.github.nanomuse.ui.home.HomeTab.FOCUS)
+                // nanoMuse: 桌面待办只打开页面，深链不能执行完成操作。
+                "/todo" -> DeepLinkAction.OpenHomeTab(io.github.nanomuse.ui.home.HomeTab.TODO)
                 "/mosaic" -> DeepLinkAction.OpenHomeTab(io.github.nanomuse.ui.home.HomeTab.MOSAIC)
+                // nanoMuse: 普通链接只打开教练页，训练由明确的桌面点击触发。
+                "/coach" -> DeepLinkAction.OpenHomeTab(io.github.nanomuse.ui.home.HomeTab.FEED)
                 "/goals" -> DeepLinkAction.OpenHomeTab(io.github.nanomuse.ui.home.HomeTab.GOALS)
                 else -> DeepLinkAction.Unknown
             }

@@ -1160,7 +1160,7 @@
     <string name="settings_bg_overlay_footer">Muestra una pequeña cápsula flotante con la herramienta actual mientras Nivo está en segundo plano. Requiere permiso para mostrarse sobre otras apps. Toca la cápsula para traer Nivo al frente; arrástrala para moverla.</string>
     <string name="settings_bg_overlay_permission_needed">Permite dibujar sobre otras apps para activarlo</string>
     <string name="settings_dynamic_island">Dynamic Island (actualizaciones en vivo)</string>
-    <string name="settings_dynamic_island_footer">Muestra el estado de Nivo Agent en vivo en el chip de estado de Android 16. Al activarlo, reemplaza la superposición flotante para que no veas dos indicadores de estado a la vez.</string>
+    <string name="settings_dynamic_island_footer">A partir de Android 16, la barra de estado puede mostrar la actividad de la IA. Si solo aparece una notificación normal, la cápsula flotante sigue disponible si está activada.</string>
     <string name="settings_dynamic_island_unsupported">Tu versión actual del sistema aún no admite Live Updates (requiere Android 16+ con la función activada).</string>
     <string name="agent_loop_section_title">Modelos que Nivo puede invocar en tiempo de ejecución</string>
     <string name="agent_loop_section_footer">Durante una tarea de Nivo, el agente invoca estos modelos para subtareas como generar una imagen o resumir texto, trabajo que su propio modelo no puede hacer. También se pueden invocar desde la terminal con minis-model-use. Solo estos son visibles para Nivo Agent.</string>

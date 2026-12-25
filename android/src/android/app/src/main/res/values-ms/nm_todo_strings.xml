@@ -85,4 +85,12 @@
     <string name="nm_todo_import_summary">%1$d rekod tugasan diimport dan %2$d rekod sedia ada dikekalkan. %3$d catatan harian terpaut tiada atau dipadam, jadi pautan tersebut tidak dipulihkan. Sejarah penyelesaian tugasan dikekalkan.</string>
     <string name="nm_todo_unlink">Nyahpaut tugas</string>
     <string name="nm_external_prompt_review_draft">Draf atau suntingan semasa dikekalkan. Semak dalam sembang sebelum memulakan permintaan ini.</string>
+    <string name="nm_todo_widget_pin">Tambah pada skrin utama</string>
+    <string name="nm_todo_widget_manual">Tekan lama skrin utama dan pilih Widget, Nivo dan Tugasan.</string>
+    <string name="nm_todo_widget_description">Lihat, tambah dan selesaikan tugasan pada skrin utama.</string>
+    <string name="nm_todo_widget_done">Siap hari ini: %1$d</string>
+    <string name="nm_todo_widget_next">Seterusnya, halaman %1$d daripada %2$d</string>
+    <string name="nm_todo_widget_clear_today">Tiada lagi tugasan hari ini</string>
+    <string name="nm_todo_widget_clear">Tiada tugasan tertunda</string>
+    <string name="nm_todo_widget_retry">Gagal dimuatkan. Ketik untuk cuba lagi.</string>
 </resources>

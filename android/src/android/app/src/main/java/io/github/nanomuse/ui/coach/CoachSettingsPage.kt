@@ -60,7 +60,16 @@ import kotlinx.coroutines.withContext
  */
 @Composable
 internal fun CoachSettingsPage(state: CoachState, providers: ProviderRepository?) {
+    val context = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Panel {
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable {
+                io.github.nanomuse.widget.WidgetLinks.pin(context, io.github.nanomuse.widget.WidgetTarget.COACH)
+            }, verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.nm_coach_profile_today), modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.nm_todo_widget_pin), color = MaterialTheme.colorScheme.primary)
+            }
+        }
         PrepAgentPanel(providers)
         SkillsPanel(state)
         RecentRunsPanel(state)

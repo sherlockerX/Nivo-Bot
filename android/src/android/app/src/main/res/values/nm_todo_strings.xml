@@ -1,6 +1,14 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="nm_todo_title">Tasks</string>
+    <string name="nm_todo_widget_pin">Add to home screen</string>
+    <string name="nm_todo_widget_manual">Long press the home screen, open Widgets and select Tasks under Nivo.</string>
+    <string name="nm_todo_widget_description">See, add and complete tasks on your home screen.</string>
+    <string name="nm_todo_widget_done">Done today: %1$d</string>
+    <string name="nm_todo_widget_next">Next page, now on %1$d of %2$d</string>
+    <string name="nm_todo_widget_clear_today">Nothing left for today</string>
+    <string name="nm_todo_widget_clear">No pending tasks</string>
+    <string name="nm_todo_widget_retry">Could not load tasks. Tap to retry.</string>
     <string name="nm_todo_list">Task list</string>
     <string name="nm_todo_calendar">Calendar</string>
     <string name="nm_todo_quadrants">Priority matrix</string>

@@ -1,8 +1,36 @@
 <resources>
     <string name="nm_mosaic_day_empty_body">Foto, refleksi, atau kebiasaan yang selesai masing-masing mengisi satu awan. Sisanya boleh tetap kosong.</string>
     <string name="nm_mosaic_action_text">Refleksi</string>
-    <string name="nm_mosaic_photo_hint">Tambahkan foto atau tulis refleksi.</string>
+    <string name="nm_mosaic_photo_hint">Tambahkan satu atau beberapa foto, atau cukup tulis refleksi.</string>
     <string name="nm_mosaic_text_label">Refleksi</string>
     <string name="nm_mosaic_text_hint">Apa yang kamu pelajari atau perhatikan?</string>
     <string name="nm_mosaic_err_empty">Tambahkan foto atau refleksi terlebih dahulu.</string>
+    <string name="nm_mosaic_gallery_title">Galeri foto</string>
+    <string name="nm_mosaic_gallery_open">Buka catatan</string>
+    <string name="nm_mosaic_uncategorized">Tanpa kategori</string>
+    <string name="nm_mosaic_tag_add">Buat tag</string>
+    <string name="nm_mosaic_tag_rename">Ganti nama tag</string>
+    <string name="nm_mosaic_tag_name">Nama tag</string>
+    <string name="nm_mosaic_tag_assign">Tag foto</string>
+    <string name="nm_mosaic_tag_empty">Buat tag untuk foto ini.</string>
+    <string name="nm_mosaic_gallery_all">Semua foto</string>
+    <string name="nm_mosaic_gallery_empty">Tidak ada foto untuk ditampilkan.</string>
+    <string name="nm_mosaic_gallery_back">Kembali ke Mosaic</string>
+    <string name="nm_mosaic_photo_add">Tambahkan foto</string>
+    <string name="nm_mosaic_photo_failed">Tidak semua foto dapat dibaca. Pilih kembali foto tersebut.</string>
+    <string name="nm_mosaic_photo_picker_failed">Pemilih foto tidak dapat dibuka. Coba lagi.</string>
+    <string name="nm_mosaic_photo_importing">Mengimpor foto…</string>
+    <string name="nm_mosaic_err_photo_missing">Foto yang dipilih tidak tersedia. Ganti atau hapus foto tersebut.</string>
+    <string name="nm_mosaic_err_database">Gagal menyimpan. Teks dan foto Anda masih ada. Coba lagi.</string>
+    <string name="nm_mosaic_deleted">Catatan dipindahkan ke tempat sampah</string>
+    <string name="nm_mosaic_undo">Urungkan</string>
+    <string name="nm_mosaic_photo_position">Foto %1$d dari %2$d</string>
+    <string name="nm_mosaic_photo_missing">Tidak tersedia</string>
+    <string name="nm_mosaic_tag_duplicate">Nama tag ini sudah digunakan.</string>
+    <string name="nm_mosaic_gallery_load_failed">Foto tidak dapat dimuat.</string>
+    <string name="nm_mosaic_tag_load_failed">Tag tidak dapat dimuat.</string>
+    <string name="nm_mosaic_retry">Coba lagi</string>
+    <string name="nm_mosaic_tag_name_required">Masukkan nama tag.</string>
+    <string name="nm_mosaic_load_failed">Catatan tidak dapat dimuat.</string>
+    <string name="nm_mosaic_entry_unavailable">Catatan ini tidak lagi tersedia.</string>
 </resources>

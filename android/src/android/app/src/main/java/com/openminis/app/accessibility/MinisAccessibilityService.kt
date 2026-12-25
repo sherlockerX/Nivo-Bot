@@ -61,6 +61,7 @@ class MinisAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         _instance = this
+        io.github.nanomuse.widget.QuickWidgets.request(applicationContext, io.github.nanomuse.widget.WidgetTarget.FOCUS) // nanoMuse: 连接变化后刷新桌面锁机状态。
         // [T-android-a11y-miui-service-failure] Breadcrumb on (re)bind. On OEM
         // ROMs (MIUI etc.) the system kills + rebinds this service repeatedly,
         // surfacing "此服务出现故障"; a connect log lets us correlate a degraded
@@ -105,6 +106,7 @@ class MinisAccessibilityService : AccessibilityService() {
         io.github.nanomuse.focus.lock.LockController.onAccessibilityServiceGone(this) // nanoMuse: 撤去强制专注的窗口遮挡。
         super.onDestroy()
         if (_instance === this) _instance = null
+        io.github.nanomuse.widget.QuickWidgets.request(applicationContext, io.github.nanomuse.widget.WidgetTarget.FOCUS) // nanoMuse: 连接变化后刷新桌面锁机状态。
         eventRing.clear()
         nodeRegistry.clear()
         eventListeners.clear()

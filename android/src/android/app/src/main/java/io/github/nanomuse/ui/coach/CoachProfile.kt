@@ -17,19 +17,12 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -41,7 +34,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -51,7 +43,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
@@ -76,13 +67,20 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
-/**
- * 一项技能的档案页（技能列表点进来）：概况、今日训练、单元清单、当前表现和历次训练。
- * 单元清单逐项列出要学的内容，达成的打勾；细节点开单元才显示。
- */
+/** 各入口用相同的条件判断是否可以开始或继续训练。 */
+internal fun CoachTrack.canStartLesson(): Boolean = !paused && !course.needsCriteriaReview &&
+    course.units.none { it.needsCriteriaReview } && course.units.any { it.id == currentUnitId }
+
+/** 历史教案仍可回看，但不能替代本单元的教案。 */
+internal fun CoachLessonPlan.matchesUnit(track: CoachTrack): Boolean = courseId == track.course.id &&
+    courseVersion == track.course.version && unitId == track.currentUnitId && status != "invalidated"
+
+/** 先看本节任务或成果，再看整个单元的积累。暂停或待审阅时优先显示恢复入口。 */
 internal fun LazyListScope.coachProfileItems(
     state: CoachState,
     selected: CoachTrack?,
+    facts: CoachToday?,
+    now: Long,
     isOpening: Boolean,
     onOpenPractice: (String) -> Unit,
     onOpenConversation: (String, String?) -> Unit,
@@ -90,7 +88,7 @@ internal fun LazyListScope.coachProfileItems(
     onReviewCourse: (String) -> Unit,
     minutes: Int, need: String, onMinutes: (Int) -> Unit, onNeed: (String) -> Unit,
 ) {
-    if (selected == null) {
+    if (selected == null || facts == null) {
         item(key = "profile_empty") {
             Panel {
                 SectionTitle(stringResource(R.string.nm_coach_profile_empty_title))
@@ -103,16 +101,22 @@ internal fun LazyListScope.coachProfileItems(
         return
     }
     val courseId = selected.course.id
-    item(key = "profile_summary:$courseId") { SkillSummary(selected, onCourseAction, onReviewCourse) }
-    item(key = "profile_today:$courseId") { TodayPanel(state, selected, onOpenPractice, onOpenConversation, minutes, need, onMinutes, onNeed) }
-    item(key = "profile_units:$courseId") { UnitChecklist(state, selected, onOpenConversation, onCourseAction) }
-    item(key = "profile_performance:$courseId") { PerformancePanel(state, selected, onOpenConversation) }
+    val canStart = selected.canStartLesson()
+    if (canStart) item(key = "profile_today:$courseId") {
+        TodayPanel(state, selected, facts, now, isOpening, onOpenPractice, onOpenConversation, onCourseAction,
+            minutes, need, onMinutes, onNeed)
+    }
+    if (!canStart) item(key = "profile_blocked:$courseId") { SkillSummary(selected, isOpening, onCourseAction, onReviewCourse) }
+    item(key = "profile_performance:$courseId") { PerformancePanel(state, selected, now, onOpenConversation) }
+    item(key = "profile_units:$courseId") { UnitChecklist(state, selected, now, onOpenConversation) }
+    if (canStart) item(key = "profile_summary:$courseId") { SkillSummary(selected, isOpening, onCourseAction, onReviewCourse) }
     item(key = "profile_history:$courseId") { HistoryPanel(state, selected, onOpenPractice, onOpenConversation) }
 }
 
 /** 概况：场所、达成进度，以及暂停、恢复、审阅标准这几个低频操作。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SkillSummary(track: CoachTrack, onCourseAction: (String, String) -> Unit, onReviewCourse: (String) -> Unit) {
+private fun SkillSummary(track: CoachTrack, isOpening: Boolean, onCourseAction: (String, String) -> Unit, onReviewCourse: (String) -> Unit) {
     val total = track.course.units.size
     val demonstrated = track.course.units.count { it.id in track.demonstrated }
     val needsReview = track.course.needsCriteriaReview || track.course.units.any { it.needsCriteriaReview }
@@ -122,14 +126,15 @@ private fun SkillSummary(track: CoachTrack, onCourseAction: (String, String) -> 
             fontWeight = FontWeight.SemiBold)
         LinearProgressIndicator(progress = { if (total == 0) 0f else demonstrated.toFloat() / total },
             modifier = Modifier.fillMaxWidth().height(6.dp), color = MaterialTheme.colorScheme.primary, trackColor = MuseTones.fill,
-            drawStopIndicator = {}) // no end dot: at 0 it reads as a stray blue point
+            drawStopIndicator = {})
+        if (total == 0) Text(stringResource(R.string.nm_coach_missing_course))
         if (track.paused) Text(stringResource(R.string.nm_coach_paused))
         if (needsReview) Text(stringResource(R.string.nm_coach_criteria_unreviewed), color = MaterialTheme.colorScheme.error)
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (needsReview) TextButton(onClick = { onReviewCourse(track.course.id) }, modifier = Modifier.heightIn(min = 48.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (needsReview) TextButton(enabled = !isOpening, onClick = { onReviewCourse(track.course.id) }, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.nm_coach_review_with_ai))
             }
-            TextButton(onClick = { onCourseAction(if (track.paused) "resume_course" else "pause_course", track.course.id) },
+            TextButton(enabled = !isOpening, onClick = { onCourseAction(if (track.paused) "resume_course" else "pause_course", track.course.id) },
                 modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(if (track.paused) R.string.nm_coach_resume else R.string.nm_coach_pause))
             }
@@ -142,16 +147,17 @@ private fun SkillSummary(track: CoachTrack, onCourseAction: (String, String) -> 
  * 当前单元的展开内容里放下次安排的依据、本次教案用到的概念和材料。
  */
 @Composable
-private fun UnitChecklist(state: CoachState, track: CoachTrack, onOpenConversation: (String, String?) -> Unit,
-    onCourseAction: (String, String) -> Unit) {
-    val now by rememberCoachNow(state.revision)
-    val next = remember(state, track.course.id, now) { CoachSkillProfile.nextStep(state, track.course.id, now) }
-    val plan = state.plans.lastOrNull { it.courseId == track.course.id && it.status == "adopted" && it.unitId == track.currentUnitId }
-    // 默认全部收起，先看清整张清单；点开单元再看细节。
-    var openUnitId by rememberSaveable(track.course.id) { mutableStateOf<String?>(null) }
+private fun UnitChecklist(state: CoachState, track: CoachTrack, now: Long, onOpenConversation: (String, String?) -> Unit) {
+    var showUnits by rememberSaveable(track.course.id, track.course.version) { mutableStateOf(false) }
+    var openUnitId by rememberSaveable(track.course.id, track.course.version) { mutableStateOf<String?>(null) }
     var showPlans by rememberSaveable(track.course.id) { mutableStateOf(false) }
     Panel {
-        SectionTitle(stringResource(R.string.nm_coach_skill_units))
+        ProfileDisclosure(stringResource(R.string.nm_coach_profile_all_units, track.course.units.size), showUnits) {
+            showUnits = !showUnits
+        }
+        if (!showUnits) return@Panel
+        val next = remember(state, track.course.id, now) { CoachSkillProfile.nextStep(state, track.course.id, now) }
+        val plan = state.plans.lastOrNull { it.matchesUnit(track) && it.status == "adopted" }
         track.course.units.forEachIndexed { index, unit ->
             val isDone = unit.id in track.demonstrated
             val isCurrent = unit.id == track.currentUnitId
@@ -181,7 +187,7 @@ private fun UnitChecklist(state: CoachState, track: CoachTrack, onOpenConversati
                     tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (isOpen) Column(Modifier.padding(start = 36.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(unit.focus, style = MaterialTheme.typography.bodyMedium)
+                UnitReading(track.course, unit)
                 if (unit.method.isNotBlank()) {
                     Text(stringResource(R.string.nm_coach_profile_method), style = MaterialTheme.typography.labelLarge)
                     Text(unit.method, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -210,16 +216,10 @@ private fun UnitChecklist(state: CoachState, track: CoachTrack, onOpenConversati
                     val source = unit.source.ifBlank { track.course.source }
                     if (source.isNotBlank()) Text(stringResource(R.string.nm_coach_profile_course_source, source),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    // 当前单元已达成且后面还有单元时，由用户决定是否进入下一单元。
-                    if (isDone && index + 1 < track.course.units.size && !track.paused) {
-                        OutlinedButton(onClick = { onCourseAction("advance", track.course.id) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text(stringResource(R.string.nm_coach_advance))
-                        }
-                    }
                 }
             }
         }
-        val plans = state.plans.filter { it.courseId == track.course.id }.asReversed()
+        val plans = state.plans.filter { it.courseId == track.course.id && it.status != "invalidated" }.asReversed()
         if (plans.isNotEmpty()) {
             TextButton(onClick = { showPlans = !showPlans }, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(if (showPlans) R.string.nm_coach_profile_hide_plans else R.string.nm_coach_profile_show_plans, plans.size))
@@ -237,42 +237,55 @@ private fun UnitChecklist(state: CoachState, track: CoachTrack, onOpenConversati
 /** 今日训练：任务、推荐原因、时长和一个主按钮；隔天未完时给出两种选择。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TodayPanel(state: CoachState, track: CoachTrack, onOpenPractice: (String) -> Unit,
-    onOpenConversation: (String, String?) -> Unit, minutes: Int, need: String,
+private fun TodayPanel(state: CoachState, track: CoachTrack, facts: CoachToday, now: Long, isOpening: Boolean,
+    onOpenPractice: (String) -> Unit, onOpenConversation: (String, String?) -> Unit,
+    onCourseAction: (String, String) -> Unit, minutes: Int, need: String,
     onMinutes: (Int) -> Unit, onNeed: (String) -> Unit) {
     val courseId = track.course.id
-    val zone = ZoneId.systemDefault()
-    val now by rememberCoachNow(state.revision)
-    val today = CoachDay.key(now, zone)
-    val facts = remember(state, courseId, today) { CoachSkillProfile.today(state, courseId, today, zone) }
+    // 未完成的课次仍需处理原单元的答案，不能在继续按钮上方显示另一课的讲义。
+    val readingId = facts.openLesson?.unitId ?: track.currentUnitId
+    val index = track.course.units.indexOfFirst { it.id == readingId }
+    val unit = track.course.units.getOrNull(index) ?: return
+    val nextUnit = track.course.units.getOrNull(index + 1)
+    val completed = facts.lessonsToday.filter { it.status == "complete" }
+    val result = completed.lastOrNull()?.takeIf { facts.state == CoachTodayState.DONE }
     val next = remember(state, courseId, now) { CoachSkillProfile.nextStep(state, courseId, now) }
     val preparing by CoachUi.preparing.collectAsState()
-    var isAdjusting by rememberSaveable(courseId) { mutableStateOf(false) }
-    var showResult by rememberSaveable(courseId) { mutableStateOf(false) }
-    val isBlocked = track.paused || track.course.needsCriteriaReview || track.course.units.any { it.needsCriteriaReview }
+    var isAdjusting by rememberSaveable(courseId, unit.id, facts.state) { mutableStateOf(false) }
+    var showResult by rememberSaveable(courseId, result?.id) { mutableStateOf(false) }
     Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = RoundedCornerShape(22.dp), color = MuseTones.fill) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(stringResource(R.string.nm_coach_profile_today), style = MaterialTheme.typography.titleLarge,
+            Text(if (result != null) stringResource(R.string.nm_coach_profile_done_today, completed.size)
+                else stringResource(R.string.nm_coach_profile_today), style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.nm_coach_profile_unit, index + 1, track.course.units.size, unit.title),
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
-            val plan = facts.openLesson?.planId?.takeIf { it.isNotBlank() }?.let { id -> state.plans.firstOrNull { it.id == id } }
-                ?: facts.plan
-            if (plan != null) PlanSummary(plan) else {
-                Text(stringResource(R.string.nm_coach_profile_tentative), style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(track.course.units.firstOrNull { it.id == track.currentUnitId }?.title.orEmpty(),
-                    style = MaterialTheme.typography.bodyLarge)
-                Text(nextReason(next.kind), style = MaterialTheme.typography.bodySmall)
+            if (result != null) {
+                LessonResult(state, result, onOpenConversation)
+            } else {
+                facts.openLesson?.let { lesson ->
+                    val date = CoachDay.of(lesson, ZoneId.systemDefault())
+                    if (date.isNotBlank()) Text(stringResource(if (facts.state == CoachTodayState.EARLIER_UNFINISHED)
+                        R.string.nm_coach_profile_earlier_unfinished else R.string.nm_coach_profile_in_progress,
+                        dateLabel(date)), style = MaterialTheme.typography.bodyMedium)
+                }
+                val plan = if (facts.openLesson == null) facts.plan else state.plans.firstOrNull {
+                    it.id == facts.openLesson.planId && it.unitId == readingId && it.courseId == courseId &&
+                        it.courseVersion == track.course.version && it.status != "invalidated"
+                }
+                if (plan != null) PlanSummary(plan, unit.focus)
+                UnitReading(track.course, unit)
             }
-            when (facts.state) {
-                CoachTodayState.IN_PROGRESS -> Text(stringResource(R.string.nm_coach_profile_in_progress,
-                    dateLabel(CoachDay.of(facts.openLesson!!, zone).ifBlank { today })), style = MaterialTheme.typography.bodySmall)
-                CoachTodayState.EARLIER_UNFINISHED -> Text(stringResource(R.string.nm_coach_profile_earlier_unfinished,
-                    dateLabel(CoachDay.of(facts.openLesson!!, zone))), style = MaterialTheme.typography.bodySmall)
-                CoachTodayState.DONE -> Text(pluralLessons(facts), style = MaterialTheme.typography.bodySmall)
-                CoachTodayState.NOT_STARTED -> Unit
+            if (facts.openLesson == null && next.kind != CoachSkillProfile.NEXT_DIAGNOSE) {
+                val reason = if (next.kind == CoachSkillProfile.NEXT_ADVANCE && nextUnit == null)
+                    stringResource(R.string.nm_coach_profile_last_unit) else nextReason(next.kind)
+                ReadingLine(R.string.nm_coach_profile_next_time, reason)
             }
-            val startsNew = facts.state == CoachTodayState.NOT_STARTED || facts.state == CoachTodayState.DONE ||
-                facts.state == CoachTodayState.EARLIER_UNFINISHED
+            if (facts.openLesson == null && nextUnit != null && unit.id in track.demonstrated) {
+                OutlinedButton(enabled = !isOpening, onClick = { onCourseAction("advance", courseId) },
+                    modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.nm_coach_advance)) }
+            }
             if (preparing == courseId) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
@@ -282,15 +295,15 @@ private fun TodayPanel(state: CoachState, track: CoachTrack, onOpenPractice: (St
                     }
                 }
             }
-            if (facts.state == CoachTodayState.DONE) {
+            if (result != null) {
                 TextButton(onClick = { showResult = !showResult }, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(stringResource(if (showResult) R.string.nm_coach_profile_hide_result else R.string.nm_coach_profile_view_result))
                 }
             }
-            if (startsNew && !isBlocked) {
-                TextButton(onClick = { isAdjusting = !isAdjusting }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.nm_coach_profile_adjust, minutes))
-                    Icon(if (isAdjusting) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null)
+            if (nextUnit != null) NextUnitPreview(track.course, nextUnit)
+            if (facts.state != CoachTodayState.IN_PROGRESS && !isOpening) {
+                ProfileDisclosure(stringResource(R.string.nm_coach_profile_adjust, minutes), isAdjusting) {
+                    isAdjusting = !isAdjusting
                 }
                 if (isAdjusting) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -306,8 +319,8 @@ private fun TodayPanel(state: CoachState, track: CoachTrack, onOpenPractice: (St
             }
         }
     }
-    if (facts.state == CoachTodayState.DONE && showResult) {
-        facts.lessonsToday.asReversed().forEach { lesson ->
+    if (result != null && showResult) {
+        completed.asReversed().forEach { lesson ->
             SessionArchive(state, lesson, track, onOpenPractice, onOpenConversation)
         }
     }
@@ -315,14 +328,9 @@ private fun TodayPanel(state: CoachState, track: CoachTrack, onOpenPractice: (St
 
 /** 固定在技能档案底部，和滚动区域里的时长、材料共用同一份页面状态。 */
 @Composable
-internal fun CoachPracticeFooter(state: CoachState, track: CoachTrack, isOpening: Boolean,
+internal fun CoachPracticeFooter(facts: CoachToday, track: CoachTrack, isOpening: Boolean,
     minutes: Int, need: String, onOpenPractice: (String) -> Unit) {
-    val now by rememberCoachNow(state.revision)
-    val zone = ZoneId.systemDefault()
-    val facts = CoachSkillProfile.today(state, track.course.id, CoachDay.key(now, zone), zone)
     val preparing by CoachUi.preparing.collectAsState()
-    val isBlocked = track.paused || track.course.needsCriteriaReview || track.course.units.any { it.needsCriteriaReview }
-    if (isBlocked) return
     fun start(choice: CoachOpenChoice) {
         CoachUi.requestStart(CoachStartRequest(track.course.id, choice, minutes, need.trim()))
         onOpenPractice(track.course.id)
@@ -351,11 +359,11 @@ internal fun CoachPracticeFooter(state: CoachState, track: CoachTrack, isOpening
 
 /** 教案摘要：页面只显示任务说明，参考解答留给旁聊。 */
 @Composable
-private fun PlanSummary(plan: CoachLessonPlan) {
+private fun PlanSummary(plan: CoachLessonPlan, unitFocus: String) {
     Text(stringResource(if (plan.source == "base") R.string.nm_coach_profile_plan_base else R.string.nm_coach_profile_plan_prepared,
         plan.minutes), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Text(plan.task, style = MaterialTheme.typography.bodyLarge)
-    Text(plan.reason.ifBlank { nextReason(plan.nextKind) }, style = MaterialTheme.typography.bodySmall)
+    if (plan.task != unitFocus) Text(plan.task, style = MaterialTheme.typography.bodyLarge)
+    if (plan.reason.isNotBlank()) Text(plan.reason, style = MaterialTheme.typography.bodySmall)
     if (plan.source == "base" && plan.degradeReason.isNotBlank()) Text(stringResource(degradeText(plan.degradeReason)),
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (plan.need.isNotBlank()) Text(stringResource(R.string.nm_coach_profile_need_used, plan.need), style = MaterialTheme.typography.bodySmall)
@@ -363,24 +371,31 @@ private fun PlanSummary(plan: CoachLessonPlan) {
 
 /** 当前表现：理解、应用和延迟复核各一行，点开看原话、日期、提示和情境。 */
 @Composable
-private fun PerformancePanel(state: CoachState, track: CoachTrack, onOpenConversation: (String, String?) -> Unit) {
-    val now by rememberCoachNow(state.revision)
+private fun PerformancePanel(state: CoachState, track: CoachTrack, now: Long, onOpenConversation: (String, String?) -> Unit) {
     val items = remember(state, track.course.id, now) { CoachSkillProfile.performance(state, track.course.id, now) }
     Panel {
         SectionTitle(stringResource(R.string.nm_coach_profile_performance))
         if (items.isEmpty()) Text(stringResource(R.string.nm_coach_profile_no_evidence))
-        items.forEach { item -> PerformanceRow(item, onOpenConversation) }
+        items.forEach { item ->
+            PerformanceRow(item, onOpenConversation)
+            if (item.dimension == "application" && item.status == "partial") PendingPractice(state, track)
+        }
     }
 }
 
 @Composable
 private fun PerformanceRow(item: CoachPerformanceItem, onOpenConversation: (String, String?) -> Unit) {
     var isOpen by rememberSaveable(item.dimension, item.evidence?.turnId) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-        .then(if (item.evidence != null) Modifier.clickable { isOpen = !isOpen } else Modifier),
-        verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(stringResource(dimensionLabel(item.dimension)), style = MaterialTheme.typography.labelLarge)
-        Text(performanceText(item), style = MaterialTheme.typography.bodyMedium)
+    Column(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .then(if (item.evidence != null) Modifier.clickable { isOpen = !isOpen } else Modifier),
+            verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(dimensionLabel(item.dimension)), style = MaterialTheme.typography.labelLarge)
+                Text(performanceText(item), style = MaterialTheme.typography.bodyMedium)
+            }
+            if (item.evidence != null) Icon(if (isOpen) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null)
+        }
         if (isOpen) item.evidence?.let { EvidenceDetail(it, onOpenConversation) }
     }
 }
@@ -406,10 +421,11 @@ private fun HistoryPanel(state: CoachState, track: CoachTrack, onOpenPractice: (
             .toList().sortedByDescending { it.first }
     }
     var openDate by rememberSaveable(track.course.id) { mutableStateOf<String?>(null) }
-    Panel {
+    var visibleDays by rememberSaveable(track.course.id) { mutableIntStateOf(7) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SectionTitle(stringResource(R.string.nm_coach_profile_history))
         if (byDate.isEmpty()) Text(stringResource(R.string.nm_coach_no_turns))
-        byDate.take(30).forEach { (date, lessons) ->
+        byDate.take(visibleDays).forEach { (date, lessons) ->
             val isOpen = openDate == date
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { openDate = if (isOpen) null else date },
                 verticalAlignment = Alignment.CenterVertically) {
@@ -421,19 +437,21 @@ private fun HistoryPanel(state: CoachState, track: CoachTrack, onOpenPractice: (
                 }
                 Icon(if (isOpen) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null)
             }
+            if (isOpen) lessons.asReversed().forEach { lesson ->
+                SessionArchive(state, lesson, track, onOpenPractice, onOpenConversation)
+            }
         }
-    }
-    byDate.firstOrNull { it.first == openDate }?.second?.asReversed()?.forEach { lesson ->
-        SessionArchive(state, lesson, track, onOpenPractice, onOpenConversation)
+        if (byDate.size > visibleDays) {
+            TextButton(onClick = { visibleDays += 7 }, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.nm_coach_settings_more))
+            }
+        }
     }
 }
 
 @Composable
-private fun pluralLessons(facts: CoachToday): String =
-    stringResource(R.string.nm_coach_profile_done_today, facts.lessonsToday.size)
-
-@Composable
 private fun performanceText(item: CoachPerformanceItem): String = when (item.status) {
+    "partial" -> stringResource(R.string.nm_coach_profile_perf_partial)
     "independent" -> stringResource(R.string.nm_coach_profile_perf_independent, dateLabel(item.evidence!!.at))
     "hinted" -> stringResource(R.string.nm_coach_profile_perf_hinted, dateLabel(item.evidence!!.at))
     "attempted" -> stringResource(R.string.nm_coach_profile_perf_attempted, dateLabel(item.evidence!!.at))
@@ -492,7 +510,7 @@ private fun dateTimeLabel(at: Long): String =
 
 /** 当前时间每30秒刷新一次：页面跨过午夜后，今日训练和延迟复核会换到新的一天。 */
 @Composable
-private fun rememberCoachNow(revision: Long): androidx.compose.runtime.State<Long> =
+internal fun rememberCoachNow(revision: Long): androidx.compose.runtime.State<Long> =
     androidx.compose.runtime.produceState(System.currentTimeMillis(), revision) {
         value = System.currentTimeMillis()
         while (true) {

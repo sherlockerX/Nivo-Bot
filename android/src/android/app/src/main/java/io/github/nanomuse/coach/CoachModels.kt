@@ -136,6 +136,17 @@ data class CoachState(
     val plans: List<CoachLessonPlan> = emptyList(),
 )
 
+/** 桌面开课按钮针对的课程与课节快照，防止备课期间状态变化后误开新课。 */
+data class CoachStartExpectation(
+    val courseId: String,
+    val courseVersion: String,
+    val unitId: String,
+    val localDate: String,
+    val todayState: String,
+    val openLessonId: String,
+    val ownerEpoch: Long = 0,
+)
+
 /** 教案依据只能引用已保存的用户原话。 */
 @Serializable
 data class CoachPlanBasis(val sessionId: String, val turnId: String, val quote: String)

@@ -65,6 +65,10 @@ interface LockDao {
     @Query("SELECT * FROM focus_lock_runs WHERE ownerKey = :owner AND sessionId = :sessionId AND status = 'active' LIMIT 1")
     suspend fun activeForSession(owner: String, sessionId: String): LockRunEntity?
 
+    /** 包含已结束时段，防止普通计时器重复发送强制专注的到期通知。 */
+    @Query("SELECT EXISTS(SELECT 1 FROM focus_lock_runs WHERE ownerKey = :owner AND sessionId = :sessionId)")
+    suspend fun hasRunForSession(owner: String, sessionId: String): Boolean
+
     /** 在业务事务内保存运行状态和检查点。 */
     @Upsert
     suspend fun putRun(run: LockRunEntity)

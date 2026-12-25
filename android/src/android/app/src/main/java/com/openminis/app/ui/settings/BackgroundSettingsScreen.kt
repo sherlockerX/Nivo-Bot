@@ -37,7 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,7 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -93,6 +93,10 @@ fun BackgroundSettingsScreen(onBack: () -> Unit) {
     val backgroundOverlayEnabled by backgroundRepo.backgroundOverlayEnabled.collectAsState()
     // [T-android-dynamic-island] Live-Updates toggle + device capability.
     val dynamicIslandEnabled by backgroundRepo.dynamicIslandEnabled.collectAsState()
+    // nanoMuse: 右侧计时使用自定义布局，系统无法同时提升同一条通知。
+    val noticeStyle by io.github.nanomuse.status.NotificationBrand.changes.collectAsState()
+    val layout = (noticeStyle ?: io.github.nanomuse.status.NotificationBrand.choice(context)).layout
+    val rightTimer = layout == io.github.nanomuse.status.TaskTimerLayout.RIGHT
 
     var ignoringOptimizations by remember {
         mutableStateOf(PowerOptimizationManager.isIgnoringBatteryOptimizations(context))
@@ -113,7 +117,7 @@ fun BackgroundSettingsScreen(onBack: () -> Unit) {
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 ignoringOptimizations =
@@ -126,6 +130,7 @@ fun BackgroundSettingsScreen(onBack: () -> Unit) {
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val vendor = remember { PowerOptimizationManager.Vendor.current() }
@@ -220,20 +225,21 @@ fun BackgroundSettingsScreen(onBack: () -> Unit) {
                 },
             )
 
-            // [T-android-dynamic-island] Live Updates / "dynamic island" toggle.
-            // Only interactive when the device is capable (Android 16+ with the
-            // per-app Live-Updates grant). When ON it REPLACES the floating
-            // overlay — the mutual-exclusion guard lives in
-            // AgentForegroundService.applyOverlayState. Disabled + explained on
-            // devices/versions that don't support it.
+            // nanoMuse: 允许系统接管时仍保留已授权的浮窗作为后备。
             Spacer(Modifier.size(8.dp))
             BgToggleRow(
                 icon = Icons.Outlined.Bolt,
                 iconColor = Color(0xFF34C759),
                 title = stringResource(R.string.settings_dynamic_island),
-                checked = dynamicIslandEnabled && dynamicIslandCapable,
+                checked = dynamicIslandEnabled && dynamicIslandCapable && !rightTimer, // nanoMuse: 显示当前实际选择。
                 enabled = dynamicIslandCapable,
-                onCheckedChange = { backgroundRepo.setDynamicIslandEnabled(it) },
+                onCheckedChange = { enabled ->
+                    // nanoMuse: 仅用户在这里重新打开实时更新时才恢复自动模式。
+                    if (enabled && rightTimer) {
+                        io.github.nanomuse.status.NotificationBrand.setTimerLayout(context, io.github.nanomuse.status.TaskTimerLayout.AUTOMATIC)
+                    }
+                    backgroundRepo.setDynamicIslandEnabled(enabled)
+                },
             )
             BgFooter(
                 if (!dynamicIslandCapable) {
@@ -243,6 +249,13 @@ fun BackgroundSettingsScreen(onBack: () -> Unit) {
                 },
             )
 
+            BgRow(
+                icon = Icons.Outlined.PhoneAndroid,
+                iconColor = MaterialTheme.colorScheme.primary,
+                title = stringResource(R.string.settings_section_notifications),
+                subtitle = stringResource(R.string.mic_permission_open_settings),
+                onClick = { openNotificationSettings(context) },
+            )
             Spacer(Modifier.size(16.dp))
             BgSectionTitle(stringResource(R.string.battery_opt_section_title))
             BgRow(
@@ -360,6 +373,22 @@ private fun BgToggleRow(
             enabled = enabled,
             colors = SwitchDefaults.colors(),
         )
+    }
+}
+
+// nanoMuse: 某些厂商只提供应用通知总开关，按系统实际可用的页面逐级打开。
+private fun openNotificationSettings(context: android.content.Context) {
+    val manager = context.getSystemService(android.app.NotificationManager::class.java)
+    val pages = buildList {
+        if (Build.VERSION.SDK_INT >= 36 && manager.areNotificationsEnabled()) {
+            add(Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS))
+        }
+        add(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS))
+        add(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}")))
+    }
+    for (intent in pages) {
+        intent.putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        if (runCatching { context.startActivity(intent) }.isSuccess) return
     }
 }
 

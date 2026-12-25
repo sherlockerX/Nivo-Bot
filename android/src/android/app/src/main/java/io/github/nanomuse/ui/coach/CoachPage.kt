@@ -62,12 +62,14 @@ import io.github.nanomuse.coach.CoachAction
 import io.github.nanomuse.coach.CoachCommand
 import io.github.nanomuse.coach.CoachCommandService
 import io.github.nanomuse.coach.CoachCourse
+import io.github.nanomuse.coach.CoachDay
 import io.github.nanomuse.coach.CoachDraft
 import io.github.nanomuse.coach.CoachKind
 import io.github.nanomuse.coach.CoachResult
 import io.github.nanomuse.coach.CoachRequestState
 import io.github.nanomuse.coach.CoachRuntime
 import io.github.nanomuse.coach.CoachSession
+import io.github.nanomuse.coach.CoachSkillProfile
 import io.github.nanomuse.coach.CoachState
 import io.github.nanomuse.coach.CoachTrack
 import io.github.nanomuse.coach.CoachTeachingProtocol
@@ -78,6 +80,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.time.ZoneId
 import java.util.UUID
 
 /** 教练页展示课程与学习档案，训练统一进入绑定专题的现有聊天。 */
@@ -126,12 +129,47 @@ fun CoachPage(header: @Composable () -> Unit, bottomInset: Dp, onChat: (String) 
         }
     }
     val selected = state.tracks.firstOrNull { it.course.id == selectedId } ?: state.tracks.firstOrNull()
-    val profileDay = io.github.nanomuse.coach.CoachDay.key(System.currentTimeMillis(), java.time.ZoneId.systemDefault())
-    val profilePlan = state.plans.lastOrNull { it.courseId == selected?.course?.id && it.localDate == profileDay && it.status == "adopted" }
-    var practiceMinutes by rememberSaveable(spaceEpoch, selected?.course?.id) {
+    val now by rememberCoachNow(state.revision)
+    val zone = ZoneId.systemDefault()
+    val profileDay = CoachDay.key(now, zone)
+    val facts = remember(state, selected?.course?.id, profileDay, zone) {
+        selected?.let { CoachSkillProfile.today(state, it.course.id, profileDay, zone) }
+    }
+    val profilePlan = facts?.plan
+    val practiceKey = listOf(spaceEpoch, selected?.course?.id, selected?.course?.version, selected?.currentUnitId, profileDay)
+    var practiceMinutes by rememberSaveable(practiceKey) {
         mutableIntStateOf(profilePlan?.minutes ?: io.github.nanomuse.coach.CoachPrepSettings.read(context).defaultMinutes)
     }
-    var practiceNeed by rememberSaveable(spaceEpoch, selected?.course?.id) { mutableStateOf(profilePlan?.need.orEmpty()) }
+    var practiceNeed by rememberSaveable(practiceKey) { mutableStateOf(profilePlan?.need.orEmpty()) }
+    // 首页、课程库和历史记录都可能从另一项技能进入；宿主用这个选择判断是否还应跳入聊天。
+    val openPractice: (String) -> Unit = { courseId ->
+        if (!isOpeningPractice && !isPending) {
+            CoachUi.select(context, courseId)
+            onOpenPractice(courseId)
+        }
+    }
+    val isStarting = isOpeningPractice || isPending
+    val widgetRequest by io.github.nanomuse.widget.WidgetLinks.pending.collectAsState()
+    LaunchedEffect(widgetRequest, service, spaceEpoch) {
+        val request = widgetRequest?.takeIf { it.target == io.github.nanomuse.widget.WidgetTarget.COACH } ?: return@LaunchedEffect
+        val current = service?.state?.value ?: return@LaunchedEffect
+        if (!io.github.nanomuse.widget.WidgetLinks.take(context, request)) return@LaunchedEffect
+        io.github.nanomuse.ui.feed.FeedUi.calendarOpen.value = false
+        val track = current.tracks.firstOrNull { it.course.id == request.parts.firstOrNull() }
+        if (track == null) {
+            CoachUi.open("courses")
+            return@LaunchedEffect
+        }
+        CoachUi.openSkill(context, track.course.id)
+        val day = CoachDay.key(System.currentTimeMillis(), zone)
+        val lesson = io.github.nanomuse.widget.CoachWidget.resolve(current, request.parts, day, zone) ?: return@LaunchedEffect
+        if (isStarting || coachRequest?.isRunning == true || CoachUi.prepJob?.isActive == true) return@LaunchedEffect
+        val plan = lesson.facts.plan
+        val minutes = plan?.minutes ?: io.github.nanomuse.coach.CoachPrepSettings.read(context).defaultMinutes
+        CoachUi.requestStart(CoachStartRequest(track.course.id, minutes = minutes, need = plan?.need.orEmpty(),
+            expectedStart = lesson.expectation(spaceEpoch)))
+        openPractice(track.course.id)
+    }
     // 标题栏在技能档案页显示这项技能的名字。
     LaunchedEffect(selected?.course?.title) { CoachUi.skillTitle.value = selected?.course?.title.orEmpty() }
     val visibleRequest = coachRequest?.takeIf { request ->
@@ -175,19 +213,19 @@ fun CoachPage(header: @Composable () -> Unit, bottomInset: Dp, onChat: (String) 
             } }
             // 四个页面：技能列表 → 技能档案；课程库和教练设置从列表进入，返回都回到列表。
             when (view) {
-                "skill" -> coachProfileItems(state, selected, isOpeningPractice, onOpenPractice, onOpenConversation,
+                "skill" -> coachProfileItems(state, selected, facts, now, isStarting, openPractice, onOpenConversation,
                     onCourseAction = { action, courseId -> actions.run(action, courseId) },
                     onReviewCourse = { courseId -> onChat(context.getString(R.string.nm_coach_prompt_review_course, courseId)) },
                     minutes = practiceMinutes, need = practiceNeed,
                     onMinutes = { practiceMinutes = it }, onNeed = { practiceNeed = it })
-                "courses" -> item(key = "course_library") { LibraryPanel(state, selected, actions, onChat, onOpenPractice) }
+                "courses" -> item(key = "course_library") { LibraryPanel(state, selected, actions, onChat, openPractice, isStarting) }
                 "settings" -> item(key = "coach_settings") { CoachSettingsPage(state, providerRepository) }
-                else -> coachHomeItems(state, isOpeningPractice, onOpenPractice)
+                else -> coachHomeItems(state, isStarting, openPractice, profileDay)
             }
         }
-        if (view == "skill" && selected != null) {
+        if (view == "skill" && selected != null && facts != null && selected.canStartLesson()) {
             Box(Modifier.widthIn(max = 920.dp).fillMaxWidth().padding(bottom = bottomInset)) {
-                CoachPracticeFooter(state, selected, isOpeningPractice, practiceMinutes, practiceNeed, onOpenPractice)
+                CoachPracticeFooter(facts, selected, isStarting, practiceMinutes, practiceNeed, openPractice)
             }
         }
     }
@@ -217,7 +255,7 @@ internal fun SectionTitle(text: String) = Text(text, style = MaterialTheme.typog
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LibraryPanel(state: CoachState, selected: CoachTrack?, actions: PageActions,
-    onChat: (String) -> Unit, onOpenPractice: (String) -> Unit) {
+    onChat: (String) -> Unit, onOpenPractice: (String) -> Unit, isStarting: Boolean) {
     val context = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Panel {
@@ -243,14 +281,14 @@ private fun LibraryPanel(state: CoachState, selected: CoachTrack?, actions: Page
         Panel {
             SectionTitle(stringResource(R.string.nm_coach_courses))
             state.tracks.forEach { track ->
-                OutlinedButton(onClick = { CoachUi.selectedCourseId.value = track.course.id }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                OutlinedButton(onClick = { CoachUi.select(context, track.course.id) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Text(track.course.title + "·" + stringResource(R.string.nm_coach_unit_count, track.course.units.size))
                 }
             }
         }
         selected?.let { track -> Panel {
             CourseDetail(track.course)
-            if (track.course.needsCriteriaReview) {
+            if (track.course.needsCriteriaReview || track.course.units.any { it.needsCriteriaReview }) {
                 Text(stringResource(R.string.nm_coach_criteria_unreviewed))
                 TextButton(onClick = { onChat(context.getString(R.string.nm_coach_prompt_review_course, track.course.id)) }) {
                     Text(stringResource(R.string.nm_coach_review_with_ai))
@@ -261,7 +299,8 @@ private fun LibraryPanel(state: CoachState, selected: CoachTrack?, actions: Page
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Button(onClick = { onOpenPractice(track.course.id) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                Button(enabled = !isStarting && track.canStartLesson(), onClick = { onOpenPractice(track.course.id) },
+                    modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(stringResource(R.string.nm_coach_chat_open_practice))
                 }
                 OutlinedButton(enabled = !actions.isPending, onClick = {
@@ -389,7 +428,9 @@ private fun EvidenceSummary(session: CoachSession, onOpenConversation: (String, 
         if (evidence.isEmpty()) Text(stringResource(R.string.nm_coach_unproven))
         evidence.forEach { item ->
             val turn = session.turns.firstOrNull { it.id == item.turnId }
-            val isInvalidated = turn == null || turn.sourceInvalidated
+            val isInvalidated = turn == null || turn.sourceInvalidated ||
+                (session.teachingProtocol == CoachTeachingProtocol.VERSION &&
+                    runCatching { CoachTeachingProtocol.validateEvidence(session, item) }.isFailure)
             Text(stringResource(if (item.disputed || isInvalidated) R.string.nm_coach_disputed
                 else if (item.met) R.string.nm_coach_supported else R.string.nm_coach_unproven))
             SelectionContainer { Text("“" + item.quote + "”\n" + item.reason) }
@@ -524,7 +565,8 @@ private fun SummarySources(
 @Composable
 private fun TopicEvidence(state: CoachState, session: CoachSession) {
     if (session.topicId.isBlank() || session.teachingProtocol != CoachTeachingProtocol.VERSION) return
-    val progress = runCatching { CoachTeachingProtocol.progress(state, session.topicId) }.getOrNull() ?: return
+    val progress = runCatching { CoachTeachingProtocol.progress(state, session.topicId, session.unitId) }.getOrNull() ?: return
+    Text(stringResource(R.string.nm_coach_profile_unit_progress), style = MaterialTheme.typography.labelLarge)
     val evidenceStates = listOf(
         R.string.nm_coach_chat_understanding to progress.hasUnderstanding,
         R.string.nm_coach_chat_application to progress.hasApplication,

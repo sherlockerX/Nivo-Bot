@@ -33,6 +33,7 @@ object AgentTools {
         todoEnabled: Boolean = false,
         // nanoMuse: 同账户真实用户回合可查询全局记录，普通聊天不因此取得写入权限。
         personalRecordsRead: Boolean = false,
+        botCreationEnabled: Boolean = false, // nanoMuse: only the current main-chat user turn.
     ): List<AgentToolDefinition> = buildList {
         add(shellExecuteDefinition())
         add(FileReadTool.definition())
@@ -56,6 +57,7 @@ object AgentTools {
                 io.github.nanomuse.todo.TodoAgentBridge.QUERY, io.github.nanomuse.focus.FocusAgentBridge.QUERY) })
         }
         if (personalRecordsRead) addAll(io.github.nanomuse.records.PersonalRecordsAgentBridge.definitions()) // nanoMuse
+        if (botCreationEnabled) add(io.github.nanomuse.bots.BotCreationTool.definition) // nanoMuse: creation only.
     }
 
     // Aligned with iOS AIChatViewModel.swift:4982-4993

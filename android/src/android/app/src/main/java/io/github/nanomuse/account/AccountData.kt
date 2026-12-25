@@ -118,12 +118,19 @@ object AccountData {
     /** 身份切换前封闭教练服务，完整恢复文件后才发布新空间。 */
     suspend fun <T> withTransition(block: suspend () -> T): T = mutations.transition {
         io.github.nanomuse.coach.CoachRuntime.beginTransition()
+        app?.let { io.github.nanomuse.todo.widget.TodoWidgetRefresh.clear(it) }
+        app?.let { io.github.nanomuse.widget.QuickWidgets.clear(it) }
         io.github.nanomuse.ui.focus.FocusUi.taskId.value = null
         io.github.nanomuse.ui.focus.FocusUi.exportRequested.value = false
         // 不在finally中恢复；迁移失败时保持关闭，避免暴露半迁移目录。
         val result = block()
         io.github.nanomuse.coach.CoachRuntime.finishTransition()
         result
+    }.also {
+        app?.let { context ->
+            io.github.nanomuse.todo.widget.TodoWidgetRefresh.request(context)
+            io.github.nanomuse.widget.QuickWidgets.refreshAll(context)
+        }
     }
 
     /** 已持迁移锁时准备目标空间；同一进程内失败只允许重试同一目标。 */

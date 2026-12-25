@@ -105,24 +105,21 @@ The bar on both phones holds Chat, Tasks, Focus, Mosaic and Coach. Tapping the t
 shows takes it back to its start: the main chat from a side chat, the top of a list, the Tasks
 list from one of its views, the Focus timer, the Coach map. A long press shows the tab's name over
 its glyph for a moment. While a focus session runs behind another tab, a thin ring round the Focus
-glyph shows how far it has come. Goals, Library and Ideas open from the drawer, each with a line
-of what is in it (goals in progress, new files), as secondary pages: a back arrow and the page's
+glyph shows how far it has come. On Android, the drawer keeps conversations above a row of icon shortcuts.
+Goals, Library and Ideas open as secondary pages with a back arrow and the page's
 title at the top, no bar at the bottom, and back returns to the tab that was showing.
 
 A page has one of three headers: the chat's face, which shrinks to one row while older messages
 are read and in landscape; a compact row with the page's title and its actions on the other tabs;
 and the back arrow of a secondary page. Before its first message the main chat greets by the time
 of day and offers up to three places to start (today's tasks, the goals in progress, today's
-lesson, a fragment for the Mosaic page), with All ideas under them. Tasks open on one list grouped
+lesson, a fragment for the Mosaic page). On Android, open Ideas from the sidebar. Tasks open on one list grouped
 into Overdue, Today, Later, No date and Completed, with filters, a pinned search, swipes to
 complete, delete or move a task to tomorrow, and the field to add one at the bottom. Focus opens
 on the timer with the task it will count for, a few durations and Custom, today's total and the
 last sessions; the records, history and statistics, are one tap away.
 
-On Android, daily ideas use ink for the selected category and `surface-2` for the other
-categories and idea cards. At a text-density scale above 1.3, a card keeps its title and omits
-its summary. Loading and loaded cards reserve the same height; tapping still only fills the
-draft, leaving the person to send it.
+Android shows daily suggestions on the Ideas page. Opening and closing the keyboard in a conversation leaves the message list free of suggestion rows.
 
 The Android Focus card starts at 220 dp and grows with its content. Its time stays on one line,
 using a smaller size when necessary, down to 20 sp. Status and task text keep the theme's type

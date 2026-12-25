@@ -1,0 +1,22 @@
+<resources>
+    <string name="nm_widget_manual">Pindutin nang matagal ang bakanteng bahagi ng home screen, buksan ang Widgets, at piliin ang “%1$s” sa Nivo.</string>
+    <string name="nm_widget_duration">%1$d minuto. I-tap para baguhin ang tagal.</string>
+    <string name="nm_widget_switch_course">Palitan ang kasanayan</string>
+    <string name="nm_widget_focus_description">Pumili ng gawain at simulan, i-pause, o ipagpatuloy ang focus timer.</string>
+    <string name="nm_widget_focus_remaining_label">Natitira</string>
+    <string name="nm_widget_focus_decrease">Bawasan ng 5 minuto</string>
+    <string name="nm_widget_focus_increase">Dagdagan ng 5 minuto</string>
+    <string name="nm_widget_focus_lock_on">I-lock sa simula</string>
+    <string name="nm_widget_focus_lock_off">Walang lock</string>
+    <string name="nm_widget_focus_lock_setup">I-set ang lock</string>
+    <string name="nm_widget_focus_lock_active">Naka-lock</string>
+    <string name="nm_widget_focus_phone_available">Magagamit</string>
+    <string name="nm_widget_focus_start_locked">Simulan at i-lock</string>
+    <string name="nm_widget_focus_lock_attention">Suriin ang lock</string>
+    <string name="nm_widget_focus_setup">I-set ang lock</string>
+    <string name="nm_widget_focus_view">Tingnan ang timer</string>
+    <string name="nm_widget_focus_choose_duration">Tagal · %1$d min</string>
+    <string name="nm_widget_mosaic_description">Magsulat ng pagninilay, kumuha ng larawan, o pumili mula sa gallery.</string>
+    <string name="nm_widget_coach_description">Pumili ng kasanayan at simulan, ipagpatuloy, o balikan ang ensayo ngayon.</string>
+    <string name="nm_widget_priority_normal">Karaniwan</string>
+</resources>

@@ -21,6 +21,10 @@ data class ScheduledResult(val text: String?, val source: String) {
         fun sessionless(taskId: String) = SESSIONLESS_PREFIX + taskId
         fun isSessionless(id: String?) = id?.startsWith(SESSIONLESS_PREFIX) == true
 
+        /** 没有对话的脚本通知只能跳到该任务的运行记录。 */
+        internal fun taskIdForRun(id: String): String? = id.takeIf { isSessionless(it) }
+            ?.removePrefix(SESSIONLESS_PREFIX)?.takeIf { it.isNotBlank() }
+
         /** 脚本结果是去掉首尾空行后的 stdout；全空白视为没有结果。 */
         fun script(stdout: String?): ScheduledResult {
             val text = stdout.orEmpty().replace("\r\n", "\n").lines().map { it.trimEnd() }

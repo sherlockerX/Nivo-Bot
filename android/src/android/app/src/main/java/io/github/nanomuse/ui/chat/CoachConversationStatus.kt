@@ -24,6 +24,13 @@ fun CoachConversationStatus(viewModel: ChatViewModel, chrome: NmHomeChrome, isSt
     // nanoMuse: 主要聊天保持纯对话，不显示教练档案入口；专题练习聊天保留课次操作。
     if (chrome.isMainChat || !isPractice) return
     val request by viewModel.nmCoachRequest.collectAsState()
+    val isBusy by viewModel.nmLessonBusy.collectAsState()
+    val lessonError by viewModel.nmLessonError.collectAsState()
+    val isCompacting by viewModel.isCompacting.collectAsState()
+    val queue by viewModel.promptQueue.collectAsState()
+    val draft by viewModel.inputText.collectAsState()
+    val attachments by viewModel.attachments.collectAsState()
+    val pasted by viewModel.pastedTexts.collectAsState()
     CoachChatContext(
         onOpen = chrome.onOpenCoach,
         request = request,
@@ -31,7 +38,11 @@ fun CoachConversationStatus(viewModel: ChatViewModel, chrome: NmHomeChrome, isSt
         isMainChat = false,
         onEndLesson = { viewModel.nmEndCoachLesson(it) },
         onStartLesson = { viewModel.nmStartCoachLesson() },
-        isStreaming = isStreaming,
+        onShortcut = viewModel::nmCoachShortcut,
+        hasDraft = draft.isNotEmpty() || attachments.isNotEmpty() || pasted.isNotEmpty(),
+        isLessonBusy = isBusy,
+        lessonError = lessonError,
+        isStreaming = isStreaming || isCompacting || queue.isNotEmpty(),
     )
     if (archiveError != null) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {

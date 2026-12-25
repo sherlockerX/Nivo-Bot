@@ -180,6 +180,10 @@ class CoachTopicProtocolTest {
         saveEvidence(service, lesson, "application", "对方在模拟场景里发问", "我会先问你担心什么")
         assertFalse(CoachTeachingProtocol.progress(service.state.value, topic).hasApplication)
         val action = command(service, "action_plan", lesson, "实际询问一次同事").targetId
+        val planned = "我计划下周一再问"
+        assertFalse(command(service, "action_report", action, planned,
+            user = CoachUserInput("planned-report", planned)).success)
+        assertEquals("planned", service.state.value.actions.single().status)
         val report = "今天实际问了同事，发现他关心的是截止时间"
         assertTrue(command(service, "action_report", action, report,
             user = CoachUserInput("real-user", report)).success)

@@ -13,10 +13,16 @@ object ScheduledScript {
     fun probe(context: Context, task: ScheduledTask): JSONObject {
         val script = task.scriptId
         val reasons = mutableListOf<String>()
+        if (task.botBinding != null && !io.github.nanomuse.bots.BotSchedule.valid(context, task)) reasons.add("BOT_BINDING_UNAVAILABLE")
         if (script == null) {
             val app = context.applicationContext as? com.openminis.app.MinisApp
             if (app == null || !app.subsystemsReady()) reasons.add("APP_NOT_READY")
             else if (app.providerRepository.config.value.instances.none { it.isEnabled && app.providerRepository.hasAnyCredential(it) }) reasons.add("MODEL_CREDENTIALS_REQUIRED")
+            else if (task.botBinding == null && task.targetMode is com.openminis.app.scheduled.ScheduledTargetMode.NewSession &&
+                task.modelBinding.isNullOrBlank() && task.modelId.isNullOrBlank() &&
+                app.providerRepository.defaultPrimaryGroupId == null && app.providerRepository.lastUsedVisibleEntry() == null) {
+                reasons.add("MODEL_BINDING_UNAVAILABLE")
+            }
         }
         if (script != null) {
             val valid = runCatching { ScheduledProcess.argv(script, task.scriptArgs) }.isSuccess
@@ -34,7 +40,7 @@ object ScheduledScript {
             }
         }
         return JSONObject().put("can_run", reasons.isEmpty()).put("reasons", JSONArray(reasons))
-            .put("mode", if (script == null) "agent" else "script").put("script_id", script ?: JSONObject.NULL)
+            .put("mode", if (task.botBinding != null) "bot" else if (script == null) "agent" else "script").put("script_id", script ?: JSONObject.NULL)
             .put("script_args", JSONArray(task.scriptArgs))
             .put("network_checked", false).put("checked_at_ms", System.currentTimeMillis())
     }

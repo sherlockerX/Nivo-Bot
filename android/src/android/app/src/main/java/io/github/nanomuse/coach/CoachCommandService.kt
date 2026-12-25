@@ -47,9 +47,15 @@ class CoachCommandService(
             val (changed, target) = reduce(current, command, user)
             val committed = refreshProgress(changed, current).copy(schemaVersion = 3, revision = current.revision + 1,
                 operations = current.operations + (command.operationId to "$signature|$target"))
+            val feedbackOnly = command.action == "coach_reply" && committed.sessions.any { session ->
+                session.id == target && session.teachingProtocol == CoachTeachingProtocol.VERSION &&
+                    session.assessment == null && org.json.JSONObject(command.payload.ifBlank { "{}" }).optJSONObject("assessment") != null
+            }
+            val message = if (feedbackOnly) "Feedback saved. No new question was opened. Explain the next distinction without asking for another answer."
+                else "Saved"
             files.save(committed)
             mutableState.value = committed
-            CoachResult(true, "Saved", committed.revision, target)
+            CoachResult(true, message, committed.revision, target)
         } catch (error: Exception) {
             CoachResult(false, error.message ?: "Unable to save coach records", current.revision, command.targetId)
         }
@@ -96,7 +102,13 @@ class CoachCommandService(
         val sessions = state.sessions.map { session ->
             if (session.topicId != topic.id) session else invalidateSessionMessage(session, messageId)
         }
-        state.copy(sessions = sessions) to topic.id
+        val changed = sessions.filterIndexed { index, session -> session !== state.sessions[index] }
+        val invalid = changed.flatMap { session -> session.turns.filter { it.sourceInvalidated }.map { it.id } }.toSet()
+        val plans = state.plans.map { plan ->
+            if (plan.courseId == topic.courseId && plan.basis.any { it.turnId in invalid }) plan.copy(status = "invalidated")
+            else plan
+        }
+        state.copy(sessions = sessions, plans = plans) to topic.id
     }
 
     private fun invalidateSessionMessage(session: CoachSession, messageId: String): CoachSession {
@@ -333,11 +345,15 @@ class CoachCommandService(
         val session = state.session(action.sessionId)
         if (session.teachingProtocol != CoachTeachingProtocol.VERSION) return CoachActionCommands.apply(state, command, user)
         requireUserQuote(command.text, user)
-        if (action.reports.any { it.originMessageId == user!!.messageId }) return state to action.id
-        val saved = session.turns.find { it.role == "user" && it.originMessageId == user!!.messageId }
+        val input = requireNotNull(user)
+        require(CoachLessonGuide.isPlausibleReport(input.text) && CoachLessonGuide.isPlausibleReport(command.text)) {
+            "This is not an unambiguous real action. Keep the task open, explain or demonstrate instead."
+        }
+        if (action.reports.any { it.originMessageId == input.messageId }) return state to action.id
+        val saved = session.turns.find { it.role == "user" && it.originMessageId == input.messageId }
         require(session.pendingTurnId == null || session.pendingTurnId == saved?.id) { "Wait for the current reply first" }
         val report = (saved ?: CoachTurn(UUID.randomUUID().toString(), "user", command.text, "real_report",
-            originMessageId = user!!.messageId, createdAt = clock())).copy(stage = "real_report", context = "reported_real",
+            originMessageId = input.messageId, createdAt = clock())).copy(stage = "real_report", context = "reported_real",
             purpose = "report", dimension = "application", assessmentId = "", reviewKind = "immediate", reviewOfSessionId = "")
         val updated = session.copy(turns = if (saved == null) session.turns + report else session.turns.map {
             if (it.id == saved.id) report else it }, pendingTurnId = report.id, status = "active", stage = "real_report",

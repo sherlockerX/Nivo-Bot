@@ -1160,7 +1160,7 @@
     <string name="settings_bg_overlay_footer">แสดงแคปซูลลอยขนาดเล็กพร้อมเครื่องมือที่กำลังทำงานขณะที่ Nivo อยู่เบื้องหลัง ต้องมีสิทธิ์แสดงทับแอปอื่น แตะแคปซูลเพื่อเรียก Nivo ขึ้นมา และลากเพื่อย้ายตำแหน่ง</string>
     <string name="settings_bg_overlay_permission_needed">อนุญาตให้แสดงทับแอปอื่นเพื่อเปิดใช้งาน</string>
     <string name="settings_dynamic_island">Dynamic Island (Live Updates)</string>
-    <string name="settings_dynamic_island_footer">แสดงสถานะของ Agent แบบสดบนชิปสถานะของ Android 16 เมื่อเปิดใช้ ระบบจะใช้แทนแคปซูลลอย เพื่อไม่ให้เห็นตัวบอกสถานะสองอันพร้อมกัน</string>
+    <string name="settings_dynamic_island_footer">Android 16 ขึ้นไปอาจแสดงความคืบหน้าของ AI บนแถบสถานะ หากระบบแสดงเฉพาะการแจ้งเตือนปกติ แคปซูลลอยที่เปิดไว้จะยังใช้ได้</string>
     <string name="settings_dynamic_island_unsupported">ระบบเวอร์ชันปัจจุบันของคุณยังไม่รองรับ Live Updates (ต้องใช้ Android 16 ขึ้นไปและเปิดฟีเจอร์นี้ไว้)</string>
     <string name="agent_loop_section_title">โมเดลที่ Nivo เรียกใช้ได้ขณะทำงาน</string>
     <string name="agent_loop_section_footer">ระหว่างทำงาน Nivo จะเรียกโมเดลเหล่านี้สำหรับงานย่อย เช่น การสร้างรูปภาพหรือการสรุปข้อความ ซึ่งเป็นงานที่โมเดลของตัวเองทำไม่ได้ นอกจากนี้ยังเรียกจากเทอร์มินัลผ่าน minis-model-use ได้ด้วย Agent จะมองเห็นเฉพาะโมเดลเหล่านี้เท่านั้น</string>

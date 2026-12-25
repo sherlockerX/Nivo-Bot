@@ -125,6 +125,8 @@ object ScheduledAgentRunner {
         }
         val runScope = io.github.nanomuse.routines.ScheduledRunScope(task.id, startedAtMs,
             if (firedTriggerAtMs == null) "manual" else "schedule", script = task.scriptId != null, providedRunId = persistentRunId) // nanoMuse
+        // nanoMuse: 冷启动时先等模型配置加载，等待不占用账号文件锁；纯脚本无需等待。
+        if (task.scriptId == null) kotlinx.coroutines.withTimeoutOrNull(10_000L) { app.providerRepository.awaitConfigLoaded() }
         val preflight = withContext(Dispatchers.IO) { expectedAccount.locked(app) { io.github.nanomuse.routines.ScheduledScript.probe(app, task) } } // nanoMuse
         if (!preflight.getBoolean("can_run")) {
             val stateWriteError = expectedAccount.locked(app) { recordStartFailure(app, task, firedTriggerAtMs, preflight.getJSONArray("reasons").toString(), runScope) } // nanoMuse: 诊断写入不得跨账号。
@@ -132,7 +134,7 @@ object ScheduledAgentRunner {
             return null
         }
         // nanoMuse: 不建会话的运行用按任务固定的执行身份。Mosaic: 脚本任务也写进任务的专属对话，只有调试运行不建。
-        val sessionless = task.scriptId != null && task.targetMode is ScheduledTargetMode.NewSession && task.debug
+        val sessionless = task.botBinding != null || (task.scriptId != null && task.targetMode is ScheduledTargetMode.NewSession && task.debug) // nanoMuse: 角色任务不创建普通会话。
         val sessionId = (if (sessionless) io.github.nanomuse.routines.ScheduledResult.sessionless(task.id)
             else withContext(Dispatchers.IO) { expectedAccount.locked(app) { resolveSessionId(app, task, runScope, expectedAccount) } }) ?: run {
             val stateWriteError = expectedAccount.locked(app) { recordStartFailure(app, task, firedTriggerAtMs, "No model configured or target conversation unavailable", runScope) } // nanoMuse
@@ -181,6 +183,7 @@ object ScheduledAgentRunner {
         runScope: io.github.nanomuse.routines.ScheduledRunScope,
         trigger: String,
     ): HeadlessChatRunner.PromptResult = runCatching {
+        if (task.botBinding != null) return@runCatching io.github.nanomuse.bots.BotSchedule.run(app, task) // nanoMuse: 不向全权执行器派发。
         task.scriptId?.let { scriptId -> // nanoMuse: 脚本任务不经模型转述，直接使用执行器的退出码。
             val command = io.github.nanomuse.routines.ScheduledScript.command(scriptId, task.scriptArgs)
             val scriptVersion = withContext(Dispatchers.IO) { io.github.nanomuse.routines.ScheduledScript.readVersion(app, scriptId) }
@@ -267,7 +270,7 @@ object ScheduledAgentRunner {
                             "TARGET_ACCOUNT_MISMATCH"
                         }
                     }
-                    if (task.scriptId == null && task.targetMode is ScheduledTargetMode.NewSession) { // nanoMuse: 复用聊天时同步热VM，null绑定明确恢复默认。
+                    if (task.botBinding == null && task.scriptId == null && task.targetMode is ScheduledTargetMode.NewSession) { // nanoMuse: 专业角色自行解析模型。
                         check(io.github.nanomuse.routines.ScheduledModelBinding.apply(app, sessionId, task, scope.runId, account)) {
                             "MODEL_BINDING_UNAVAILABLE"
                         }
@@ -277,7 +280,7 @@ object ScheduledAgentRunner {
                         toolStatus = "Scheduled: ${task.label.ifBlank { "task" }}") // nanoMuse: 模型和归属确认后才启服务，预检失败不遗留空前台服务。
                     // Mosaic: 只有用户任务的回复是通知正文；内置教练和目标巡检的回复由应用解析，不注入"NO_OUTPUT/5行"约定。
                     // 教练例程按 id 认：旧版本建的例程没有来源字段，读出来是 legacy，会被当成用户任务。
-                    if (task.scriptId == null && io.github.nanomuse.routines.ScheduledConversationGroup.isUserTask(task) &&
+                    if (task.botBinding == null && task.scriptId == null && io.github.nanomuse.routines.ScheduledConversationGroup.isUserTask(task) && // nanoMuse: 仅普通会话需要通知约定。
                         task.id != io.github.nanomuse.feed.FeedFlow.taskId(app)) io.github.nanomuse.chat.SessionAddenda.add(sessionId, "scheduled-report:${scope.runId}",
                         OUTPUT_CONTRACT, Int.MAX_VALUE) // nanoMuse: 输出约定随每次运行注入，旧任务同样适用。
                     account.running(app) { dispatch(app, task, sessionId, true, scope, if (slot == null) "manual" else "schedule") } // nanoMuse: 迁移取消实际任务，模型等待和Shell清理均不持账号锁。
@@ -311,6 +314,7 @@ object ScheduledAgentRunner {
                 // nanoMuse: 结果与过程分离：通知只来自脚本 stdout、模型自报或最终回答，过程只进日志与会话。
                 produced = when {
                     cancelled -> produced
+                    task.botBinding != null -> io.github.nanomuse.routines.ScheduledResult(result.responseText, "bot") // nanoMuse: 仅通知执行状态。
                     // Mosaic: 脚本用 report --result 交出的结果优先于它碰巧打印的 stdout。
                     task.scriptId != null -> io.github.nanomuse.routines.ScheduledResult.prompt(scope.result, null).takeIf { it.text != null }
                         ?: io.github.nanomuse.routines.ScheduledResult.script(result.scriptOutput?.stdout)
@@ -428,7 +432,7 @@ object ScheduledAgentRunner {
                 //      pin to that entry, no binding.
                 //   3. default primary group → write a group binding so the
                 //      session boots through the user's default group.
-                //   4. first visible entry → last-resort fallback.
+                // nanoMuse: 无默认组时只接受上次选中的有效模型，不按供应商列表猜测。
                 val explicitBinding = task.modelBinding
                 val pinnedModelId = task.modelId
                 val defaultGroupId =
@@ -460,7 +464,9 @@ object ScheduledAgentRunner {
                                 // the auth error.
                                 ?.let { g -> app.providerRepository.availableMemberEntries(g).firstOrNull()?.model?.id }
                     }
-                    ?: app.providerRepository.allVisibleEntries().firstOrNull()?.baseModel?.id
+                    ?: app.providerRepository.lastUsedVisibleEntry()?.takeIf { // nanoMuse: 显式绑定或组失效不能偷偷换模型。
+                        explicitBinding == null && defaultGroupId == null
+                    }?.model?.id
                     ?: run {
                         AppLogger.warning(TAG, "task ${task.id}: no provider — abort")
                         return null

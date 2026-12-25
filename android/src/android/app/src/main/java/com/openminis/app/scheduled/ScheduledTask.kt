@@ -193,6 +193,7 @@ data class ScheduledTask(
     val notifySilent: Boolean = false,
     val sessionOutput: Boolean = false, // nanoMuse: 脚本任务默认不建会话，开启后会话归入“定时任务”分组。
     val debug: Boolean = false, // nanoMuse: 调试任务不推通知、不建会话、不计失败。
+    val botBinding: String? = null, // nanoMuse: 专业角色及版本，失效时禁止回退主聊天。
 ) {
 
     /**
@@ -309,6 +310,7 @@ data class ScheduledTask(
         put("autoDisableOnFailure", autoDisableOnFailure).put("failureThreshold", failureThreshold)
         put("scriptArgs", JSONArray(scriptArgs)).put("requireOutput", requireOutput).put("logStdout", logStdout) // nanoMuse
         put("origin", origin)
+        if (botBinding != null) put("botBinding", botBinding) // nanoMuse: 只持久化角色引用。
         put("notifyPolicy", notifyPolicy).put("notifySilent", notifySilent).put("sessionOutput", sessionOutput).put("debug", debug) // nanoMuse
         if (notifyTitle != null) put("notifyTitle", notifyTitle)
         runtime.write(this)
@@ -389,6 +391,7 @@ data class ScheduledTask(
                 targetMode = ScheduledTargetMode.decode(o.optString("targetMode", null)),
                 modelId = if (o.has("modelId")) o.optString("modelId", null) else null,
                 modelBinding = if (o.has("modelBinding")) o.optString("modelBinding", null) else null,
+                botBinding = if (o.has("botBinding")) o.optString("botBinding", "") else null, // nanoMuse: 损坏的引用也必须拦截。
                 enabled = o.optBoolean("enabled", true),
                 createdAt = o.optLong("createdAt", System.currentTimeMillis()),
                 startDateMs = if (o.has("startDateMs")) o.optLong("startDateMs") else null,

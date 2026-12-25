@@ -647,9 +647,7 @@ class MinisApp : Application(), ImageLoaderFactory {
             backgroundSettings = backgroundSettingsRepository,
             isAppForeground = ::isAppForeground,
         )
-        SessionActivityTracker.setCompletionListener { sessionId, isError ->
-            backgroundTaskNotifier.notifyTaskCompleted(sessionId, isError)
-        }
+        SessionActivityTracker.setCompletionListener(backgroundTaskNotifier::notifyTaskCompleted) // nanoMuse: 传递本轮的真实用时和结果。
 
         // [T-android-config-confirm-timeout] Wire the config-confirm background
         // notifier into the (Context-free) gate, so a minis-config approval that
@@ -673,7 +671,6 @@ class MinisApp : Application(), ImageLoaderFactory {
         io.github.nanomuse.chat.TurnTimingStore.init(this) // nanoMuse: 轮次计时不依赖聊天界面生命周期。
         io.github.nanomuse.chat.DailyEventJournal.init(this) // nanoMuse: 只投影持久消息，不伪造历史日志。
         io.github.nanomuse.chat.RoutineWakes.init(this) // nanoMuse: which chat rows a routine sent
-        io.github.nanomuse.identity.NanoMuseIdentity.init(this) // nanoMuse: 通知缓存随形象变化刷新。
         io.github.nanomuse.avatar.AvatarStore.init(this) // nanoMuse: the user's own face, if any
         // Mosaic: no ProfileSync; the name and face stay on this phone.
         io.github.nanomuse.account.AccountData.init(this) // nanoMuse: whose chat is whose (contract C12)

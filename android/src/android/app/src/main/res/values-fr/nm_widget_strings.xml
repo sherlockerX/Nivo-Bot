@@ -1,0 +1,22 @@
+<resources>
+    <string name="nm_widget_manual">Maintenez une zone vide de l’écran d’accueil, ouvrez Widgets, puis choisissez « %1$s » dans Nivo.</string>
+    <string name="nm_widget_duration">%1$d minutes. Touchez pour changer la durée.</string>
+    <string name="nm_widget_switch_course">Changer de compétence</string>
+    <string name="nm_widget_focus_description">Choisissez une tâche, puis démarrez, mettez en pause ou reprenez le minuteur de concentration.</string>
+    <string name="nm_widget_focus_remaining_label">Temps restant</string>
+    <string name="nm_widget_focus_decrease">Retirer 5 minutes</string>
+    <string name="nm_widget_focus_increase">Ajouter 5 minutes</string>
+    <string name="nm_widget_focus_lock_on">Verrouiller au départ</string>
+    <string name="nm_widget_focus_lock_off">Verrou désactivé</string>
+    <string name="nm_widget_focus_lock_setup">Régler le verrou</string>
+    <string name="nm_widget_focus_lock_active">Verrouillé</string>
+    <string name="nm_widget_focus_phone_available">Téléphone libre</string>
+    <string name="nm_widget_focus_start_locked">Démarrer et verrouiller</string>
+    <string name="nm_widget_focus_lock_attention">Vérifier le verrou</string>
+    <string name="nm_widget_focus_setup">Configurer</string>
+    <string name="nm_widget_focus_view">Voir le minuteur</string>
+    <string name="nm_widget_focus_choose_duration">Durée · %1$d min</string>
+    <string name="nm_widget_mosaic_description">Écrivez une réflexion, prenez une photo ou choisissez-en une dans la galerie.</string>
+    <string name="nm_widget_coach_description">Choisissez une compétence et commencez, reprenez ou consultez la pratique du jour.</string>
+    <string name="nm_widget_priority_normal">Normale</string>
+</resources>

@@ -18,6 +18,17 @@
     <string name="nm_coach_chat_archive_failed">Conversation saved, archive update failed</string>
     <string name="nm_coach_chat_retry_archive">Retry archive update</string>
     <string name="nm_coach_chat_next_lesson">Start next lesson</string>
+    <string name="nm_coach_chat_resume_lesson">Resume lesson</string>
+    <string name="nm_coach_chat_resume_feedback">Resume feedback</string>
+    <string name="nm_coach_chat_feedback_pending">Your answer is saved and still needs feedback.</string>
+    <string name="nm_coach_chat_reopen">The course has changed. Reopen this practice conversation.</string>
+    <string name="nm_coach_chat_explain">Explain the principle</string>
+    <string name="nm_coach_chat_counterexample">Give a counterexample</string>
+    <string name="nm_coach_chat_continue_teaching">Keep explaining</string>
+    <string name="nm_coach_chat_keep_draft">Your draft is safe. Send or clear it to use shortcuts.</string>
+    <string name="nm_coach_chat_empty_lesson">Lesson closed. No teaching excerpts or attempts were recorded.</string>
+    <string name="nm_coach_chat_preparing">Preparing the lesson…</string>
+    <string name="nm_coach_chat_saving">Saving the lesson…</string>
     <string name="nm_coach_chat_back_to_conversation">Back to conversation</string>
     <string name="nm_coach_chat_source_invalidated">The source was edited or deleted. This excerpt no longer supports current evidence.</string>
     <string name="nm_coach_chat_summary">Lesson summary</string>

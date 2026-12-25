@@ -286,6 +286,7 @@ class AnthropicProvider(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e // nanoMuse: 收集方已取消，不当成传输错误
             } catch (e: Exception) {
+                coroutineContext.ensureActive() // nanoMuse: 主动取消也会关闭正在读取的连接，先让取消信号传回调用方。
                 close(mapError(e)) // nanoMuse: 直接交出原始错误，不包成取消
             } finally {
                 reader.close()

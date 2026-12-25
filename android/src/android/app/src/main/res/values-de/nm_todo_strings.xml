@@ -85,4 +85,12 @@
     <string name="nm_todo_import_summary">%1$d Aufgabeneinträge importiert. %2$d vorhandene Einträge beibehalten. %3$d verknüpfte Tagesnotizen fehlen oder wurden gelöscht; diese Verknüpfungen wurden nicht wiederhergestellt. Der Abschlussverlauf blieb erhalten.</string>
     <string name="nm_todo_unlink">Verknüpfung entfernen</string>
     <string name="nm_external_prompt_review_draft">Dein Entwurf oder deine Bearbeitung bleibt erhalten. Prüfe sie im Chat, bevor du diese Anfrage startest.</string>
+    <string name="nm_todo_widget_pin">Zum Startbildschirm hinzufügen</string>
+    <string name="nm_todo_widget_manual">Halte den Startbildschirm gedrückt und wähle unter Widgets die Aufgaben von Nivo aus.</string>
+    <string name="nm_todo_widget_description">Aufgaben auf dem Startbildschirm ansehen, hinzufügen und erledigen.</string>
+    <string name="nm_todo_widget_done">Heute erledigt: %1$d</string>
+    <string name="nm_todo_widget_next">Weiter, Seite %1$d von %2$d</string>
+    <string name="nm_todo_widget_clear_today">Für heute ist alles erledigt</string>
+    <string name="nm_todo_widget_clear">Keine offenen Aufgaben</string>
+    <string name="nm_todo_widget_retry">Laden fehlgeschlagen. Zum Wiederholen tippen.</string>
 </resources>

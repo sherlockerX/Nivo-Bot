@@ -237,9 +237,11 @@ object SessionActivityTracker {
      * direct ChatRepository / Notifier dependencies preserves its
      * "pure session-tracking" responsibility.
      */
-    private var completionListener: ((sessionId: String, isError: Boolean) -> Unit)? = null
+    // nanoMuse: 保留结束任务自己的用时，避免后台查标题时读到下一轮。
+    private var completionListener: ((io.github.nanomuse.chat.TaskResult) -> Unit)? = null
 
-    fun setCompletionListener(listener: ((sessionId: String, isError: Boolean) -> Unit)?) {
+    /** nanoMuse: 订阅已结算的对话任务。 */
+    fun setCompletionListener(listener: ((io.github.nanomuse.chat.TaskResult) -> Unit)?) {
         completionListener = listener
     }
 
@@ -299,8 +301,9 @@ object SessionActivityTracker {
      * action can fan out to every running session.
      */
     @Synchronized fun setActive(sessionId: String, onStop: (() -> Unit)? = null, brief: String = "") { // nanoMuse: 保存本轮请求摘要。
-        io.github.nanomuse.chat.TurnTimingStore.begin(sessionId, System.currentTimeMillis(), SystemClock.elapsedRealtime()) // nanoMuse
-        conversationRuns.start(sessionId, SystemClock.elapsedRealtime(), brief) // nanoMuse
+        val startedAt = SystemClock.elapsedRealtime() // nanoMuse: 聊天气泡和通知使用同一起点。
+        io.github.nanomuse.chat.TurnTimingStore.begin(sessionId, System.currentTimeMillis(), startedAt)
+        conversationRuns.start(sessionId, startedAt, brief)
         val wasIdle = !shouldRunService()
         // [T-android-live-update-completed] Capture BEFORE mutating: a run
         // "begins" only on the empty → non-empty edge. A second concurrent
@@ -344,6 +347,20 @@ object SessionActivityTracker {
         return true
     }
 
+    /** nanoMuse: 聊天必须提交本轮最终回答；独立脚本仍使用原有的退出结果。 */
+    internal fun startChat(sessionId: String, brief: String, onStop: () -> Unit): io.github.nanomuse.chat.ChatTaskRun =
+        io.github.nanomuse.chat.ChatTaskRun(sessionId, onStop).also { setActive(sessionId, it, brief) }
+
+    /** nanoMuse: 停止后重试时，旧协程不能结束新任务或发布上一轮的回答。 */
+    @Synchronized internal fun finishChat(run: io.github.nanomuse.chat.ChatTaskRun, isCancelled: Boolean) {
+        if (!ownsChat(run)) return
+        setInactive(run.sessionId, isCancelled)
+    }
+
+    /** nanoMuse: 忽略已取消或已被新一轮替代的错误回调。 */
+    @Synchronized internal fun ownsChat(run: io.github.nanomuse.chat.ChatTaskRun): Boolean =
+        streamCancellers[run.sessionId] === run
+
     /** nanoMuse: 释放独占必须匹配原停止回调，不能清除后来取得占用的会话。 */
     @Synchronized fun releaseExclusive(sessionId: String, owner: () -> Unit, failed: Boolean) {
         if (streamCancellers[sessionId] !== owner) return
@@ -356,14 +373,23 @@ object SessionActivityTracker {
      * sessions remain active *and* the user is no longer present in any
      * chat.
      */
-    @Synchronized fun setInactive(sessionId: String) { // nanoMuse: 多对话并发更新不能覆盖其他会话。
+    @Synchronized fun setInactive(sessionId: String, isCancelled: Boolean = false) { // nanoMuse: 手动停止不发成功通知。
         val wasActive = sessionId in _activeSessions.value
         _activeSessions.value = _activeSessions.value - sessionId
-        synchronized(streamCancellers) { streamCancellers.remove(sessionId) }
+        val chatRun = synchronized(streamCancellers) { streamCancellers.remove(sessionId) } as? io.github.nanomuse.chat.ChatTaskRun
         val wasError = synchronized(pendingErrorFlag) { pendingErrorFlag.remove(sessionId) }
         // nanoMuse: 只有实际执行过的任务才能产生完成标记，限制缓存大小。
-        if (wasActive) conversationRuns.finish(sessionId, wasError) // nanoMuse: 已经查看的结果不再留完成点。
-        if (wasActive) io.github.nanomuse.chat.TurnTimingStore.finish(sessionId, System.currentTimeMillis(), SystemClock.elapsedRealtime(), wasError) // nanoMuse
+        val endedAt = SystemClock.elapsedRealtime() // nanoMuse: 完成后冻结，后续刷新不再走秒。
+        val result = if (wasActive) conversationRuns.finish(sessionId, wasError, endedAt, isCancelled,
+            chatRun?.takeUnless { isCancelled }?.outcome()) else null
+        if (result != null) { // nanoMuse: 历史用时、对话标记和通知共享同一判定。
+            val outcome = result.outcome
+            io.github.nanomuse.chat.TurnTimingStore.finish(sessionId, System.currentTimeMillis(), endedAt,
+                outcome == io.github.nanomuse.chat.TaskOutcome.FAILED, outcome == io.github.nanomuse.chat.TaskOutcome.STOPPED)
+            if (_activeSessions.value.isEmpty() && outcome == io.github.nanomuse.chat.TaskOutcome.DONE) {
+                publishLastReply(sessionId, chatRun?.finalText)
+            }
+        }
         Log.d(TAG, "Session deactivated: $sessionId (total: ${_activeSessions.value.size})")
 
         if (_activeSessions.value.isEmpty()) {
@@ -390,22 +416,36 @@ object SessionActivityTracker {
             // an error (markStreamError was called); otherwise keep
             // whatever the last tool reported (Success / Error / etc.)
             // so the glyph reflects the actual end state.
-            if (wasError) {
-                _lastToolOutcome.value = ToolOutcome.Error
+            // nanoMuse: 悬浮窗展示整轮结果，最后一次工具成功并不代表聊天成功。
+            when (result?.outcome) {
+                io.github.nanomuse.chat.TaskOutcome.STOPPED -> _lastToolOutcome.value = ToolOutcome.Cancelled
+                io.github.nanomuse.chat.TaskOutcome.FAILED -> _lastToolOutcome.value = ToolOutcome.Error
+                io.github.nanomuse.chat.TaskOutcome.DONE -> if (chatRun != null) _lastToolOutcome.value = ToolOutcome.Success
+                null -> Unit
             }
         }
-        if (!shouldRunService()) {
+        // nanoMuse: 首页没有独立聊天路由。仅在前台短暂停留，不额外启动服务或发送提醒。
+        if (shouldRunService()) updateService()
+        else if (result != null) finishHomeNotification(result)
+        else if (conversationRuns.notice(emptySet()).result == null) stopService()
+        // nanoMuse: 同一任务在常驻卡片里已显示结果时，避免再发一条相同消息。
+        val hasResultCard = _activeSessions.value.isEmpty() && sessionId in _presentSessions.value
+        if (result != null && !isCancelled && !hasResultCard) completionListener?.invoke(result)
+    }
+
+    // nanoMuse: 不影响后台独立提醒，过期回调不能停掉新任务。
+    private fun finishHomeNotification(result: io.github.nanomuse.chat.TaskResult) {
+        val app = appContext as? com.openminis.app.MinisApp
+        if (app?.isAppForeground() != true || io.github.nanomuse.routines.ScheduledRunScopes.isActive(result.sessionId)) {
+            conversationRuns.clearResult(result.sessionId)
             stopService()
-        } else {
-            updateService()
+            return
         }
-        // T180-bg-notif: fire the completion listener AFTER service state
-        // is settled so the notifier sees a stable activeSessions count.
-        // Skip if the session was never marked active (defensive — keeps
-        // the "completed" semantic honest).
-        if (wasActive) {
-            completionListener?.invoke(sessionId, wasError)
-        }
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            synchronized(this) {
+                if (!shouldRunService() && conversationRuns.expire(result)) stopService()
+            }
+        }, 6_000L)
     }
 
     /**
@@ -425,7 +465,7 @@ object SessionActivityTracker {
      * at adj=200 across Home / app-switcher / lock-screen, even when no
      * stream is in flight.
      */
-    fun setPresent(sessionId: String) {
+    @Synchronized fun setPresent(sessionId: String) { // nanoMuse: 与延迟收起和新任务启动串行。
         if (sessionId in _presentSessions.value) return
         val wasIdle = !shouldRunService()
         _presentSessions.value = _presentSessions.value + sessionId
@@ -443,9 +483,10 @@ object SessionActivityTracker {
      * MainActivity when the user leaves the chat route or the Activity
      * is paused.
      */
-    fun setAbsent(sessionId: String) {
+    @Synchronized fun setAbsent(sessionId: String) { // nanoMuse: 避免延迟收起与路由切换交错。
         if (sessionId !in _presentSessions.value) return
         _presentSessions.value = _presentSessions.value - sessionId
+        conversationRuns.clearResult() // nanoMuse: 离开后不再显示上一轮完成状态。
         Log.d(TAG, "Presence cleared: $sessionId (present total: ${_presentSessions.value.size})")
         if (!shouldRunService()) {
             stopService()
@@ -461,9 +502,10 @@ object SessionActivityTracker {
      * pinned at adj=200 across the user's brief absence. Backgrounding
      * is the entire scenario this exists to protect against.
      */
-    fun clearPresence() {
+    @Synchronized fun clearPresence() { // nanoMuse: 与延迟收起共用状态锁。
         if (_presentSessions.value.isEmpty()) return
         _presentSessions.value = emptySet()
+        conversationRuns.clearResult() // nanoMuse: 移除最近任务时一并清除完成提示。
         Log.d(TAG, "Presence cleared (all)")
         if (!shouldRunService()) {
             stopService()
@@ -584,6 +626,7 @@ object SessionActivityTracker {
     }
 
     private fun updateService() {
+        if (AgentForegroundService.hasStatusObserver) return // nanoMuse: 已运行的服务按最新状态刷新，不再重启。
         val context = appContext ?: return
         AgentForegroundService.startService(
             context,

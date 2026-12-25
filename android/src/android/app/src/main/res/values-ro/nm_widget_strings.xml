@@ -1,0 +1,22 @@
+<resources>
+    <string name="nm_widget_manual">Ține apăsat pe un spațiu liber de pe ecranul principal, deschide Widgeturi și alege „%1$s” din Nivo.</string>
+    <string name="nm_widget_duration">%1$d minute. Atinge pentru a schimba durata.</string>
+    <string name="nm_widget_switch_course">Schimbă abilitatea</string>
+    <string name="nm_widget_focus_description">Alege o sarcină și pornește, întrerupe sau reia cronometrul de concentrare.</string>
+    <string name="nm_widget_focus_remaining_label">Rămas</string>
+    <string name="nm_widget_focus_decrease">Scade 5 minute</string>
+    <string name="nm_widget_focus_increase">Adaugă 5 minute</string>
+    <string name="nm_widget_focus_lock_on">Blocare la pornire</string>
+    <string name="nm_widget_focus_lock_off">Fără blocare</string>
+    <string name="nm_widget_focus_lock_setup">Setează blocarea</string>
+    <string name="nm_widget_focus_lock_active">Blocat</string>
+    <string name="nm_widget_focus_phone_available">Telefon disponibil</string>
+    <string name="nm_widget_focus_start_locked">Pornește și blochează</string>
+    <string name="nm_widget_focus_lock_attention">Verifică blocarea</string>
+    <string name="nm_widget_focus_setup">Configurează</string>
+    <string name="nm_widget_focus_view">Vezi timpul</string>
+    <string name="nm_widget_focus_choose_duration">Durată · %1$d min</string>
+    <string name="nm_widget_mosaic_description">Scrie o reflecție, fă o fotografie sau alege una din galerie.</string>
+    <string name="nm_widget_coach_description">Alege o abilitate și începe, continuă sau revizuiește exercițiul de azi.</string>
+    <string name="nm_widget_priority_normal">Normală</string>
+</resources>

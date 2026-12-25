@@ -1,0 +1,27 @@
+<resources>
+    <!-- 桌面按可用空间从候选值中挑选，窄卡片保留紧凑字号，系统缩小字体也不会颠倒上下限。 -->
+    <array name="nm_todo_widget_heading_sizes">
+        <item>11dp</item>
+        <item>13dp</item>
+        <item>15dp</item>
+        <item>16sp</item>
+        <item>17sp</item>
+    </array>
+    <array name="nm_todo_widget_filter_sizes">
+        <item>11dp</item>
+        <item>12dp</item>
+        <item>13sp</item>
+        <item>14sp</item>
+    </array>
+    <array name="nm_todo_widget_title_sizes">
+        <item>14dp</item>
+        <item>15dp</item>
+        <item>15sp</item>
+    </array>
+    <array name="nm_todo_widget_meta_sizes">
+        <item>10dp</item>
+        <item>11dp</item>
+        <item>12dp</item>
+        <item>12sp</item>
+    </array>
+</resources>

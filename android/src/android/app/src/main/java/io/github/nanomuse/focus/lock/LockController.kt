@@ -46,6 +46,7 @@ object LockController {
         // 开始或结束强制时立即开关遮挡，不等下一次窗口事件。
         scope.launch { LockRuntime.state.map { it?.run?.id }.distinctUntilChanged().collect { id ->
             guard?.setEnabled(id != null && isGuardActive(application))
+            io.github.nanomuse.widget.QuickWidgets.request(application, io.github.nanomuse.widget.WidgetTarget.FOCUS)
         } }
         scope.launch { AccountData.epoch.collectLatest {
             LockRuntime.publish(null); gate.reset(); accessReadAt = 0; LockAlarms.invalidate()
@@ -95,11 +96,14 @@ object LockController {
 
     /** 内部启动只接受定长与已就绪授权，不接受模型传入的历史时长。 */
     suspend fun startManual(context: Context, title: String, taskId: String?, durationMs: Long,
-        mode: String = "pomodoro", prepareScreen: suspend (String) -> Unit = {}): LockRun = mutex.withLock {
+        mode: String = "pomodoro", expectedTaskRevision: Long? = null,
+        store: LockStore = LockStore.get(context),
+        prepareScreen: suspend (String) -> Unit = {}): LockRun = mutex.withLock {
         LockSafetyRules.requireDuration(durationMs, LockDevelopment.maximumDurationMs)
         check(LockPermissions.read(context).isReady) { "lock_permissions_required" }
         check(withContext(Dispatchers.IO) { InstalledApps.canDial(context) }) { "lock_dialer_required" }
-        val run = LockStore.get(context).start(title, taskId, durationMs, mode = mode)
+        val run = store.start(title, taskId, durationMs, mode = mode,
+            expectedTaskRevision = expectedTaskRevision)
         refreshSnapshot(context, run, forceAccess = true)
         LockAlarms.sync(context, run)
         LockDiagnostics.record(context, LockDiagnosticAction.START)

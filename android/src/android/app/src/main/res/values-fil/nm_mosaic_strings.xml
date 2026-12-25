@@ -1,8 +1,36 @@
 <resources>
     <string name="nm_mosaic_day_empty_body">Isang larawan, pagninilay o nakumpletong gawi ang pupuno sa bawat ulap. Maaaring manatiling walang laman ang iba.</string>
     <string name="nm_mosaic_action_text">Pagninilay</string>
-    <string name="nm_mosaic_photo_hint">Magdagdag ng larawan o isulat ang iyong pagninilay.</string>
+    <string name="nm_mosaic_photo_hint">Magdagdag ng isa o higit pang larawan o isulat lang ang iyong pagninilay.</string>
     <string name="nm_mosaic_text_label">Pagninilay</string>
     <string name="nm_mosaic_text_hint">Ano ang natutuhan o napansin mo?</string>
     <string name="nm_mosaic_err_empty">Magdagdag muna ng larawan o pagninilay.</string>
+    <string name="nm_mosaic_gallery_title">Galerya ng mga larawan</string>
+    <string name="nm_mosaic_gallery_open">Buksan ang tala</string>
+    <string name="nm_mosaic_uncategorized">Walang kategorya</string>
+    <string name="nm_mosaic_tag_add">Gumawa ng tag</string>
+    <string name="nm_mosaic_tag_rename">Palitan ang pangalan ng tag</string>
+    <string name="nm_mosaic_tag_name">Pangalan ng tag</string>
+    <string name="nm_mosaic_tag_assign">Mga tag ng larawan</string>
+    <string name="nm_mosaic_tag_empty">Gumawa ng tag para sa larawang ito.</string>
+    <string name="nm_mosaic_gallery_all">Lahat ng larawan</string>
+    <string name="nm_mosaic_gallery_empty">Walang maipakitang larawan.</string>
+    <string name="nm_mosaic_gallery_back">Bumalik sa Mosaic</string>
+    <string name="nm_mosaic_photo_add">Magdagdag ng mga larawan</string>
+    <string name="nm_mosaic_photo_failed">May mga larawang hindi mabasa. Piliin ulit ang mga ito.</string>
+    <string name="nm_mosaic_photo_picker_failed">Hindi mabuksan ang pagpipilian ng mga larawan. Subukan muli.</string>
+    <string name="nm_mosaic_photo_importing">Ini-import ang mga larawan…</string>
+    <string name="nm_mosaic_err_photo_missing">Hindi magamit ang napiling larawan. Palitan o alisin ito.</string>
+    <string name="nm_mosaic_err_database">Hindi na-save. Narito pa rin ang teksto at mga larawan mo. Subukan muli.</string>
+    <string name="nm_mosaic_deleted">Inilipat ang tala sa basurahan</string>
+    <string name="nm_mosaic_undo">I-undo</string>
+    <string name="nm_mosaic_photo_position">Larawan %1$d sa %2$d</string>
+    <string name="nm_mosaic_photo_missing">Hindi magagamit</string>
+    <string name="nm_mosaic_tag_duplicate">Ginagamit na ang pangalang ito.</string>
+    <string name="nm_mosaic_gallery_load_failed">Hindi ma-load ang mga larawan.</string>
+    <string name="nm_mosaic_tag_load_failed">Hindi ma-load ang mga tag.</string>
+    <string name="nm_mosaic_retry">Subukan muli</string>
+    <string name="nm_mosaic_tag_name_required">Maglagay ng pangalan ng tag.</string>
+    <string name="nm_mosaic_load_failed">Hindi ma-load ang mga tala.</string>
+    <string name="nm_mosaic_entry_unavailable">Hindi na magagamit ang talang ito.</string>
 </resources>

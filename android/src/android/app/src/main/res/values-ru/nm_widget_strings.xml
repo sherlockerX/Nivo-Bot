@@ -1,0 +1,22 @@
+<resources>
+    <string name="nm_widget_manual">Нажмите и удерживайте пустое место на главном экране, откройте виджеты и выберите «%1$s» в Nivo.</string>
+    <string name="nm_widget_duration">%1$d мин. Нажмите, чтобы изменить длительность.</string>
+    <string name="nm_widget_switch_course">Сменить навык</string>
+    <string name="nm_widget_focus_description">Выберите задачу и запустите, приостановите или продолжите таймер фокуса.</string>
+    <string name="nm_widget_focus_remaining_label">Осталось</string>
+    <string name="nm_widget_focus_decrease">Убавить 5 минут</string>
+    <string name="nm_widget_focus_increase">Добавить 5 минут</string>
+    <string name="nm_widget_focus_lock_on">Блок. при старте</string>
+    <string name="nm_widget_focus_lock_off">Без блокировки</string>
+    <string name="nm_widget_focus_lock_setup">Настроить блок.</string>
+    <string name="nm_widget_focus_lock_active">Заблокировано</string>
+    <string name="nm_widget_focus_phone_available">Доступ открыт</string>
+    <string name="nm_widget_focus_start_locked">Старт с блокировкой</string>
+    <string name="nm_widget_focus_lock_attention">Проверить блок.</string>
+    <string name="nm_widget_focus_setup">Настроить</string>
+    <string name="nm_widget_focus_view">К таймеру</string>
+    <string name="nm_widget_focus_choose_duration">Время · %1$d мин</string>
+    <string name="nm_widget_mosaic_description">Запишите вывод, сделайте фото или выберите его из галереи.</string>
+    <string name="nm_widget_coach_description">Выберите навык, чтобы начать, продолжить или просмотреть сегодняшнюю тренировку.</string>
+    <string name="nm_widget_priority_normal">Обычная</string>
+</resources>

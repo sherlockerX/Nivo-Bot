@@ -1,24 +1,11 @@
 #!/usr/bin/env python3
-"""Generate the nanoMuse launcher and status-bar icons for android/ from assets/brand/.
-
-Idempotent; re-run after every upstream pull (CONTRIBUTING.md). Writes:
-
-- drawable/ic_launcher_foreground_nm.xml       the one-stroke N, gradient fill, 108dp canvas
-- drawable/ic_launcher_foreground_nm_dark.xml  the same path, white (the "Dark" icon skin)
-- drawable/ic_launcher_monochrome.xml          the same path, flat (Android 13+ themed icons)
-- drawable/ic_stat_nanomuse.xml                24dp flat mark for notification small icons
-- mipmap-anydpi-v26/ic_launcher*.xml           the three adaptive icons (auto / light / dark)
-- values*/ic_launcher_background.xml, values/ic_launcher_alt_colors.xml  tile colours
-- mipmap-*/ic_launcher*.png                    legacy rasters, when Playwright is installed
-
-Geometry: the mark's tile is 0..100 units == the 72dp visible area of a 108dp adaptive
-icon, so x' = 18 + 0.72 * x. The farthest point of the mark from the centre is ~29dp,
-inside the 33dp circle that themed icons and round masks keep.
-"""
+"""从随仓库保存的原图编译Nivo的Android图标。需要FFmpeg，无需联网。"""
 
 from __future__ import annotations
 
+import argparse
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -26,15 +13,78 @@ ROOT = Path(__file__).resolve().parents[1]
 BRAND = ROOT / "assets" / "brand"
 RES = ROOT / "android" / "src" / "android" / "app" / "src" / "main" / "res"
 
+# iOS生成器仍导入这几个常量和mark_path，不改变其输入。
 STROKE_START = "#015CFB"
 STROKE_END = "#0186FB"
 TILE_LIGHT = "#FFFFFF"
 TILE_DARK = "#0F1B33"
-SCALE, OFFSET = 0.72, 18.0
-TOKEN = re.compile(r"[MLCZ]|-?\d*\.?\d+")
+
+# 启动资源后缀、位图后缀、原稿、前景内缩比例。保留旧版三个入口的资源名。
+ICONS = (
+    ("", "", "iris.png", 16.5),
+    ("_classic_light", "_light", "spectrum.png", 15),
+    ("_classic_dark", "_dark", "graphite.png", 17),
+    ("_gold", "_gold", "gold.png", 16),
+    ("_sunset", "_sunset", "sunset.jpg", 15),
+)
+DENSITIES = {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}
+
+# 状态栏会抹去渐变。保留原稿的折线与底环，通过弧线、圆环、菱形和星芒区分款式。
+LIGHT_STROKES = (
+    "M39,135 C53,109 73,79 88,68 C104,56 114,67 117,86 "
+    "C124,120 120,121 137,96 L159,62 C170,45 193,54 179,74 "
+    "L146,121 C132,139 112,133 107,118 C102,103 101,83 96,86 "
+    "C87,89 71,125 59,145 C50,163 29,156 39,135 Z "
+    "M90,162 C89,141 136,123 156,135 C180,151 132,181 103,175 "
+    "C95,174 90,169 90,162 Z M110,155 C110,146 138,139 141,146 "
+    "C145,154 111,166 110,155 Z"
+)
+NOTICE_MARKS = {
+    "_light": (
+        "M78,52 A38,38 0,0 1,150,52 L134,58 A21,21 0,0 0,94,58 Z " + LIGHT_STROKES
+    ),
+    "_sunset": (
+        "M117,17 Q121,35 142,39 Q121,43 117,62 Q113,43 92,39 Q113,35 117,17 Z "
+        + LIGHT_STROKES
+    ),
+    "_dark": (
+        "M114,20 a19,19 0,1 1,-0.1,0 Z M114,31 a8,8 0,1 1,-0.1,0 Z "
+        "M33,135 C46,111 69,79 85,65 C103,52 117,64 119,84 "
+        "C124,121 121,119 139,93 L162,59 C174,40 198,52 182,74 "
+        "L147,122 C133,142 110,135 105,118 C100,100 101,84 95,87 "
+        "C85,93 69,130 57,149 C45,169 22,159 33,135 Z "
+        "M89,165 C88,141 137,122 160,137 C186,154 132,186 101,179 "
+        "C92,177 89,172 89,165 Z M110,157 C111,147 140,139 143,147 "
+        "C148,156 111,169 110,157 Z"
+    ),
+    "_gold": (
+        "M114,18 L136,39 L114,60 L92,39 Z "
+        "M36,134 C49,109 69,79 86,66 C103,53 116,65 118,85 "
+        "C123,120 122,119 139,94 L161,60 C173,43 195,54 180,74 "
+        "L146,121 C132,141 111,134 106,117 C102,100 101,84 95,87 "
+        "C85,93 70,128 58,148 C47,166 24,158 36,134 Z "
+        "M89,164 C88,141 136,122 159,136 C185,153 132,184 102,177 "
+        "C93,175 89,171 89,164 Z M110,156 C110,147 139,139 142,147 "
+        "C147,156 111,168 110,156 Z"
+    ),
+}
+
+# 沿5号原稿的圆点、折线和镂空圆环描出轮廓。小尺寸留出笔画间隙。
+SILHOUETTE = (
+    "M662,164 C772,164 772,325 662,325 C552,325 552,164 662,164 Z "
+    "M222,792 C266,711 372,537 446,434 C524,318 649,324 680,436 "
+    "C698,500 699,631 734,631 C771,631 809,505 921,349 "
+    "C997,246 1120,303 1045,420 C952,562 863,751 731,751 "
+    "C582,751 636,489 570,489 C528,489 419,757 346,867 "
+    "C266,973 148,917 222,792 Z "
+    "M520,952 C520,828 792,737 916,824 C1056,923 856,1045 671,1045 "
+    "C584,1045 520,1015 520,952 Z "
+    "M644,924 C647,867 809,824 842,868 C882,921 652,1002 644,924 Z"
+)
 
 
 def mark_path() -> str:
+    """读取旧版iOS生成器使用的路径。"""
     svg = (BRAND / "nanomuse-mark.svg").read_text(encoding="utf-8")
     match = re.search(r'<path[^>]*\sd="([^"]+)"', svg)
     if not match:
@@ -42,220 +92,109 @@ def mark_path() -> str:
     return match.group(1)
 
 
-def transform(d: str, scale: float, ox: float, oy: float | None = None) -> str:
-    """Absolute M/L/C/Z path data, scaled and translated, 2 decimals."""
-    if oy is None:
-        oy = ox
-    text = ""
-    n = 0
-    for tok in TOKEN.findall(d):
-        if tok in "MLCZ":
-            text += tok
-        else:
-            offset = ox if n % 2 == 0 else oy
-            text += f"{offset + scale * float(tok):.2f} "
-            n += 1
-    return re.sub(r" (?=[MLCZ])", "", text).strip()
-
-
-def path_bbox(d: str) -> tuple[float, float, float, float]:
-    nums = [float(t) for t in TOKEN.findall(d) if t not in "MLCZ"]
-    xs, ys = nums[0::2], nums[1::2]
-    return min(xs), min(ys), max(xs), max(ys)
-
-
-def vector(path: str, fill: str, size: int, viewport: int, comment: str) -> str:
-    return f"""<?xml version="1.0" encoding="utf-8"?>
-<!-- nanoMuse: {comment} Generated by scripts/gen-android-icons.py from
-     assets/brand/nanomuse-mark.svg; do not edit by hand. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
-    android:width="{size}dp" android:height="{size}dp"
-    android:viewportWidth="{viewport}" android:viewportHeight="{viewport}">
-    <path android:pathData="{path}"{fill}
-</vector>
-"""
-
-
-def gradient_fill(x0: float, x1: float, y: float) -> str:
-    return f""">
-        <aapt:attr name="android:fillColor">
-            <gradient android:type="linear"
-                android:startX="{x0:.2f}" android:startY="{y:.0f}"
-                android:endX="{x1:.2f}" android:endY="{y:.0f}"
-                android:startColor="#FF{STROKE_START[1:]}" android:endColor="#FF{STROKE_END[1:]}" />
-        </aapt:attr>
-    </path>"""
-
-
-def flat_fill(argb: str) -> str:
-    return f' android:fillColor="{argb}" />'
-
-
-def adaptive(background: str, foreground: str) -> str:
-    return f"""<?xml version="1.0" encoding="utf-8"?>
-<!-- nanoMuse: generated by scripts/gen-android-icons.py. -->
+def adaptive(suffix: str, inset: float) -> str:
+    """按原稿的留白设置比例，避免圆形桌面裁掉笔画。"""
+    return f'''<?xml version="1.0" encoding="utf-8"?>
+<!-- nanoMuse: 由scripts/gen-android-icons.py生成，日夜共用同一款原图。 -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="{background}" />
-    <foreground android:drawable="{foreground}" />
+    <background android:drawable="@color/ic_launcher_background" />
+    <foreground>
+        <inset android:drawable="@mipmap/ic_launcher_foreground{suffix}"
+            android:inset="{inset}%" />
+    </foreground>
     <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
 </adaptive-icon>
-"""
+'''
 
 
-def write(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if not path.exists() or path.read_text(encoding="utf-8") != text:
-        path.write_text(text, encoding="utf-8")
-        print(f"  wrote {path.relative_to(ROOT)}")
+def vector(size: int, viewport: int, path: str = SILHOUETTE, center: int = 627) -> str:
+    """桌面单色蒙版留出运动空间；通知图标占据约20dp。"""
+    offset = viewport // 2 - center
+    return f'''<?xml version="1.0" encoding="utf-8"?>
+<!-- nanoMuse: 由scripts/gen-android-icons.py生成，颜色由系统指定。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="{size}dp" android:height="{size}dp"
+    android:viewportWidth="{viewport}" android:viewportHeight="{viewport}">
+    <group android:translateX="{offset}" android:translateY="{offset}">
+        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+            android:pathData="{path}" />
+    </group>
+</vector>
+'''
 
 
-def set_color(path: Path, name: str, value: str) -> None:
-    text = path.read_text(encoding="utf-8")
-    new = re.sub(rf'(<color name="{name}">)#[0-9A-Fa-f]+(</color>)', rf"\g<1>{value}\g<2>", text)
-    if new != text:
-        path.write_text(new, encoding="utf-8")
-        print(f"  {path.relative_to(ROOT)}: {name} = {value}")
+def raster(source: Path, pixels: int) -> bytes:
+    """仅按Android密度编译位图，原稿不进入安装包。"""
+    command = [
+        "ffmpeg",
+        "-nostdin",
+        "-v",
+        "error",
+        "-i",
+        str(source),
+        "-vf",
+        f"scale={pixels}:{pixels}:flags=lanczos,format=rgb24",
+        "-map_metadata",
+        "-1",
+        "-frames:v",
+        "1",
+        "-c:v",
+        "png",
+        "-f",
+        "image2pipe",
+        "pipe:1",
+    ]
+    return subprocess.run(command, stdout=subprocess.PIPE, check=True).stdout
 
 
-def vectors(d: str) -> None:
-    p108 = transform(d, SCALE, OFFSET)
-    x0, _, x1, _ = path_bbox(p108)
-    drawable = RES / "drawable"
-    write(
-        drawable / "ic_launcher_foreground_nm.xml",
-        vector(
-            p108,
-            gradient_fill(x0, x1, 54),
-            108,
-            108,
-            "launcher foreground, the N in the brand gradient.",
-        ),
-    )
-    write(
-        drawable / "ic_launcher_foreground_nm_dark.xml",
-        vector(
-            p108, flat_fill("#FFFFFFFF"), 108, 108, "launcher foreground for the Dark icon skin."
-        ),
-    )
-    write(
-        drawable / "ic_launcher_monochrome.xml",
-        vector(
-            p108,
-            flat_fill("#FFFFFFFF"),
-            108,
-            108,
-            "themed-icon silhouette; the system re-tints it.",
-        ),
-    )
-    # 24dp status-bar icon: the mark in a 20dp box centred on the 24dp canvas.
-    bx0, by0, bx1, by1 = path_bbox(d)
-    scale = 20 / max(bx1 - bx0, by1 - by0)
-    p24 = transform(d, scale, 12 - scale * (bx0 + bx1) / 2, 12 - scale * (by0 + by1) / 2)
-    write(
-        drawable / "ic_stat_nanomuse.xml",
-        vector(p24, flat_fill("#FFFFFFFF"), 24, 24, "notification small icon (alpha mask)."),
-    )
-    anydpi = RES / "mipmap-anydpi-v26"
-    write(
-        anydpi / "ic_launcher.xml",
-        adaptive("@color/ic_launcher_background", "@drawable/ic_launcher_foreground_nm"),
-    )
-    write(
-        anydpi / "ic_launcher_classic_light.xml",
-        adaptive("@color/ic_launcher_bg_force_light", "@drawable/ic_launcher_foreground_nm"),
-    )
-    write(
-        anydpi / "ic_launcher_classic_dark.xml",
-        adaptive("@color/ic_launcher_bg_force_dark", "@drawable/ic_launcher_foreground_nm_dark"),
-    )
-    set_color(RES / "values" / "ic_launcher_background.xml", "ic_launcher_background", TILE_LIGHT)
-    set_color(
-        RES / "values-night" / "ic_launcher_background.xml", "ic_launcher_background", TILE_LIGHT
-    )
-    set_color(
-        RES / "values" / "ic_launcher_alt_colors.xml", "ic_launcher_bg_force_light", TILE_LIGHT
-    )
-    set_color(RES / "values" / "ic_launcher_alt_colors.xml", "ic_launcher_bg_force_dark", TILE_DARK)
+def resources() -> dict[Path, bytes]:
+    """先生成完整资源集，再写回，避免工具缺失导致半更新。"""
+    output = {
+        RES / "drawable/ic_launcher_monochrome.xml": vector(108, 1860).encode(),
+        RES / "drawable/ic_stat_nanomuse.xml": vector(24, 1060).encode(),
+        # 系统通知头按应用读取图标。为其分配独立的资源名，保留桌面组件和五个别名。
+        RES / "mipmap-anydpi-v26/nm_nivo_application.xml": adaptive("", 16).encode(),
+    }
+    for launcher, suffix, filename, inset in ICONS:
+        if suffix:
+            mark = vector(24, 184, NOTICE_MARKS[suffix], 108)
+            output[RES / "drawable" / f"nm_stat_nivo{suffix}.xml"] = mark.encode()
+        source = BRAND / "nivo-android" / filename
+        xml = adaptive(suffix, inset).encode()
+        name = f"ic_launcher{launcher}.xml"
+        output[RES / "mipmap-anydpi-v26" / name] = xml
+        if not launcher or launcher.startswith("_classic"):
+            output[RES / "mipmap-night-anydpi-v26" / name] = xml
+        for density, scale in DENSITIES.items():
+            folder = RES / f"mipmap-{density}"
+            image = raster(source, round(108 * scale))
+            output[folder / f"ic_launcher_foreground{suffix}.png"] = image
+            if not launcher:
+                legacy = raster(source, round(48 * scale))
+                output[folder / "ic_launcher.png"] = legacy
+                night = RES / f"mipmap-night-{density}"
+                output[night / "ic_launcher.png"] = legacy
+                output[night / "ic_launcher_foreground.png"] = image
+    return output
 
 
-def rasters(d: str) -> None:
-    try:
-        from playwright.sync_api import sync_playwright
-    except ImportError:
-        print("  playwright not installed: legacy PNG icons left as they are")
-        return
-    densities = {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}
-    grad = (
-        f'<linearGradient id="g" gradientUnits="userSpaceOnUse" x1="12.6" y1="50" x2="87.8" y2="50">'
-        f'<stop offset="0" stop-color="{STROKE_START}"/><stop offset="1" stop-color="{STROKE_END}"/></linearGradient>'
-    )
-    tile = (
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs>{grad}</defs>'
-        f'<rect width="100" height="100" rx="27" ry="27" fill="{TILE_LIGHT}"/><path d="{d}" fill="url(#g)"/></svg>'
-    )
-    p108 = transform(d, SCALE, OFFSET)
-    x0, _, x1, _ = path_bbox(p108)
-    grad_108 = (
-        f'<linearGradient id="g" gradientUnits="userSpaceOnUse" x1="{x0:.2f}" y1="54" x2="{x1:.2f}" y2="54">'
-        f'<stop offset="0" stop-color="{STROKE_START}"/><stop offset="1" stop-color="{STROKE_END}"/></linearGradient>'
-    )
-
-    def foreground(fill: str) -> str:
-        return (
-            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108"><defs>{grad_108}</defs>'
-            f'<path d="{p108}" fill="{fill}"/></svg>'
-        )
-
-    jobs: list[tuple[Path, str, int]] = []
-    for name, k in densities.items():
-        for prefix in ("mipmap", "mipmap-night"):
-            folder = RES / f"{prefix}-{name}"
-            if not folder.is_dir():
-                continue
-            if (folder / "ic_launcher.png").exists():
-                jobs.append((folder / "ic_launcher.png", tile, round(48 * k)))
-            for fg_name, fill in (
-                ("ic_launcher_foreground.png", "url(#g)"),
-                ("ic_launcher_foreground_light.png", "url(#g)"),
-                ("ic_launcher_foreground_dark.png", "#FFFFFF"),
-            ):
-                if (folder / fg_name).exists():
-                    jobs.append((folder / fg_name, foreground(fill), round(108 * k)))
-    with sync_playwright() as p:
-        browser = p.chromium.launch()
-        page = browser.new_page()
-        for target, svg, px in jobs:
-            page.set_viewport_size({"width": px, "height": px})
-            page.set_content(f'<body style="margin:0;background:transparent">{svg}</body>')
-            page.locator("svg").evaluate(
-                "(e, s) => { e.setAttribute('width', s); e.setAttribute('height', s); }", str(px)
-            )
-            page.screenshot(
-                path=str(target),
-                omit_background=True,
-                clip={"x": 0, "y": 0, "width": px, "height": px},
-            )
-        browser.close()
-    print(f"  {len(jobs)} legacy PNGs rendered")
-
-
-def main(argv: list[str] | None = None) -> int:
-    args = sys.argv[1:] if argv is None else argv
-    if args in (["-h"], ["--help"]):
-        print(__doc__.strip())
-        return 0
-    if args:
-        print(
-            f"usage: {sys.argv[0]}  (takes no arguments; unknown: {' '.join(args)})",
-            file=sys.stderr,
-        )
-        return 2
-    d = mark_path()
-    print("== launcher icons")
-    vectors(d)
-    rasters(d)
-    return 0
+def main() -> int:
+    """生成或只读校验全部Android图标。"""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true", help="仅检查图标是否为最新")
+    options = parser.parse_args()
+    output = resources()
+    changed = 0
+    for path, data in output.items():
+        if path.exists() and path.read_bytes() == data:
+            continue
+        changed += 1
+        print(path.relative_to(ROOT))
+        if not options.check:
+            path.parent.mkdir(exist_ok=True, parents=True)
+            path.write_bytes(data)
+    print(f"Android: {len(output)} resources, {changed} differences")
+    return int(options.check and changed > 0)
 
 
 if __name__ == "__main__":

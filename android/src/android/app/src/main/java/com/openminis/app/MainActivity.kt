@@ -57,6 +57,10 @@ private const val KEY_CURRENT_CHAT_SESSION_ID = "minis.current_chat_session_id"
 class MainActivity : ComponentActivity() {
 
     private var navController: NavHostController? = null
+    // nanoMuse: 保留NavController尚未就绪时到达的桌面跳转。
+    private var pendingDeepLink: Uri? = null
+    // nanoMuse: 返回动画期间只处理最后一次桌面导航。
+    private var pendingTabNavigation: kotlinx.coroutines.Job? = null
 
     /**
      * T166: id of the chat the user is currently inside, mirrored from
@@ -503,8 +507,14 @@ class MainActivity : ComponentActivity() {
         val hasFocusReflection = io.github.nanomuse.ui.focus.FocusReflectionNavigation.consume(this, intent, savedInstanceState)
         // nanoMuse: the launch intent stays with the activity, so a recreation (dark mode, font size,
         // a return from recents after the process was killed) must not follow its link a second time.
-        val isFirstDelivery = savedInstanceState == null &&
-            ((intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0
+        // nanoMuse: 核验桌面组件凭证后，新的快捷点击才可覆盖已保存的导航栈。
+        val hasQuickWidgetDelivery = io.github.nanomuse.widget.WidgetLinks.hasDeliveryTicket(intent) &&
+            io.github.nanomuse.widget.WidgetLinks.consume(this, intent)
+        val hasTodoWidgetDelivery = io.github.nanomuse.todo.widget.TodoWidgetActions.consume(this, intent)
+        val isFromHistory = ((intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
+        // nanoMuse: 最近任务恢复不重放旧链接；经过实例凭证核验的新组件点击仍可覆盖旧导航栈。
+        val isFirstDelivery = (savedInstanceState == null && !isFromHistory) ||
+            hasQuickWidgetDelivery || hasTodoWidgetDelivery
         val explicitDeepLink = if (isFirstDelivery) DeepLinkHandler.parse(intent?.data) else DeepLinkAction.Unknown
         // nanoMuse: 重建时导航栈已保存记录页或编辑器，不再重放最初的标签链接并弹出编辑器。
         val isRestoredHomeLink = savedInstanceState != null && DeepLinkHandler.parse(intent?.data) is DeepLinkAction.OpenHomeTab
@@ -576,6 +586,10 @@ class MainActivity : ComponentActivity() {
                 // reclaim within a couple of minutes (see
                 // docs/parity/android-keep-alive-audit.md).
                 DisposableEffect(navController) {
+                    pendingDeepLink?.let { uri ->
+                        pendingDeepLink = null
+                        handleDeepLink(uri)
+                    }
                     val job = lifecycleScope.launch {
                         navController.currentBackStackEntryFlow.collect { entry ->
                             val isChatRoute = entry.destination.route == Routes.CHAT
@@ -730,12 +744,33 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra("shared_content", false)) {
             com.openminis.app.share.ShareCoordinator.processPendingShare(this)
         }
+        // nanoMuse: 桌面点击必须匹配组件实例凭证，并在进程恢复后优先于旧导航栈。
+        io.github.nanomuse.todo.widget.TodoWidgetActions.consume(this, intent)
+        io.github.nanomuse.widget.WidgetLinks.consume(this, intent)
         handleDeepLink(intent.data)
     }
 
     private fun handleDeepLink(uri: Uri?) {
+        if (uri == null) return
         val action = DeepLinkHandler.parse(uri)
-        val nav = navController ?: return
+        // nanoMuse: 只有有效的新目标可以替换正在等待的导航。
+        if (action !is DeepLinkAction.Unknown) pendingTabNavigation?.cancel()
+        if (action is DeepLinkAction.OpenHomeTab) {
+            val nav = navController
+            if (nav == null) {
+                pendingDeepLink = uri
+            } else {
+                pendingTabNavigation = lifecycleScope.launch {
+                    io.github.nanomuse.ui.home.HomeShell.awaitResumed(nav)
+                    if (navController === nav) {
+                        // nanoMuse: 等编辑器退出动画完成后再消费桌面页签跳转。
+                        io.github.nanomuse.ui.home.HomeShell.openTab(nav, action.tab)
+                    } else pendingDeepLink = uri
+                }
+            }
+            return
+        }
+        val nav = navController ?: run { pendingDeepLink = uri; return }
         when (action) {
             is DeepLinkAction.OpenTerminal -> {
                 nav.navigate(Routes.terminal(action.initCommand))

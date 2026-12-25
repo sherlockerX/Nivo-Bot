@@ -1160,7 +1160,7 @@
     <string name="settings_bg_overlay_footer">Affiche une petite pastille flottante indiquant l\'outil en cours pendant que Nivo est en arrière-plan. Nécessite l\'autorisation d\'affichage par-dessus les autres applis. Touchez la pastille pour ramener Nivo au premier plan ; faites-la glisser pour la déplacer.</string>
     <string name="settings_bg_overlay_permission_needed">Autorisez l\'affichage par-dessus les autres applis pour activer</string>
     <string name="settings_dynamic_island">Dynamic Island (mises à jour en direct)</string>
-    <string name="settings_dynamic_island_footer">Affiche l\'état de l\'Agent en direct sur la pastille d\'état d\'Android 16. Lorsque cette option est activée, elle remplace la pastille flottante pour éviter deux indicateurs d\'état à la fois.</string>
+    <string name="settings_dynamic_island_footer">Dès Android 16, la barre d’état peut afficher l’activité de l’IA. Si le système conserve une notification ordinaire, la capsule flottante activée reste disponible.</string>
     <string name="settings_dynamic_island_unsupported">Votre version du système ne prend pas encore en charge les mises à jour en direct (nécessite Android 16 ou ultérieur avec la fonctionnalité activée).</string>
     <string name="agent_loop_section_title">Modèles que Nivo peut appeler à l\'exécution</string>
     <string name="agent_loop_section_footer">Pendant une tâche Nivo, l\'Agent appelle ces modèles pour des sous-tâches telles que la génération d\'images ou le résumé — un travail que son propre modèle ne peut pas faire. Également invocables depuis le terminal via minis-model-use. L\'Agent ne voit que ceux-ci.</string>

@@ -261,7 +261,7 @@ fun SystemFileScreen(kind: SystemFiles, onBack: () -> Unit, onOpenMemory: () -> 
             onBack = { if (editing) editing = false else onBack() },
             trailing = {
                 Surface(shape = CircleShape, color = MuseTones.surface, border = androidx.compose.foundation.BorderStroke(1.dp, MuseTones.hairline), shadowElevation = 1.dp) {
-                    Row(Modifier.height(44.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.height(48.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (kind.editable && !editing) {
                             Icon(
                                 Icons.Outlined.Edit,
@@ -270,7 +270,7 @@ fun SystemFileScreen(kind: SystemFiles, onBack: () -> Unit, onOpenMemory: () -> 
                                 modifier = Modifier
                                     .clip(CircleShape)
                                     .clickable { draft = content; editing = true }
-                                    .padding(8.dp)
+                                    .padding(14.dp)
                                     .size(20.dp),
                             )
                         }
@@ -279,7 +279,7 @@ fun SystemFileScreen(kind: SystemFiles, onBack: () -> Unit, onOpenMemory: () -> 
                                 Icons.Filled.MoreHoriz,
                                 contentDescription = stringResource(R.string.nm_more),
                                 tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.clip(CircleShape).clickable { menu = true }.padding(8.dp).size(20.dp),
+                                modifier = Modifier.clip(CircleShape).clickable { menu = true }.padding(14.dp).size(20.dp),
                             )
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                 DropdownMenuItem(

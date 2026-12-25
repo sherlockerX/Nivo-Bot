@@ -18,8 +18,13 @@ import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
 
+/** One ordered photo in an editor snapshot; staged files are private copies in draftsDir. */
+data class MosaicEditPhoto(val mediaId: String?, val file: File?, val tagIds: Set<String> = emptySet()) {
+    val stagedPath: String? get() = if (mediaId == null) file?.absolutePath else null
+}
+
 /** Why a save did not happen; the editor keeps everything and says which one. */
-class MosaicSaveException(val reason: Reason, cause: Throwable? = null) : Exception(reason.name, cause) {
+class MosaicSaveException(val reason: Reason, cause: Throwable? = null, val photoIndex: Int? = null) : Exception(reason.name, cause) {
     enum class Reason { EMPTY, FUTURE, PHOTO_MISSING, STORAGE, DATABASE, TASK_CONFLICT }
 }
 
@@ -54,6 +59,44 @@ class MosaicStore internal constructor(context: Context, private val db: MosaicD
 
     suspend fun entryRow(id: String): MosaicEntryRow? = dao.entryRow(id)
 
+    fun photoTags(): Flow<List<MosaicPhotoTag>> = dao.observePhotoTags()
+
+    suspend fun createPhotoTag(name: String): MosaicPhotoTag = db.withTransaction {
+        val clean = name.trim()
+        require(clean.isNotEmpty() && dao.photoTags().none { it.name == clean })
+        MosaicPhotoTag(UUID.randomUUID().toString(), clean, System.currentTimeMillis(), dao.maxPhotoTagOrder() + 1)
+            .also { dao.upsertPhotoTag(it) }
+    }
+
+    suspend fun renamePhotoTag(id: String, name: String): MosaicPhotoTag = db.withTransaction {
+        val clean = name.trim()
+        require(clean.isNotEmpty() && dao.photoTags().none { it.id != id && it.name == clean })
+        requireNotNull(dao.photoTag(id)).copy(name = clean).also { dao.upsertPhotoTag(it) }
+    }
+
+    fun galleryPhotos(tagId: String?, untagged: Boolean): Flow<List<MosaicGalleryPhoto>> =
+        dao.observeGalleryPhotos(tagId, untagged)
+
+    suspend fun photosForEdit(draft: MosaicDraft?, entryId: String?): List<MosaicEditPhoto> {
+        val rows = when {
+            draft != null -> dao.draftPhotos(draft.id)
+            entryId != null -> dao.entryPhotos(entryId)
+            else -> emptyList()
+        }
+        return rows.groupBy { it.position }.values.map { group ->
+            val photo = group.first()
+            val file = photo.stagedPath?.let(::File) ?: photo.path?.let(::mediaFile)
+            MosaicEditPhoto(photo.mediaId, file, group.mapNotNull { it.tagId }.toSet())
+        }
+    }
+
+    // 单图调用方提供的暂存路径表示换图，优先于旧封面。已持久化的草稿以完整快照为准。
+    private fun MosaicDraft.singlePhoto(): List<MosaicEditPhoto> = when {
+        stagedPath != null -> listOf(MosaicEditPhoto(null, File(stagedPath)))
+        mediaId != null -> listOf(MosaicEditPhoto(mediaId, null))
+        else -> emptyList()
+    }
+
     suspend fun habit(id: String): MosaicHabit? = dao.habit(id)
 
     suspend fun dayInfo(day: Long): MosaicDayInfo? = dao.dayInfo(day)
@@ -64,26 +107,80 @@ class MosaicStore internal constructor(context: Context, private val db: MosaicD
 
     suspend fun draft(id: String): MosaicDraft? = dao.draft(id)
 
-    suspend fun putDraft(draft: MosaicDraft) = dao.upsertDraft(draft)
+    suspend fun putDraft(draft: MosaicDraft, photos: List<MosaicEditPhoto> = draft.singlePhoto()) {
+        persistDraft(draft, photos, null, null) {}
+    }
 
-    /** 草稿正文与待办选择同时保存，自动保存不消费状态意图。 */
-    suspend fun putDraftWithTasks(draft: MosaicDraft, selections: List<TodoSelection>, todoStore: TodoStore,
-        focusIds: List<String> = emptyList(), focusStore: io.github.nanomuse.focus.FocusStore? = null) {
+    /** 改期也提交防抖期间的选择，但不消费任务状态意图。 */
+    suspend fun putDraftWithTasks(
+        draft: MosaicDraft,
+        selections: List<TodoSelection>,
+        todoStore: TodoStore,
+        focusIds: List<String> = emptyList(),
+        focusStore: io.github.nanomuse.focus.FocusStore? = null,
+        photos: List<MosaicEditPhoto> = draft.singlePhoto(),
+        newDay: Long? = null,
+    ): MosaicDraft {
         check(todoStore.database === db) { "Tasks and diary must use the same database" }
-        todoStore.transaction {
-            dao.upsertDraft(draft)
-            todoStore.putDraftLinksInTransaction(draft.id, selections)
-            focusStore?.let { check(it.database === db && it.ownerKey == todoStore.ownerKey && it.ownerEpoch == todoStore.ownerEpoch); it.putDraftInTransaction(draft.id, focusIds) }
+        return persistDraft(draft, photos, newDay, todoStore) { id ->
+            todoStore.putDraftLinksInTransaction(id, selections)
+            focusStore?.let {
+                check(it.database === db && it.ownerKey == todoStore.ownerKey && it.ownerEpoch == todoStore.ownerEpoch)
+                it.putDraftInTransaction(id, focusIds)
+            }
         }
     }
 
-    suspend fun discardDraft(draft: MosaicDraft) {
-        db.withTransaction {
-            db.todoDao().discardDraftLinks(draft.id)
-                db.focusDao().discardDraft(draft.id)
-            dao.deleteDraft(draft.id)
+    private suspend fun persistDraft(
+        draft: MosaicDraft,
+        photos: List<MosaicEditPhoto>,
+        newDay: Long?,
+        todoStore: TodoStore?,
+        writeLinks: suspend (String) -> Unit,
+    ): MosaicDraft {
+        val write = suspend {
+            val paths = dao.draftPaths(draft.id)
+            val moved = if (newDay == null) draft else moveDraft(draft, newDay)
+            dao.clearDraftTags(draft.id)
+            dao.clearDraftPhotos(draft.id)
+            writePhotoDraft(moved, photos)
+            writeLinks(moved.id)
+            moved to paths
         }
-        draft.stagedPath?.let { path -> withContext(Dispatchers.IO) { File(path).delete() } }
+        val (saved, paths) = if (todoStore != null) todoStore.transaction(write) else db.withTransaction(write)
+        if (paths.isNotEmpty()) withContext(Dispatchers.IO) {
+            val kept = photos.mapNotNull { it.stagedPath }.toSet()
+            paths.filterNot { it in kept }.forEach { File(it).delete() }
+        }
+        return saved
+    }
+
+    private suspend fun writePhotoDraft(draft: MosaicDraft, photos: List<MosaicEditPhoto>) {
+        val first = photos.firstOrNull()
+        dao.upsertDraft(draft.copy(mediaId = first?.mediaId, stagedPath = first?.stagedPath))
+        if (photos.isNotEmpty()) dao.insertDraftPhotos(photos.mapIndexed { index, photo ->
+            MosaicDraftPhoto(draft.id, index, photo.mediaId, photo.stagedPath)
+        })
+        val tags = photos.flatMapIndexed { index, photo ->
+            photo.tagIds.map { tagId -> MosaicDraftPhotoTag(draft.id, index, tagId) }
+        }
+        if (tags.isNotEmpty()) dao.insertDraftTags(tags)
+    }
+
+    /** 调用方在事务提交后才能删除这些暂存文件。 */
+    private suspend fun removeDraft(id: String): List<String> {
+        val paths = dao.draftPaths(id)
+        dao.clearDraftTags(id)
+        dao.clearDraftPhotos(id)
+        db.todoDao().discardDraftLinks(id)
+        db.focusDao().discardDraft(id)
+        dao.deleteDraft(id)
+        return paths
+    }
+
+    suspend fun discardDraft(draft: MosaicDraft, photos: List<MosaicEditPhoto> = draft.singlePhoto()) = withContext(Dispatchers.IO) {
+        val paths = db.withTransaction { removeDraft(draft.id) }
+        (paths + photos.mapNotNull { it.stagedPath }).distinct().forEach { File(it).delete() }
     }
 
     // ── Records ──────────────────────────────────────────────────────
@@ -92,15 +189,22 @@ class MosaicStore internal constructor(context: Context, private val db: MosaicD
      * Saves [draft] as a record and returns it, or null when the draft only marked its habit done.
      * Saving the same draft twice returns the first save's entry instead of a second one.
      */
-    suspend fun save(draft: MosaicDraft, today: LocalDate): MosaicEntry? = saveInternal(draft, today)
+    suspend fun save(draft: MosaicDraft, today: LocalDate, photos: List<MosaicEditPhoto> = draft.singlePhoto()): MosaicEntry? =
+        saveInternal(draft, today, photos = photos)
 
     /** 账号边界内保存日记和任务；复制照片在事务外，所有数据库状态在一个事务内。 */
-    suspend fun saveWithTasks(draft: MosaicDraft, today: LocalDate, selections: List<TodoSelection>,
-        todoStore: TodoStore, focusIds: List<String> = emptyList(),
-        focusStore: io.github.nanomuse.focus.FocusStore? = null): MosaicEntry? {
+    suspend fun saveWithTasks(
+        draft: MosaicDraft,
+        today: LocalDate,
+        selections: List<TodoSelection>,
+        todoStore: TodoStore,
+        focusIds: List<String> = emptyList(),
+        focusStore: io.github.nanomuse.focus.FocusStore? = null,
+        photos: List<MosaicEditPhoto> = draft.singlePhoto(),
+    ): MosaicEntry? {
         check(todoStore.database === db) { "Tasks and diary must use the same database" }
         return todoStore.withOwner {
-            saveInternal(draft, today, selections.isNotEmpty() || focusIds.isNotEmpty()) { entry ->
+            saveInternal(draft, today, selections.isNotEmpty() || focusIds.isNotEmpty(), photos) { entry ->
                 if (entry != null) {
                     todoStore.saveEntryLinksInTransaction(entry.id, draft.id, draft.mutationId, selections)
                     focusStore?.let { check(it.database === db && it.ownerKey == todoStore.ownerKey && it.ownerEpoch == todoStore.ownerEpoch); it.saveEntryInTransaction(entry.id, draft.id, focusIds) }
@@ -112,61 +216,77 @@ class MosaicStore internal constructor(context: Context, private val db: MosaicD
         }
     }
 
-    private suspend fun saveInternal(draft: MosaicDraft, today: LocalDate, hasTaskSelection: Boolean = false,
-        saveTasks: suspend (MosaicEntry?) -> Unit = {}): MosaicEntry? = withContext(Dispatchers.IO) {
+    private suspend fun saveInternal(
+        draft: MosaicDraft,
+        today: LocalDate,
+        hasTaskSelection: Boolean = false,
+        photos: List<MosaicEditPhoto>,
+        saveTasks: suspend (MosaicEntry?) -> Unit = {},
+    ): MosaicEntry? = withContext(Dispatchers.IO) {
         val text = draft.text.trim()
-        val hasPhoto = draft.stagedPath != null || draft.mediaId != null
+        val hasPhoto = photos.isNotEmpty()
         val marksHabit = draft.markDone && draft.habitId != null
         val existing = draft.entryId?.let { dao.entry(it) }
+        if (draft.entryId != null && (existing == null || existing.deletedAt != null)) {
+            throw MosaicSaveException(MosaicSaveException.Reason.DATABASE)
+        }
         // A record kept on its own day stays editable after a trip west puts that day ahead of the clock.
         if (draft.day > today.toEpochDay() && existing?.day != draft.day) throw MosaicSaveException(MosaicSaveException.Reason.FUTURE)
         if (text.isEmpty() && !hasPhoto && !hasTaskSelection && draft.entryId == null) {
             if (!marksHabit) throw MosaicSaveException(MosaicSaveException.Reason.EMPTY)
             val now = System.currentTimeMillis()
-            db.withTransaction {
+            val paths = db.withTransaction {
                 dao.upsertHabitDay(MosaicHabitDay(draft.habitId!!, draft.day, HabitState.DONE, now))
                 writeMood(draft, now)
                 saveTasks(null)
-                db.todoDao().discardDraftLinks(draft.id)
-                db.focusDao().discardDraft(draft.id)
-                dao.deleteDraft(draft.id)
+                removeDraft(draft.id)
             }
+            paths.forEach { File(it).delete() }
             return@withContext null
         }
         if (text.isEmpty() && !hasPhoto && !hasTaskSelection) throw MosaicSaveException(MosaicSaveException.Reason.EMPTY)
         if (draft.entryId == null) {
             dao.entryByMutation(draft.mutationId)?.let { saved ->
-                db.withTransaction {
-                    // 新碎片的重复回调只清理草稿，首次事务已完整应用关联和状态。
-                    db.todoDao().discardDraftLinks(draft.id)
-                db.focusDao().discardDraft(draft.id)
-                    dao.deleteDraft(draft.id)
+                val paths = db.withTransaction {
+                    // 同日的新草稿可能已复用原 ID，重放只清理同一次保存的草稿。
+                    if (dao.draft(draft.id)?.mutationId == draft.mutationId) removeDraft(draft.id) else emptyList()
                 }
+                paths.forEach { File(it).delete() }
                 return@withContext saved
             }
         }
 
         val now = System.currentTimeMillis()
-        val staged = draft.stagedPath?.let(::File)
-        var archived: File? = null
-        val media = staged?.let { source ->
-            if (!source.exists()) throw MosaicSaveException(MosaicSaveException.Reason.PHOTO_MISSING)
-            val id = UUID.randomUUID().toString()
-            val date = LocalDate.ofEpochDay(draft.day)
-            val relative = String.format(Locale.ROOT, "%04d/%02d/%s.jpg", date.year, date.monthValue, id)
-            val target = File(mediaDir, relative)
-            try {
+        val habit = draft.habitId?.let { dao.habit(it) }
+        val date = LocalDate.ofEpochDay(draft.day)
+        val archivedFiles = mutableListOf<File>()
+        val newMedia = mutableListOf<MosaicMediaAsset>()
+        val mediaIds = try {
+            photos.mapIndexed { index, photo ->
+                if (photo.mediaId != null) return@mapIndexed photo.mediaId
+                val source = photo.file
+                if (source == null || !source.isFile || source.length() <= 0L) {
+                    throw MosaicSaveException(MosaicSaveException.Reason.PHOTO_MISSING, photoIndex = index)
+                }
+                val id = UUID.randomUUID().toString()
+                val relative = String.format(Locale.ROOT, "%04d/%02d/%s.jpg", date.year, date.monthValue, id)
+                val target = File(mediaDir, relative)
+                archivedFiles += target
                 copyDurably(source, target)
-            } catch (e: IOException) {
-                throw MosaicSaveException(MosaicSaveException.Reason.STORAGE, e)
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(target.path, bounds)
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                    throw MosaicSaveException(MosaicSaveException.Reason.PHOTO_MISSING, photoIndex = index)
+                }
+                newMedia += MosaicMediaAsset(id, relative, "image/jpeg", bounds.outWidth, bounds.outHeight, target.length(), sha256(target), now)
+                id
             }
-            archived = target
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(target.path, bounds)
-            MosaicMediaAsset(id, relative, "image/jpeg", bounds.outWidth, bounds.outHeight, target.length(), sha256(target), now)
+        } catch (e: Exception) {
+            archivedFiles.forEach { it.delete() }
+            if (e is CancellationException || e is MosaicSaveException) throw e
+            throw MosaicSaveException(MosaicSaveException.Reason.STORAGE, e)
         }
 
-        val habit = draft.habitId?.let { dao.habit(it) }
         val entry = MosaicEntry(
             id = existing?.id ?: UUID.randomUUID().toString(),
             day = draft.day,
@@ -176,7 +296,7 @@ class MosaicStore internal constructor(context: Context, private val db: MosaicD
             habitId = draft.habitId,
             habitTitle = habit?.title ?: existing?.habitTitle,
             text = text,
-            mediaId = media?.id ?: draft.mediaId,
+            mediaId = mediaIds.firstOrNull(),
             shape = draft.shape,
             focusX = draft.focusX,
             focusY = draft.focusY,
@@ -189,10 +309,20 @@ class MosaicStore internal constructor(context: Context, private val db: MosaicD
                 else -> draft.mood
             },
         )
-        try {
+        val paths = try {
             db.withTransaction {
-                media?.let { dao.insertMedia(it) }
+                // 复制多张照片期间，原记录可能已被另一页面删除。
+                if (existing != null) check(dao.entry(entry.id)?.let { it.deletedAt == null } == true)
+                newMedia.forEach { dao.insertMedia(it) }
                 dao.upsertEntry(entry)
+                dao.clearEntryPhotoTags(entry.id)
+                dao.clearEntryPhotos(entry.id)
+                mediaIds.forEachIndexed { position, mediaId ->
+                    dao.upsertEntryPhoto(MosaicEntryPhoto(entry.id, mediaId, position))
+                    photos[position].tagIds.forEach { tagId ->
+                        dao.upsertEntryPhotoTag(MosaicEntryPhotoTag(entry.id, position, tagId))
+                    }
+                }
                 if (marksHabit) {
                     dao.upsertHabitDay(MosaicHabitDay(draft.habitId!!, draft.day, HabitState.DONE, now))
                 } else if (existing != null && draft.habitId != null && dao.habitDay(draft.habitId, draft.day)?.state == HabitState.DONE) {
@@ -211,19 +341,17 @@ class MosaicStore internal constructor(context: Context, private val db: MosaicD
                     }
                 }
                 saveTasks(entry)
-                db.todoDao().discardDraftLinks(draft.id)
-                db.focusDao().discardDraft(draft.id)
-                dao.deleteDraft(draft.id)
+                removeDraft(draft.id)
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            archived?.delete()
+            archivedFiles.forEach { it.delete() }
             if (e is io.github.nanomuse.todo.TodoConflictException) {
                 throw MosaicSaveException(MosaicSaveException.Reason.TASK_CONFLICT, e)
             }
             throw MosaicSaveException(MosaicSaveException.Reason.DATABASE, e)
         }
-        staged?.delete()
+        (paths + photos.mapNotNull { it.stagedPath }).distinct().forEach { File(it).delete() }
         entry
     }
 
@@ -242,24 +370,31 @@ class MosaicStore internal constructor(context: Context, private val db: MosaicD
      * A new record's draft follows its date: it takes the id of the new day's target, or one beside
      * it when that target already holds a draft of its own, so neither is overwritten.
      */
-    suspend fun redate(draft: MosaicDraft, day: Long): MosaicDraft = db.withTransaction {
-        if (draft.entryId != null) return@withTransaction draft.copy(day = day)
+    suspend fun redate(draft: MosaicDraft, day: Long, photos: List<MosaicEditPhoto> = draft.singlePhoto()): MosaicDraft =
+        persistDraft(draft, photos, day, null) {}
+
+    private suspend fun moveDraft(draft: MosaicDraft, day: Long): MosaicDraft {
         val target = draftId(day, draft.habitId, null)
-        val id = if (target == draft.id || dao.draft(target) == null) target else "$target:${UUID.randomUUID()}"
-        val moved = draft.copy(id = id, day = day, updatedAt = System.currentTimeMillis())
-        if (dao.draft(draft.id) != null) {
-            if (draft.id != id) { db.todoDao().redateDraftLinks(draft.id, id); db.focusDao().redateDraft(draft.id, id) }
-            dao.deleteDraft(draft.id)
-            dao.upsertDraft(moved)
+        val id = when {
+            draft.entryId != null || io.github.nanomuse.focus.FocusReflectionDrafts.isReflectionDraft(draft.id) -> draft.id
+            target == draft.id || dao.draft(target) == null -> target
+            else -> "$target:${UUID.randomUUID()}"
         }
-        moved
+        if (draft.id != id) {
+            db.todoDao().redateDraftLinks(draft.id, id)
+            db.focusDao().redateDraft(draft.id, id)
+            dao.deleteDraft(draft.id)
+        }
+        return draft.copy(id = id, day = day, updatedAt = System.currentTimeMillis())
     }
 
     /** Moves an entry to the bin; [restore] brings it back, and [sweep] empties the bin after a week. */
-    suspend fun delete(entryId: String) {
-        dao.softDelete(entryId, System.currentTimeMillis())
-        // Unsaved edits of a deleted record would bring it back on save.
-        dao.draft(draftId(0, null, entryId))?.let { discardDraft(it) }
+    suspend fun delete(entryId: String, photos: List<MosaicEditPhoto> = emptyList()) = withContext(Dispatchers.IO) {
+        val paths = db.withTransaction {
+            dao.softDelete(entryId, System.currentTimeMillis())
+            removeDraft(draftId(0, null, entryId))
+        }
+        (paths + photos.mapNotNull { it.stagedPath }).distinct().forEach { File(it).delete() }
     }
 
     suspend fun restore(entryId: String) = dao.restore(entryId, System.currentTimeMillis())
@@ -333,16 +468,17 @@ class MosaicStore internal constructor(context: Context, private val db: MosaicD
      */
     suspend fun sweep() = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
-        db.withTransaction {
+        val orphans = db.withTransaction {
             dao.purgeDeleted(now - BIN_MS)
+            dao.purgeEntryPhotos()
+            dao.purgeOrphanEntryPhotoTags()
             db.todoDao().purgeOrphanLinks()
             db.focusDao().purgeOrphans()
+            val unused = dao.orphanMedia(now - GRACE_MS)
+            unused.chunked(900).forEach { batch -> dao.deleteMedia(batch.map { it.id }) }
+            unused
         }
-        val orphans = dao.orphanMedia(now - GRACE_MS)
-        if (orphans.isNotEmpty()) {
-            orphans.forEach { File(mediaDir, it.path).delete() }
-            dao.deleteMedia(orphans.map { it.id })
-        }
+        orphans.forEach { mediaFile(it.path).delete() }
         val known = dao.mediaPaths().toSet()
         mediaDir.walkTopDown()
             .filter { it.isFile && now - it.lastModified() > GRACE_MS }
@@ -359,15 +495,16 @@ class MosaicStore internal constructor(context: Context, private val db: MosaicD
         val dir = target.parentFile ?: throw IOException("no parent for $target")
         if (!dir.isDirectory && !dir.mkdirs()) throw IOException("cannot create $dir")
         val tmp = File(dir, target.name + ".tmp")
-        source.inputStream().use { input ->
-            tmp.outputStream().use { output ->
-                input.copyTo(output)
-                output.fd.sync()
+        try {
+            source.inputStream().use { input ->
+                tmp.outputStream().use { output ->
+                    input.copyTo(output)
+                    output.fd.sync()
+                }
             }
-        }
-        if (!tmp.renameTo(target)) {
+            if (!tmp.renameTo(target)) throw IOException("rename to $target failed")
+        } finally {
             tmp.delete()
-            throw IOException("rename to $target failed")
         }
     }
 

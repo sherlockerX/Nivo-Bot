@@ -58,6 +58,16 @@ object MarkdownParser {
 
     /** Regex for a standalone `![alt](url)` node on its own line. */
     private val standaloneImageRegex = Regex("""^\s*!\[([^\]]*)\]\(([^)\s]+)\)\s*$""")
+    // nanoMuse: 复用模式，避免长消息逐行编译正则，缩进的新项目不应被当成上一项的续行。
+    private val thematicBreakRegex = Regex("^\\s{0,3}([-*_])\\s*\\1\\s*\\1(\\s*\\1)*\\s*$")
+    private val headingRegex = Regex("^(#{1,6})\\s+(.+)$")
+    private val bulletRegex = Regex("^\\s{0,3}[-*+]\\s+(.*)$")
+    private val numberedRegex = Regex("^\\s{0,3}(\\d{1,2})[.)\\s]\\s*(.*)$")
+    private val bulletStartRegex = Regex("^\\s{0,3}[-*+]\\s+")
+    private val numberedStartRegex = Regex("^\\s{0,3}\\d{1,2}[.)\\s]\\s")
+    private val tableCellRegex = Regex("^:?-+:?$")
+    private val blankLineRegex = Regex("\\n[ \\t]*\\n")
+    private val lastLineRegex = Regex("\\n[ \\t]*$")
 
     /**
      * Classify a media URL by file extension. Extracts the extension from the
@@ -124,14 +134,14 @@ object MarkdownParser {
             }
 
             // Thematic break
-            if (line.matches(Regex("^\\s{0,3}([-*_])\\s*\\1\\s*\\1(\\s*\\1)*\\s*$"))) {
+            if (line.matches(thematicBreakRegex)) {
                 blocks.add(Block.ThematicBreak)
                 i++
                 continue
             }
 
             // ATX Heading
-            val headingMatch = Regex("^(#{1,6})\\s+(.+)$").find(line)
+            val headingMatch = headingRegex.find(line)
             if (headingMatch != null) {
                 val level = headingMatch.groupValues[1].length
                 val content = headingMatch.groupValues[2].trimEnd().removeSuffix("#").trimEnd()
@@ -164,17 +174,17 @@ object MarkdownParser {
             }
 
             // Bullet list (-, *, +)
-            val bulletMatch = Regex("^\\s{0,3}[-*+]\\s+(.*)$").find(line)
+            val bulletMatch = bulletRegex.find(line)
             if (bulletMatch != null) {
                 val items = mutableListOf<ListItem>()
                 while (i < lines.size) {
-                    val bm = Regex("^\\s{0,3}[-*+]\\s+(.*)$").find(lines[i])
+                    val bm = bulletRegex.find(lines[i])
                     if (bm == null) break
                     val content = bm.groupValues[1]
                     items.add(parseListItem(content))
                     i++
                     // Collect continuation lines (indented)
-                    while (i < lines.size && lines[i].startsWith("  ") && !Regex("^\\s{0,3}[-*+]\\s").matches(lines[i])) {
+                    while (i < lines.size && lines[i].startsWith("  ") && !bulletStartRegex.containsMatchIn(lines[i])) {
                         items[items.lastIndex] = items.last().copy(
                             content = items.last().content + "\n" + lines[i].trimStart()
                         )
@@ -190,12 +200,12 @@ object MarkdownParser {
             // misparsed as ordered-list item #2020 (user report). Real lists
             // rarely exceed 99 items; CommonMark itself caps markers at 9
             // digits, we deliberately go tighter.
-            val numMatch = Regex("^\\s{0,3}(\\d{1,2})[.)\\s]\\s*(.*)$").find(line)
+            val numMatch = numberedRegex.find(line)
             if (numMatch != null) {
                 val startNum = numMatch.groupValues[1].toIntOrNull() ?: 1
                 val items = mutableListOf<ListItem>()
                 while (i < lines.size) {
-                    val nm = Regex("^\\s{0,3}(\\d{1,2})[.)\\s]\\s*(.*)$").find(lines[i])
+                    val nm = numberedRegex.find(lines[i])
                     if (nm == null) break
                     items.add(ListItem(nm.groupValues[2]))
                     i++
@@ -233,10 +243,10 @@ object MarkdownParser {
                 val pl = lines[i]
                 if (pl.isBlank() || pl.trimStart().startsWith("```") ||
                     pl.trimStart().startsWith("# ") || pl.trimStart().startsWith("> ") ||
-                    Regex("^\\s{0,3}[-*+]\\s+").containsMatchIn(pl) ||
+                    bulletStartRegex.containsMatchIn(pl) ||
                     // Keep in sync with the numbered-list marker above (≤2 digits).
-                    Regex("^\\s{0,3}\\d{1,2}[.)\\s]\\s").containsMatchIn(pl) ||
-                    pl.matches(Regex("^\\s{0,3}([-*_])\\s*\\1\\s*\\1(\\s*\\1)*\\s*$")) ||
+                    numberedStartRegex.containsMatchIn(pl) ||
+                    pl.matches(thematicBreakRegex) ||
                     standaloneImageRegex.containsMatchIn(pl)
                 ) break
                 paraLines.add(pl)
@@ -263,7 +273,7 @@ object MarkdownParser {
         val trimmed = line.trim()
         if (!trimmed.contains('-')) return false
         val cells = trimmed.split('|').filter { it.isNotBlank() }
-        return cells.all { it.trim().matches(Regex("^:?-+:?$")) }
+        return cells.all { it.trim().matches(tableCellRegex) }
     }
 
     private fun parseTable(lines: List<String>, startIdx: Int): Pair<Block.Table, Int>? {
@@ -635,13 +645,13 @@ object MarkdownParser {
     private fun isPlausibleDisplayBody(body: String): Boolean {
         if (!body.contains('\n')) return true
         // A blank line means a paragraph break — prose, not one formula.
-        if (Regex("\\n[ \\t]*\\n").containsMatchIn(body)) return false
+        if (blankLineRegex.containsMatchIn(body)) return false
         // The conventional block shape puts the closing `$$` alone on its own
         // line, i.e. the body ends with a newline (plus optional indent). That
         // is a strong enough signal on its own — requiring a LaTeX glyph here
         // too would wrongly demote glyph-free but valid math such as
         // "$$\n1 + 2 = 3\n$$" to plain text.
-        if (Regex("\\n[ \\t]*$").containsMatchIn(body)) return true
+        if (lastLineRegex.containsMatchIn(body)) return true
         // Otherwise the closer is mid-line, which is the shape a stray
         // delimiter in prose produces — require a LaTeX-ish glyph.
         return body.any { it == '\\' || it == '^' || it == '_' || it == '{' || it == '}' }

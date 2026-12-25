@@ -39,8 +39,8 @@ ANDROID_APP_ID = "io.github.nivo"
 IOS_APP_ID = "io.github.nanomuse.app"  # iOS保留已发行身份，不能随Android包名变动。
 NAME = "Nivo"  # 所有手机语言使用同一产品名，助手昵称另外本地化。
 CHINESE_NAME = NAME
-VERSION_NAME = "2.1.0"
-VERSION_CODE = 66
+VERSION_NAME = "2.1.16"
+VERSION_CODE = 82
 # 两端沿用同一版本源，后续发布脚本推进版本时不会留下旧Android覆盖值。
 ANDROID_VERSION_NAME = VERSION_NAME
 ANDROID_VERSION_CODE = VERSION_CODE
@@ -266,41 +266,36 @@ def colours() -> None:
     edit(RES / "values" / "colors.xml", [(r'(<color name="seed">)#[0-9A-Fa-f]+', r"\g<1>#015CFB")])
 
 
+def android_application_icon() -> None:
+    """只替换应用级图标，不改变桌面入口的可选图标。"""
+    edit(
+        MAIN / "AndroidManifest.xml",
+        [
+            (
+                r'(<application\b[^>]*?\s)android:icon="@mipmap/ic_launcher"',
+                r'\1android:icon="${nmApplicationIcon}"'
+                '\n        android:roundIcon="${nmApplicationIcon}"',
+            ),
+        ],
+        count=1,
+    )
+
+
 def notification_icons() -> None:
+    """从上游恢复通知时应用Nivo标记，保留计时和结果位置。"""
+    android_application_icon()
     for path in sorted(JAVA.rglob("*.kt")):
         edit(
             path,
             [
                 (
-                    r"setSmallIcon\(R\.mipmap\.ic_launcher\)",
-                    "setSmallIcon(R.drawable.ic_stat_nanomuse) // nanoMuse: flat status-bar mark",
+                    r"(Notification(?:Compat)?[.]Builder[(]([A-Za-z_]+), [^\n]*[)]\s*[.])"
+                    r"setSmallIcon[(]R[.]mipmap[.]ic_launcher[)]",
+                    r"\1also { io.github.nanomuse.status.NotificationBrand.apply(it, \2) }"
+                    " // nanoMuse: 通知图标跟随应用。",
                 ),
             ],
         )
-
-
-FACE = re.compile(
-    r"(Notification(?:Compat)?\.Builder\((\w+), [^\n]*\)\n(\s*)\.setSmallIcon\([^\n]*\n)"
-    r"(?!\s*\.setLargeIcon)"
-)
-
-
-def notification_faces() -> None:
-    """Every notification the agent sends shows its face as the large icon."""
-
-    def add(m: re.Match[str]) -> str:
-        ctx, indent = m.group(2), m.group(3)
-        return (
-            f"{m.group(1)}{indent}.setLargeIcon(io.github.nanomuse.identity.NanoMuseIdentity"
-            f".face({ctx})) // nanoMuse: the agent is the sender\n"
-        )
-
-    for path in sorted(JAVA.rglob("*.kt")):
-        text = path.read_text(encoding="utf-8")
-        new = FACE.sub(add, text)
-        if new != text:
-            path.write_text(new, encoding="utf-8")
-            changed.append(str(path.relative_to(ROOT)))
 
 
 # Reworded in nanoMuse's voice. Locale dir -> string name -> text.
@@ -618,7 +613,6 @@ def main(argv: list[str] | None = None) -> int:
     schemes()
     colours()
     notification_icons()
-    notification_faces()
     reword()
     android_brand_only()
     ios()

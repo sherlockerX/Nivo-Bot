@@ -11,7 +11,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.RectF
-import android.graphics.drawable.GradientDrawable
+import io.github.nanomuse.status.FrostedCapsuleWindow
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -53,8 +53,7 @@ import kotlin.math.abs
  *   - otherwise → shown, content updated on each tool-status change
  *
  * Position persists in [com.openminis.app.data.repository.BackgroundSettingsRepository]
- * across process restarts; first run defaults to the bottom-left corner
- * (10 dp from each edge). Tap dismisses to bring Minis back to the
+ * across process restarts; 首次使用时放在上方居中位置。Tap dismisses to bring Minis back to the
  * foreground; drag moves the capsule.
  */
 class ToolOverlayController(private val context: Context) {
@@ -74,38 +73,19 @@ class ToolOverlayController(private val context: Context) {
         private const val RING_STROKE_DP = 1
         private const val STATUS_ICON_SIZE_DP = 12
         private const val EDGE_PADDING_DP = 10
-        // [T-android-overlay-dimensions-stable] Pin capsule height so
-        // it doesn't jitter across states (spinner / completed / reply
-        // / error). 56dp comfortably covers the 26dp logo + 6dp top/bot
-        // padding + a two-row text column (12sp label + 10sp status or
-        // reply, both single-line). Reply excerpt is single-line w/
-        // ellipsize so it never grows the row.
-        private const val CAPSULE_HEIGHT_DP = 44
-        // [T-android-overlay-fixed-half-width] User-facing requirement:
-        // the capsule must be a fixed half-screen-wide pill — no jitter
-        // as content cycles through spinner / completed / reply / error.
-        // 0.50 of displayMetrics.widthPixels, floored at
-        // CAPSULE_WIDTH_FLOOR_DP for tiny screens. Applied to the
-        // WindowManager.LayoutParams.width AND to the text-row maxWidth
-        // so labels ellipsize within the same envelope instead of
-        // pushing the box outward.
-        private const val CAPSULE_WIDTH_FRACTION = 0.50f
-        private const val CAPSULE_WIDTH_FLOOR_DP = 180
-        // [T-android-overlay-landscape-width-rotation-drift] Upper bound on
-        // the capsule width. In landscape `widthPixels` is large, so the
-        // 0.50 fraction alone produced a pill that visually spanned most of
-        // the screen. Cap at min(screenWidth*0.70, 400dp): the 400dp ceiling
-        // keeps the pill compact on wide/landscape displays, while the 0.70
-        // factor still lets very narrow screens use a sensible share.
-        private const val CAPSULE_WIDTH_CAP_FRACTION = 0.70f
+        // nanoMuse: 两行文本和关闭按钮共用稳定的窗口高度。
+        private const val CAPSULE_HEIGHT_DP = 56
+        private const val CAPSULE_WIDTH_FRACTION = 0.58f
+        private const val CAPSULE_WIDTH_FLOOR_DP = 232
         private const val CAPSULE_WIDTH_CAP_DP = 400
         private val RING_COLOR = Color.argb(230, 120, 200, 255)
         private val SUCCESS_COLOR = Color.parseColor("#4CAF50")
         private val FAILURE_COLOR = Color.parseColor("#E53935")
     }
 
-    private val windowManager =
-        context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    // nanoMuse: 通过独立窗口将背景模糊限制在胶囊轮廓内。
+    private var capsule: FrostedCapsuleWindow? = null
+    private val safeBounds = android.graphics.Rect()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val backgroundRepo =
         (context.applicationContext as MinisApp).backgroundSettingsRepository
@@ -167,18 +147,11 @@ class ToolOverlayController(private val context: Context) {
         targetSessionId: String? = null,
         toolTitle: String? = null,
     ) {
-        Log.d(
-            TAG,
-            "show() toolName=$toolName toolTitle=${toolTitle?.take(40)} " +
-                "status=${statusText.take(40)} " +
-                "running=$isRunning outcome=$outcome reply=${replyExcerpt?.take(20)} " +
-                "session=$targetSessionId perm=${hasOverlayPermission()}",
-        )
         if (!hasOverlayPermission()) {
             if (isShown) hide()
             return
         }
-        mainHandler.post {
+        onMain {
             try {
                 pendingSessionId = targetSessionId
                 if (view == null) {
@@ -187,21 +160,29 @@ class ToolOverlayController(private val context: Context) {
                 }
                 updateContent(toolName, statusText, isRunning, outcome, replyExcerpt, toolTitle)
             } catch (e: Throwable) {
+                hide()
                 Log.w(TAG, "show failed: ${e.message}", e)
             }
         }
     }
 
+    // nanoMuse: 服务本身就在主线程，避免延迟挂载导致紧接着的隐藏请求落空。
+    private fun onMain(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) block() else mainHandler.post { block() }
+    }
+
+    /** 释放窗口和动画，也清理未完成挂载时创建的控件。 */
     fun hide() {
-        mainHandler.post {
-            val v = view ?: return@post
+        onMain {
             try {
                 ringAnimator?.cancel()
                 ringAnimator = null
-                windowManager.removeView(v)
+                capsule?.dismiss()
             } catch (e: Throwable) {
                 Log.w(TAG, "removeView failed: ${e.message}")
             }
+            capsule = null
+            pendingSessionId = null
             view = null
             logoView = null
             ringView = null
@@ -216,6 +197,7 @@ class ToolOverlayController(private val context: Context) {
     }
 
     private fun attach() {
+        refreshBounds()
         val container = buildView()
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -237,66 +219,32 @@ class ToolOverlayController(private val context: Context) {
             dpToPx(CAPSULE_HEIGHT_DP),
             type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             val savedX = backgroundRepo.getOverlayX()
             val savedY = backgroundRepo.getOverlayY()
-            if (savedX >= 0 && savedY >= 0) {
-                x = savedX
-                y = savedY
-            } else {
-                // [T-bg-overlay-polish] First-paint default: bottom-left,
-                // 10 dp from the left edge and 10 dp above the nav-bar
-                // region. We don't have an accurate nav-bar height before
-                // attach, so use displayMetrics.heightPixels and trust
-                // FLAG_LAYOUT_NO_LIMITS to keep us on-screen.
-                val metrics = context.resources.displayMetrics
-                val padding = dpToPx(EDGE_PADDING_DP)
-                val approxOverlayHeight = dpToPx(LOGO_SIZE_DP + 16)
-                val approxNavBar = dpToPx(48)
-                x = padding
-                y = metrics.heightPixels - approxOverlayHeight - approxNavBar - padding
-            }
+            // nanoMuse: 旧位置可能来自横屏，首次显示和拖拽共用同一套边界。
+            val screen = context.resources.displayMetrics
+            x = if (savedX >= 0) savedX else (screen.widthPixels - width) / 2
+            y = if (savedY >= 0) savedY else dpToPx(EDGE_PADDING_DP)
+            clamp(this)
         }
         layoutParams = params
         attachTouchListener(container, params)
-        windowManager.addView(container, params)
+        capsule = FrostedCapsuleWindow(context)
+        capsule?.show(container, params)
         view = container
         isShown = true
     }
 
     private fun buildView(): View {
-        val density = context.resources.displayMetrics.density
         val container = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            // Right padding is larger than the symmetric 6dp baseline so
-            // the trailing X close button clears the pill's rounded corner.
-            // With CAPSULE_HEIGHT_DP=44 the corner radius is 22dp; a 6dp
-            // right inset put the X glyph's top/bottom corners behind the
-            // curve. ~14dp gives the 14dp glyph full clearance.
-            setPadding(dpToPx(6), dpToPx(6), dpToPx(14), dpToPx(6))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                // [T-android-overlay-pill-shape] Corner radius tracks
-                // half the capsule height so the shape stays a true pill
-                // regardless of CAPSULE_HEIGHT_DP tuning.
-                cornerRadius = (CAPSULE_HEIGHT_DP / 2f) * density
-                setColor(Color.argb(230, 28, 28, 30))
-                setStroke(dpToPx(1), Color.argb(40, 255, 255, 255))
-            }
-            elevation = 8f * density
+            setPaddingRelative(dpToPx(12), 0, dpToPx(4), 0)
             gravity = Gravity.CENTER_VERTICAL
-            // [T-android-overlay-fixed-half-width] The capsule width is
-            // now pinned at the WindowManager layer (see attach() →
-            // params.width = fixedCapsuleWidthPx), so this LinearLayout
-            // measures against the parent's fixed-size envelope rather
-            // than its own intrinsic content. Keeping a small
-            // minimumWidth as a defensive floor in case a future
-            // refactor returns the WM container to WRAP_CONTENT.
-            minimumWidth = dpToPx(120)
+            setOnClickListener { onTap() }
         }
 
         // [T-bg-overlay-polish] Logo + rotating ring stacked in a
@@ -320,7 +268,8 @@ class ToolOverlayController(private val context: Context) {
             layoutParams = FrameLayout.LayoutParams(logoSize, logoSize).apply {
                 gravity = Gravity.CENTER
             }
-            setImageResource(R.mipmap.ic_launcher)
+            // nanoMuse: 新建工具悬浮标时沿用当前Nivo图标。
+            setImageResource(com.openminis.app.data.repository.AppIconRepository.current(context).launcherRes)
             scaleType = ImageView.ScaleType.CENTER_CROP
             // Clip to a circle. `clipToOutline = true` + a circular
             // outline provider is the standard API-21+ recipe and avoids
@@ -371,7 +320,10 @@ class ToolOverlayController(private val context: Context) {
 
         val label = TextView(context).apply {
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, (13f * resources.configuration.fontScale).coerceIn(12f, 17f))
+            includeFontPadding = false
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             text = ""
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
@@ -393,8 +345,9 @@ class ToolOverlayController(private val context: Context) {
         textCol.addView(labelRow)
 
         val status = TextView(context).apply {
-            setTextColor(Color.argb(200, 220, 220, 220))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            setTextColor(Color.rgb(215, 231, 250))
+            includeFontPadding = false
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, (12f * resources.configuration.fontScale).coerceIn(11f, 15f))
             text = ""
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
@@ -408,8 +361,9 @@ class ToolOverlayController(private val context: Context) {
         // non-blank excerpt to show. Color is a touch softer than the
         // status row so the two rows are visually distinguishable.
         val reply = TextView(context).apply {
-            setTextColor(Color.argb(235, 200, 220, 255))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            setTextColor(Color.rgb(215, 231, 250))
+            includeFontPadding = false
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, (12f * resources.configuration.fontScale).coerceIn(11f, 15f))
             text = ""
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
@@ -427,11 +381,8 @@ class ToolOverlayController(private val context: Context) {
         // drag listener (separate setOnClickListener) so tapping it
         // doesn't initiate a drag.
         val closeBtn = CloseGlyphView(context).apply {
-            val s = dpToPx(14)
-            layoutParams = LinearLayout.LayoutParams(s, s).apply {
-                leftMargin = dpToPx(10)
-                gravity = Gravity.CENTER_VERTICAL
-            }
+            val size = dpToPx(48)
+            layoutParams = LinearLayout.LayoutParams(size, size)
             setOnClickListener { onUserDismiss() }
             contentDescription = context.getString(R.string.overlay_dismiss)
         }
@@ -449,98 +400,21 @@ class ToolOverlayController(private val context: Context) {
         replyExcerpt: String?,
         toolTitle: String?,
     ) {
-        // [T-android-overlay-tool-title] Prefer model-supplied tool_title
-        // (e.g. "Open Baidu home page", "Take screenshot of current page") over the
-        // static per-tool label ("Browser"/"Shell"). Falls back to the
-        // per-tool label when title is null/blank — preserves prior look
-        // when the model didn't supply a title.
-        // [T-android-overlay-no-idle] After a tool completes, SessionActivityTracker
-        // resets currentToolStatus to "Idle" and toolName to null — flowing that
-        // through verbatim would render a noisy "nanoMuse / Idle" capsule that
-        // tells the user nothing. When not running and we have neither a
-        // toolTitle nor a real toolName, hide both the label and the status
-        // row so only the reply excerpt (if any) plus glyph remain.
-        val hasLabelText = !toolTitle.isNullOrBlank() || toolName != null
-        val showStatusRow = isRunning || (hasLabelText && !statusText.equals("Idle", ignoreCase = true))
-
-        // [T-android-overlay-finalize item 3] Post-completion fallback so
-        // the capsule is never just a bare status glyph. Precedence (when
-        // !isRunning):
-        //   1. reply excerpt available → handled in the reply row below;
-        //      label still shows toolTitle/toolName for context.
-        //   2. toolTitle present, no reply → label "$toolTitle <outcome>"
-        //   3. nothing → label shows generic localized outcome word.
-        val hasReplyExcerpt = !isRunning && !replyExcerpt.isNullOrBlank()
-        val completionWord: String? = if (!isRunning) when (outcome) {
-            ToolOutcome.Success -> context.getString(R.string.overlay_completion_completed)
-            ToolOutcome.Error -> context.getString(R.string.overlay_completion_failed)
-            ToolOutcome.Timeout -> context.getString(R.string.overlay_completion_timeout)
-            ToolOutcome.Cancelled -> context.getString(R.string.overlay_completion_cancelled)
-            ToolOutcome.Unknown -> null
-        } else null
-
-        labelView?.let { lv ->
-            val labelText: String? = when {
-                hasLabelText && isRunning ->
-                    if (!toolTitle.isNullOrBlank()) toolTitle else toolDisplayLabel(toolName)
-                hasLabelText && hasReplyExcerpt ->
-                    if (!toolTitle.isNullOrBlank()) toolTitle else toolDisplayLabel(toolName)
-                hasLabelText && completionWord != null -> {
-                    val head = if (!toolTitle.isNullOrBlank()) toolTitle else toolDisplayLabel(toolName)
-                    "$head — $completionWord"
-                }
-                hasLabelText -> if (!toolTitle.isNullOrBlank()) toolTitle else toolDisplayLabel(toolName)
-                // No label-source AND no reply → still show *something* text-shaped.
-                !hasReplyExcerpt && completionWord != null -> completionWord
-                else -> null
-            }
-            if (labelText != null) {
-                lv.text = labelText
-                lv.visibility = View.VISIBLE
-            } else {
-                lv.text = ""
-                lv.visibility = View.GONE
-            }
-        }
-        statusView?.let { sv ->
-            if (showStatusRow) {
-                sv.text = statusText
-                sv.visibility = View.VISIBLE
-            } else {
-                sv.text = ""
-                sv.visibility = View.GONE
-            }
-        }
-        // [T-android-overlay-fixed-half-width] maxWidth tracks the same
-        // fixed half-screen envelope as the WM container, minus the
-        // logo + paddings + trailing close button so text ellipsizes
-        // before it can push the (now-fixed-width) box. Approx subtract:
-        // 6+26+6 (left pad + logo + logo-right-margin) + 14+10 (close +
-        // close-left-margin) + 14 (right pad clearing the pill corner) ≈ 76dp.
-        val maxW = (fixedCapsuleWidthPx() - dpToPx(76)).coerceAtLeast(dpToPx(80))
-        labelView?.maxWidth = maxW
-        statusView?.maxWidth = maxW
-        replyView?.maxWidth = maxW
-
-        // [T-android-overlay-reply-status-34599] Reply excerpt visible
-        // only when the run is no longer streaming AND we have non-blank
-        // text. While `isRunning=true` the row stays hidden so the
-        // capsule isn't taller than necessary during an active tool.
-        val replyTv = replyView
-        if (replyTv != null) {
-            if (!isRunning && !replyExcerpt.isNullOrBlank()) {
-                replyTv.text = replyExcerpt
-                replyTv.visibility = View.VISIBLE
-            } else {
-                replyTv.visibility = View.GONE
-            }
-        }
-
-        // [T-android-overlay-reply-status-34599] The X close button is
-        // useful only once the user has something to dismiss — while a
-        // tool is mid-stream the overlay self-tears-down when the tool
-        // finishes (no completion state yet to linger on), and the X
-        // shouldn't double as a "cancel the run" affordance.
+        // nanoMuse: 最多两行，结束时优先显示结果和回复，不沿用旧工具的运行状态。
+        val tool = toolTitle?.takeIf { it.isNotBlank() } ?: toolName?.let { toolDisplayLabel(it) }
+        val label = if (isRunning) tool ?: context.getString(R.string.nm_steps_title_thinking)
+            else context.getString(when (outcome) {
+                ToolOutcome.Success -> R.string.overlay_completion_completed
+                ToolOutcome.Error -> R.string.overlay_completion_failed
+                ToolOutcome.Timeout -> R.string.overlay_completion_timeout
+                ToolOutcome.Cancelled -> R.string.overlay_completion_cancelled
+                ToolOutcome.Unknown -> R.string.nm_notif_ready
+            })
+        val status = statusText.takeIf { isRunning && it.isNotBlank() && !it.equals("Idle", true) && it != label }
+        val reply = if (isRunning) null else replyExcerpt?.takeIf { it.isNotBlank() } ?: tool
+        labelView?.text = label
+        statusView?.apply { text = status; visibility = if (status == null) View.GONE else View.VISIBLE }
+        replyView?.apply { text = reply; visibility = if (reply == null) View.GONE else View.VISIBLE }
         closeView?.visibility = if (isRunning) View.GONE else View.VISIBLE
 
         val ring = ringView
@@ -616,8 +490,9 @@ class ToolOverlayController(private val context: Context) {
                     if (dragging) {
                         params.x = startParamX + dx
                         params.y = startParamY + dy
+                        clamp(params)
                         try {
-                            windowManager.updateViewLayout(target, params)
+                            capsule?.move(params)
                         } catch (e: Throwable) {
                             Log.w(TAG, "updateViewLayout failed: ${e.message}")
                         }
@@ -628,7 +503,7 @@ class ToolOverlayController(private val context: Context) {
                     if (dragging) {
                         backgroundRepo.setOverlayPosition(params.x, params.y)
                     } else {
-                        onTap()
+                        target.performClick()
                     }
                     true
                 }
@@ -682,62 +557,39 @@ class ToolOverlayController(private val context: Context) {
         hide()
     }
 
-    /**
-     * [T-android-overlay-fixed-half-width] Resolve the fixed capsule
-     * width: half of the current display width, floored at
-     * CAPSULE_WIDTH_FLOOR_DP. Read live each time so a config change
-     * (orientation, multi-window resize) picks up the new metrics on
-     * the next attach. Existing attached views keep their original
-     * width — orientation change recreates the overlay anyway.
-     */
+    // nanoMuse: 紧凑屏幕也要为标题和关闭按钮留出空间。
     private fun fixedCapsuleWidthPx(): Int {
-        val dm = context.resources.displayMetrics
-        // [T-android-overlay-landscape-width-rotation-drift] Cap the width at
-        // min(screenWidth*0.70, 400dp) so landscape no longer stretches the
-        // pill across the screen, then floor for tiny screens.
-        val cap = minOf(
-            (dm.widthPixels * CAPSULE_WIDTH_CAP_FRACTION).toInt(),
-            dpToPx(CAPSULE_WIDTH_CAP_DP),
-        )
-        return (dm.widthPixels * CAPSULE_WIDTH_FRACTION).toInt()
-            .coerceAtMost(cap)
-            .coerceAtLeast(dpToPx(CAPSULE_WIDTH_FLOOR_DP))
+        val width = context.resources.displayMetrics.widthPixels
+        return (width * CAPSULE_WIDTH_FRACTION).toInt().coerceAtLeast(dpToPx(CAPSULE_WIDTH_FLOOR_DP))
+            .coerceAtMost(minOf(dpToPx(CAPSULE_WIDTH_CAP_DP), (safeBounds.width() - dpToPx(12)).coerceAtLeast(1)))
     }
 
-    /**
-     * [T-android-overlay-landscape-width-rotation-drift] Re-clamp the
-     * attached capsule into the current screen bounds after a
-     * configuration change (orientation flip, multi-window resize). The
-     * overlay is a WindowManager view — it is NOT recreated on rotation —
-     * so a position saved while in landscape can land off-screen (or fully
-     * out of view) once the device returns to portrait. Recompute the
-     * width for the new metrics, clamp x/y so the capsule stays fully
-     * on-screen, push the new layout, and persist the corrected position.
-     *
-     * No-op when nothing is attached. Owned by [AgentForegroundService],
-     * which forwards its own onConfigurationChanged here.
-     */
+    private fun refreshBounds() {
+        val display = context.resources.displayMetrics
+        // nanoMuse: 以实际系统栏和挖孔安全区为准，不把状态栏背景画在胶囊上。
+        val safe = if (Build.VERSION.SDK_INT >= 30) runCatching {
+            context.getSystemService(WindowManager::class.java).currentWindowMetrics.windowInsets
+                .getInsetsIgnoringVisibility(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout())
+        }.getOrNull() else null
+        val top = (safe?.top ?: dpToPx(32)) + dpToPx(6)
+        val left = safe?.left ?: 0
+        safeBounds.set(left, top, display.widthPixels - (safe?.right ?: 0), display.heightPixels - (safe?.bottom ?: dpToPx(48)))
+    }
+
+    private fun clamp(params: WindowManager.LayoutParams) = with(safeBounds) {
+        params.x = params.x.coerceIn(left, (right - params.width).coerceAtLeast(left))
+        params.y = params.y.coerceIn(top, (bottom - params.height).coerceAtLeast(top))
+    }
+
+    /** 旋转时只移动窗口，不把横屏的临时位置覆盖到原来的拖动偏好中。 */
     fun onConfigurationChanged() {
         mainHandler.post {
-            val v = view ?: return@post
             val params = layoutParams ?: return@post
-            val dm = context.resources.displayMetrics
-            val width = fixedCapsuleWidthPx()
-            val height = dpToPx(CAPSULE_HEIGHT_DP)
-            val maxX = (dm.widthPixels - width).coerceAtLeast(0)
-            val maxY = (dm.heightPixels - height).coerceAtLeast(0)
-            val clampedX = params.x.coerceIn(0, maxX)
-            val clampedY = params.y.coerceIn(0, maxY)
-            if (params.width == width && params.x == clampedX && params.y == clampedY) return@post
-            params.width = width
-            params.x = clampedX
-            params.y = clampedY
-            try {
-                windowManager.updateViewLayout(v, params)
-                backgroundRepo.setOverlayPosition(clampedX, clampedY)
-            } catch (e: Throwable) {
-                Log.w(TAG, "onConfigurationChanged relayout failed: ${e.message}")
-            }
+            refreshBounds()
+            params.width = fixedCapsuleWidthPx()
+            params.height = dpToPx(CAPSULE_HEIGHT_DP)
+            clamp(params)
+            runCatching { capsule?.move(params) }
         }
     }
 
@@ -809,12 +661,14 @@ class ToolOverlayController(private val context: Context) {
             val w = width.toFloat()
             val h = height.toFloat()
             if (w <= 0f || h <= 0f) return
-            paint.strokeWidth = (w * 0.14f).coerceAtLeast(2f)
+            // nanoMuse: 点击区48dp，交叉线保持12dp。
+            val half = 6f * resources.displayMetrics.density
+            paint.strokeWidth = 1.8f * resources.displayMetrics.density
             path.reset()
-            path.moveTo(w * 0.25f, h * 0.25f)
-            path.lineTo(w * 0.75f, h * 0.75f)
-            path.moveTo(w * 0.75f, h * 0.25f)
-            path.lineTo(w * 0.25f, h * 0.75f)
+            path.moveTo(w / 2 - half, h / 2 - half)
+            path.lineTo(w / 2 + half, h / 2 + half)
+            path.moveTo(w / 2 - half, h / 2 + half)
+            path.lineTo(w / 2 + half, h / 2 - half)
             canvas.drawPath(path, paint)
         }
     }

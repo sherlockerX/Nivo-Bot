@@ -39,6 +39,7 @@ import java.util.UUID
 import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -77,6 +78,7 @@ class ChatHeaderScrollInstrumentedTest {
             val oldestFrames = samples(vm)
             assertPadding(padding, oldestFrames)
             assertFalse("必须能到最早消息", state.canScrollForward)
+            assertTrue("到最早消息也应保持收起", headerNameTop() < expandedNameTop - 24 * density)
             assertEquals("历史边界不能自行抖动", 1, oldestFrames.takeLast(12).map { it.anchor }.distinct().size)
             val consumed = withContext(Dispatchers.Main) { state.scrollBy(-60f * density) }
             assertTrue("到顶后仍能反向滚动", consumed < -50 * density)
@@ -157,44 +159,131 @@ class ChatHeaderScrollInstrumentedTest {
         }
     }
 
-    @Test fun should_keepRealDraggingAvailable_afterKeyboardCloses() = runBlocking {
+    /** 从头像开始拖动，再直接使用输入区锚点，检查两处手势互不抢占。 */
+    @Test fun should_scrollAndOpenAnchors_when_dragStartsOnPet() = runBlocking {
         withChat(fontScale = 1f, turns = 12) { vm, _ ->
-            currentScenario.onActivity { activity ->
-                val view = activity.window.decorView
-                view.findFocus()?.clearFocus()
+            val state = vm.listState
+            val expanded = headerNameTop()
+            val anchor = app.getString(R.string.nm_anchors)
+            findNode(anchor)
+            withContext(Dispatchers.Main) { state.scrollBy(12 * density) }
+            samples(vm)
+            assertTrue("小幅移动就应收起", headerNameTop() < expanded - 24 * density)
+            withContext(Dispatchers.Main) { state.scrollToItem(0) }
+            samples(vm)
+            val center = app.resources.displayMetrics.widthPixels / 2f
+            dragDown(center, expanded - 36f * density)
+            samples(vm)
+            assertTrue("头像上起滑也应回看历史", state.canScrollBackward)
+            assertTrue(headerNameTop() < expanded - 24 * density)
+            shot("chat-pet-drag")
+            tapNode(anchor)
+            findNode(app.getString(R.string.nm_anchor_directory))
+            delay(500)
+            shot("chat-anchors")
+            tapNode("第1个合成问题")
+            delay(800)
+            samples(vm)
+            assertFalse("第一条问题应出现在列表开头", state.canScrollForward)
+            shot("chat-anchor-landed")
+        }
+    }
+
+    /** 只在隔离的内存会话模拟流式更新，不发送模型请求。 */
+    @Test fun should_keepReadPosition_when_streamEndsAfterFirstDrag() = runBlocking {
+        withChat(fontScale = 1f, turns = 12, drawer = true) { vm, _ ->
+            val latest = vm.messages.value.last()
+            val streaming = streamField<Boolean>(vm, "_isStreaming")
+            val updates = streamField<Map<String, com.openminis.app.ui.chat.StreamingDelta>>(vm, "_streamingById")
+            val screen = app.resources.displayMetrics
+            val expanded = headerNameTop()
+            val padding = vm.listState.layoutInfo.afterContentPadding
+            try {
+                streaming.value = true
+                val writer = launch {
+                    repeat(25) { index ->
+                        val delta = com.openminis.app.ui.chat.StreamingDelta(
+                            latest.content + "。".repeat(index + 1), emptyList(), false)
+                        updates.value = mapOf(latest.id to delta)
+                        delay(90)
+                    }
+                }
+                delay(240)
+                dragDown(screen.widthPixels * 0.45f, screen.heightPixels * 0.42f)
+                writer.join()
+                assertTrue("流式跟随不能把第一下拖动拉回去", vm.listState.canScrollBackward)
+                streaming.value = false
+                delay(1350)
+                assertPadding(padding, samples(vm))
+                assertTrue("回复结束后仍在回看", vm.listState.canScrollBackward)
+                assertTrue("不能自动展开", headerNameTop() < expanded - 24 * density)
+                shot("chat-after-stream")
+            } finally {
+                streaming.value = false
+                updates.value = emptyMap()
             }
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> streamField(vm: ChatViewModel, name: String): kotlinx.coroutines.flow.MutableStateFlow<T> =
+        ChatViewModel::class.java.getDeclaredField(name).apply { isAccessible = true }
+            .get(vm) as kotlinx.coroutines.flow.MutableStateFlow<T>
+
+    private suspend fun tapNode(label: String) {
+        tap(android.graphics.Rect().also(findNode(label)::getBoundsInScreen))
+    }
+
+    private suspend fun tap(bounds: android.graphics.Rect) {
+        val now = android.os.SystemClock.uptimeMillis()
+        for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+            val event = android.view.MotionEvent.obtain(now, android.os.SystemClock.uptimeMillis(), action,
+                bounds.exactCenterX(), bounds.exactCenterY(), 0)
+            event.source = android.view.InputDevice.SOURCE_TOUCHSCREEN
+            try { assertTrue(instrumentation.uiAutomation.injectInputEvent(event, true)) }
+            finally { event.recycle() }
+            delay(60)
+        }
+    }
+
+    private suspend fun findNode(label: String?): android.view.accessibility.AccessibilityNodeInfo = withTimeout(6_000) {
+        android.util.Log.i("HeaderScrollTest", "查找控件：$label")
+        var match: android.view.accessibility.AccessibilityNodeInfo? = null
+        while (match == null) {
             instrumentation.uiAutomation.clearCache()
             val queue = ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>()
             instrumentation.uiAutomation.rootInActiveWindow?.let(queue::add)
-            var field: android.view.accessibility.AccessibilityNodeInfo? = null
             while (queue.isNotEmpty()) {
                 val node = queue.removeFirst()
-                if (node.isEditable) { field = node; break }
+                val matches = if (label == null) node.isEditable else
+                    node.contentDescription?.toString() == label || node.text?.toString() == label
+                if (matches && node.isVisibleToUser) {
+                    match = node
+                    break
+                }
                 repeat(node.childCount) { node.getChild(it)?.let(queue::add) }
             }
-            assertTrue("输入框应可聚焦", checkNotNull(field).performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK))
-            withTimeout(5_000) {
-                var shown = false
-                while (!shown) {
-                    currentScenario.onActivity { shown = it.window.decorView.rootWindowInsets.isVisible(android.view.WindowInsets.Type.ime()) }
-                    delay(50)
-                }
-            }
+            if (match == null) delay(50)
+        }
+        checkNotNull(match)
+    }
+
+    @Test fun should_keepRealDraggingAvailable_afterKeyboardCloses() = runBlocking {
+        withChat(fontScale = 1f, turns = 12) { vm, _ ->
+            // 使用实际输入框中心的触摸事件，等待系统输入法窗口完成切换。
+            val field = findNode(null)
+            val bounds = android.graphics.Rect().also(field::getBoundsInScreen)
+            assertFalse("输入框必须可见", bounds.isEmpty)
+            tap(bounds)
+            awaitKeyboard(true)
+            shot("chat-keyboard")
             instrumentation.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+            awaitKeyboard(false)
             samples(vm)
             val padding = vm.listState.layoutInfo.afterContentPadding
             val x = app.resources.displayMetrics.widthPixels / 2f
             val y = app.resources.displayMetrics.heightPixels * 0.45f
-            val down = android.os.SystemClock.uptimeMillis()
-            repeat(17) { index ->
-                val action = when (index) { 0 -> android.view.MotionEvent.ACTION_DOWN; 16 -> android.view.MotionEvent.ACTION_UP; else -> android.view.MotionEvent.ACTION_MOVE }
-                val event = android.view.MotionEvent.obtain(down, android.os.SystemClock.uptimeMillis(), action,
-                    x, y + index * 6 * density, 0)
-                event.source = android.view.InputDevice.SOURCE_TOUCHSCREEN
-                try { assertTrue(instrumentation.uiAutomation.injectInputEvent(event, true)) }
-                finally { event.recycle() }
-                delay(30)
-            }
+            dragDown(x, y)
             assertPadding(padding, samples(vm))
             assertTrue("真实拖动应离开最新消息", vm.listState.canScrollBackward)
             withContext(Dispatchers.Main) { vm.listState.scrollToItem(0) }
@@ -203,10 +292,132 @@ class ChatHeaderScrollInstrumentedTest {
         }
     }
 
+    private suspend fun awaitKeyboard(visible: Boolean) {
+        withTimeout(12_000) {
+            var shown = !visible
+            while (shown != visible) {
+                currentScenario.onActivity {
+                    shown = it.window.decorView.rootWindowInsets.isVisible(android.view.WindowInsets.Type.ime())
+                }
+                delay(50)
+            }
+        }
+    }
+
+    /** 同一次手势里先验证按下即收起，再验证边缘和正文都能带动消息。 */
+    @Test fun should_foldBeforeMoveAndScrollOnFirstDrag_when_touchingBodyOrMargin() = runBlocking {
+        withChat(fontScale = 1f, turns = 12) { vm, _ ->
+            val state = vm.listState
+            val padding = state.layoutInfo.afterContentPadding
+            val expanded = headerNameTop()
+            val screen = app.resources.displayMetrics
+            val inset = 10f * density
+            for (x in listOf(screen.widthPixels / 2f, inset, screen.widthPixels - inset)) {
+                dragDown(x, screen.heightPixels * 0.48f) {
+                    delay(140)
+                    assertTrue("移动前应已收起，x=$x", headerNameTop() < expanded - 24 * density)
+                    assertFalse("按住不应自己移动", state.canScrollBackward)
+                    assertEquals(padding, state.layoutInfo.afterContentPadding)
+                }
+                assertPadding(padding, samples(vm))
+                assertTrue("第一次拖动必须离开最新消息，x=$x", state.canScrollBackward)
+                withContext(Dispatchers.Main) { state.scrollToItem(0) }
+                samples(vm)
+                assertEquals(expanded, headerNameTop())
+            }
+        }
+    }
+
+    private suspend fun dragDown(x: Float, y: Float, afterDown: suspend () -> Unit = {}) {
+        val down = android.os.SystemClock.uptimeMillis()
+        repeat(17) { index ->
+            val action = when (index) { 0 -> android.view.MotionEvent.ACTION_DOWN; 16 -> android.view.MotionEvent.ACTION_UP; else -> android.view.MotionEvent.ACTION_MOVE }
+            val event = android.view.MotionEvent.obtain(down, android.os.SystemClock.uptimeMillis(), action,
+                x, y + index * 6 * density, 0)
+            event.source = android.view.InputDevice.SOURCE_TOUCHSCREEN
+            try { assertTrue(instrumentation.uiAutomation.injectInputEvent(event, true)) }
+            finally { event.recycle() }
+            if (index == 0) afterDown()
+            delay(30)
+        }
+    }
+
+    /** 旁聊和从归档打开的聊天也必须允许从标题起滑。 */
+    @Test fun should_scrollFromTitle_when_sideOrArchiveChat() = runBlocking {
+        for (chrome in listOf(NmHomeChrome(isMainChat = false, onOpenDrawer = {}), null)) {
+            withChat(fontScale = 1f, turns = 12, chrome = chrome) { vm, _ ->
+                val padding = vm.listState.layoutInfo.afterContentPadding
+                val center = app.resources.displayMetrics.widthPixels / 2f
+                dragDown(center, 60f * density)
+                assertPadding(padding, samples(vm))
+                assertTrue("旁聊或归档未离开最新消息", vm.listState.canScrollBackward)
+                findNode(app.getString(R.string.nm_anchors))
+                shot(if (chrome == null) "chat-archive" else "chat-side")
+            }
+        }
+    }
+
+    /** 全局按日筛选和会话独立读取使用同一份隔离数据。 */
+    @Test fun should_keepUsageScoped_when_switchingPeriodsAndChats() = runBlocking {
+        withChat(fontScale = 1f, turns = 3, usage = true) { vm, _ ->
+            val stats = vm.loadSessionTokenStats()
+            assertEquals(30, stats.history.context)
+            assertEquals(3, stats.loopCount)
+            assertEquals(6, vm.messages.value.size)
+            currentScenario.onActivity { activity ->
+                activity.setContent {
+                    MinisTheme(darkTheme = true) {
+                        com.openminis.app.ui.chat.TokenUsageSheet(vm, {})
+                    }
+                }
+            }
+            findNode("666")
+            tapNode(app.getString(R.string.nm_tokens_period_day))
+            findNode("333")
+            tapNode(app.getString(R.string.nm_tokens_previous))
+            findNode("222")
+            shot("usage-session")
+            tapNode(app.getString(R.string.nm_tokens_current))
+            findNode("333")
+            currentScenario.onActivity { activity ->
+                activity.setContent {
+                    MinisTheme(darkTheme = false) {
+                        com.openminis.app.ui.settings.UsageStatsScreen(usageDao, onBack = {})
+                    }
+                }
+            }
+            findNode("777")
+            tapNode(app.getString(R.string.nm_tokens_period_day))
+            findNode("444")
+            tapNode(app.getString(R.string.nm_tokens_period_week))
+            findNode(app.getString(R.string.nm_tokens_by_day))
+            tapNode(app.getString(R.string.nm_tokens_period_month))
+            findNode(app.getString(R.string.nm_tokens_by_day))
+            tapNode(app.getString(R.string.nm_tokens_period_all))
+            findNode("777")
+            delay(400)
+            shot("usage-global")
+        }
+    }
+
+    private lateinit var usageDao: com.openminis.app.data.db.ChatDao
+
+    private suspend fun seedOtherSession() {
+        usageDao.insertSession(ChatSessionEntity(id = "other", modelId = "other",
+            title = "另一段对话", createdAt = 1, updatedAt = 1, memoryEnabled = 0))
+        usageDao.insertMessage(MessageEntity(id = "other-reply", sessionId = "other", role = "assistant",
+            partsJson = "[]", createdAt = System.currentTimeMillis(), sortOrder = 0,
+            tokenUsage = """{"inputTokens":91,"outputTokens":20}""", modelId = "other",
+            modelDisplayName = "Model B", providerType = "openAI"))
+    }
+
     private suspend fun withChat(
         fontScale: Float,
         turns: Int,
         avatar: AvatarSize = AvatarSize.EXTRA_LARGE,
+        chrome: NmHomeChrome? = NmHomeChrome(isMainChat = true, onOpenDrawer = {}),
+        usage: Boolean = false,
+        drawer: Boolean = false,
         checks: suspend (ChatViewModel, MutableState<Dp?>) -> Unit,
     ) {
         check(app.packageName.endsWith(".uitest")) { "仅在隔离应用运行" }
@@ -224,14 +435,23 @@ class ChatHeaderScrollInstrumentedTest {
         try {
             database.chatDao().insertSession(ChatSessionEntity(id = id, modelId = "fixture",
                 title = "滚动验收", createdAt = 1, updatedAt = 1, memoryEnabled = 0))
+            usageDao = database.chatDao()
+            if (usage) seedOtherSession()
+            val today = java.time.LocalDate.now()
             repeat(turns * 2) { index ->
+                val number = index / 2 + 1
+                val usageJson = if (usage && index % 2 == 1) JSONObject()
+                    .put("inputTokens", number * 70).put("outputTokens", number * 31)
+                    .put("cacheReadInputTokens", number * 10).put("latestContextTokens", number * 10).toString() else null
                 val text = if (index % 2 == 0) "第${index / 2 + 1}个合成问题" else
                     "这是用于滚动检查的合成回答。\n\n可以连续阅读历史消息，再返回最新一条。"
                 database.chatDao().insertMessage(MessageEntity(
                     id = "$id-$index", sessionId = id,
                     role = if (index % 2 == 0) "user" else "assistant",
                     partsJson = JSONArray().put(JSONObject().put("type", "text").put("value", text)).toString(),
-                    createdAt = index.toLong() + 1, sortOrder = index,
+                    createdAt = if (!usage) index.toLong() + 1 else today.minusDays((3 - number).toLong())
+                        .atTime(10, index).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(),
+                    sortOrder = index, tokenUsage = usageJson,
                 ))
             }
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
@@ -249,9 +469,15 @@ class ChatHeaderScrollInstrumentedTest {
                             MinisTheme(darkTheme = false) {
                                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
                                     Box(Modifier.fillMaxWidth().then(viewport.value?.let { Modifier.height(it) } ?: Modifier.fillMaxHeight())) {
-                                        ChatScreen(sessionId = id, chatRepository = repository,
-                                            providerRepository = app.providerRepository, onBack = {},
-                                            nmHome = NmHomeChrome(isMainChat = true, onOpenDrawer = {}))
+                                        val chat: @androidx.compose.runtime.Composable () -> Unit = {
+                                            ChatScreen(sessionId = id, chatRepository = repository,
+                                                providerRepository = app.providerRepository, onBack = {},
+                                                nmHome = chrome)
+                                        }
+                                        if (drawer) androidx.compose.material3.ModalNavigationDrawer(
+                                            drawerContent = { androidx.compose.material3.ModalDrawerSheet { } },
+                                            content = chat,
+                                        ) else chat()
                                     }
                                 }
                             }

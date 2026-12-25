@@ -4,6 +4,48 @@ All notable changes to nanoMuse. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+- Android: Added multiple photos per Mosaic record, per-photo tags, and a gallery with filters and six-second undo for record deletion.
+
+- Added one-time confirmation for creating a bot from the Android main chat, with a receipt that opens the saved bot. My bots now shows the purpose and latest chat separately, with distinct chat and management actions.
+- Android 2.1.4: keep the user-selected notification mark in the crash-safe foreground-service fallback, where the previous path could still show the legacy Nivo mark. Reduced Gradle dependency-constraint configuration work for large projects and retained the throttled notification refresh path.
+- Added an independent notification icon picker and a short preview in the Android notification shade. Gave the five styles distinct marks and matching timer colors. Enlarged the timer on the right and preserved its start time when switching styles.
+- Reserved the right side of Android task notifications for elapsed time and results. iQOO and vivo now default to this layout even after upgrading. The system timer remains optional. Builds can specify the application icon for phones that use it in the notification header.
+- Fixed chat notifications reporting Done without a final answer. Empty responses and failures with no output now show Stopped, including in background notifications. A previous answer or a late callback from an earlier retry no longer counts as a new result.
+- Replaced the pet in Android task notifications with a timer that uses the chosen icon colors. Added distinct completion, failure and stopped states, links to individual chats in expanded notifications and a Stop all label for concurrent runs. Fixed reminders that could stop opening after an icon change.
+- Replaced the Android launcher and notification mark with the Nivo logo. Added five selectable finishes under Appearance and kept existing home screen shortcuts.
+- Fixed a race that could show a network error after stopping a Gemini or Anthropic reply on Android.
+
+- Android professional bots now support reviewed task and timer proposals, opt-in embedding retrieval, isolated parallel consultations and individually scoped, expiring memories. The bot database upgrades existing notes in place.
+
+- Android: My bots adds editable reviewer and editor templates, independent chats, versioned instructions, opt-in memory and records, searchable local sources, projects, draft handoff and version-bound scheduled runs.
+
+- Android chats accept the first drag from the pet, title, messages and side margins. Pressing the message list folds the large pet and pauses automatic scrolling. The small pet above the composer opens conversation anchors.
+- Moved Scheduled tasks into the first group of Android Side chats. Kept creation and management alongside expandable run history and labeled past chats when no schedule remains.
+- Stopped unconfigured scheduled chats from picking an arbitrary model. Released idle chat wake locks, blocked repeated secondary-display navigation before dispatch and reused Markdown patterns for long replies.
+- Bound secondary-screen model calls to a hard deadline and made Stop or Pause release the waiting task thread even when a provider ignores coroutine cancellation.
+- Fixed stalled Android replies on OpenAI-compatible services. Stop now cancels the current request during upload or streaming. Completed replies no longer wait for the provider to disconnect. Recovered tool calls supplied only in the final response and kept truncated arguments out of execution.
+- Added daily, weekly, monthly and all-time token trends in Settings and individual Android chats, including cache details and period navigation.
+
+- Moved five Android drawer shortcuts into an icon row. Pinned the main chat above side conversations and rounded the touch feedback for drawer buttons and chats.
+
+- Fixed an Android Tasks widget that could go blank after adding the first task with a smaller system font. Removed daily suggestions from the main chat. Ideas remain available in the sidebar.
+
+## [2.1.2] - 2026-12-17 · Pulse
+
+- Android Focus now keeps a silent system timer when Live Updates are unavailable. Pausing freezes the clock. Background AI tasks use a movable frosted capsule when enabled and the system has not promoted their notification.
+
+- Added explicit priorities and deadlines to the Android Tasks widget and a scrollable skill picker to Today’s training. Improved task labels, photo actions and touch targets on smaller screens.
+
+- Updated the Android Focus widget with five-minute controls, eight duration presets and an explicit phone-lock choice. Cleared the lock choice when switching tasks and prevented stale widget starts from replacing a running or paused timer.
+
+## [2.1.1] - 2026-12-16 · Sprout
+
+- Added a resizable Android Tasks widget with Today and All filters, paging, details, quick creation and completion, plus Focus, Daily fragments and Today's practice widgets with task-linked timers, retained drafts and skill-aware training shortcuts.
+- Fixed Focus alarm completion detection when another screen settles a timer first, made its widget refresh finish with the alarm receiver, preserved valid widget actions across duplicate taps, and bound practice starts to the current account and exact open lesson.
+- Kept the Focus home-screen countdown at zero when exact alarms are unavailable, and made repeated duration taps advance from the latest saved preset instead of an obsolete widget label. Documented real widget entry points and the delayed-notification limitation.
+- Added explanations, limits and contrasting examples for all 121 built-in Android Coach units. Added previews, answer excerpts and feedback recovery in Daily practice. Limited repeat checks, separated partial practice from completed application and kept deferred tasks out of lesson preparation.
+- Required Coach real-action reports to describe a completed event before recording evidence; future plans and explicit non-action statements leave the action open.
+
 ## [2.1.0] - 2026-12-08 · Vista
 
 - Fixed iOS Mosaic flower and star coordinate type inference so the portable Swift target can compile without changing saved layouts.

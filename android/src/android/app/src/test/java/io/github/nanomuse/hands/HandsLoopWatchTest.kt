@@ -76,6 +76,31 @@ class HandsLoopWatchTest {
         assertFalse(HandsLoopWatch.sameScreen(a, IntArray(100))) // another shape: a rotation
     }
 
+    /** 交替返回同一组页面的下一次滑动应在发送手势之前被拦住。 */
+    @Test fun should_holdNavigation_when_screensRepeatInCycles() {
+        for (period in 2..4) {
+            val watch = HandsLoopWatch()
+            val next = HandsAction.Scroll("down")
+            repeat(period * 2) { assertEquals(Verdict.FINE, watch.step(screen(it % period * 50), next)) }
+            assertEquals(Verdict.NOTE, watch.step(screen(0), next))
+            assertEquals(Verdict.FINE, watch.step(screen(0), HandsAction.Wait(1)))
+            assertEquals(Verdict.NOTE, watch.step(screen(0), next))
+            assertEquals(Verdict.NOTE, watch.step(screen(0), next))
+            assertEquals(Verdict.STOP, watch.step(screen(0), next))
+            assertEquals(Verdict.FINE, watch.step(screen(210), next))
+        }
+    }
+
+    /** 页面有进展或用户澄清时不应把下一步当成旧循环。 */
+    @Test fun should_allowProgress_when_scrollingDistinctPages() {
+        val watch = HandsLoopWatch()
+        repeat(12) { assertEquals(Verdict.FINE, watch.step(screen(it * 37), HandsAction.Scroll("down"))) }
+        repeat(2) { watch.step(screen(0), tap(50, 60)) }
+        assertEquals(Verdict.NOTE, watch.step(screen(0), tap(50, 60)))
+        watch.step(screen(0), HandsAction.AskUser("选择哪一个"))
+        assertEquals(Verdict.FINE, watch.step(screen(0), tap(50, 60)))
+    }
+
     @Test fun `the reason names the action`() {
         assertTrue(HandsLoopWatch.stopReason(tap(1, 1, "Next")).contains("tap “Next”"))
     }

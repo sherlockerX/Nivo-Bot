@@ -1,8 +1,36 @@
 <resources>
     <string name="nm_mosaic_day_empty_body">ภาพถ่าย ข้อคิด หรือกิจวัตรที่ทำสำเร็จจะเติมเมฆหนึ่งก้อน ส่วนที่เหลือปล่อยว่างไว้ได้</string>
     <string name="nm_mosaic_action_text">ข้อคิด</string>
-    <string name="nm_mosaic_photo_hint">เพิ่มภาพถ่ายหรือเขียนข้อคิด</string>
+    <string name="nm_mosaic_photo_hint">เพิ่มรูปภาพหนึ่งรูปขึ้นไป หรือเขียนข้อคิดอย่างเดียวก็ได้</string>
     <string name="nm_mosaic_text_label">ข้อคิด</string>
     <string name="nm_mosaic_text_hint">ได้เรียนรู้หรือสังเกตเห็นอะไรบ้าง</string>
     <string name="nm_mosaic_err_empty">เพิ่มภาพถ่ายหรือเขียนข้อคิดก่อน</string>
+    <string name="nm_mosaic_gallery_title">แกลเลอรีรูปภาพ</string>
+    <string name="nm_mosaic_gallery_open">เปิดบันทึก</string>
+    <string name="nm_mosaic_uncategorized">ยังไม่จัดหมวดหมู่</string>
+    <string name="nm_mosaic_tag_add">สร้างแท็ก</string>
+    <string name="nm_mosaic_tag_rename">เปลี่ยนชื่อแท็ก</string>
+    <string name="nm_mosaic_tag_name">ชื่อแท็ก</string>
+    <string name="nm_mosaic_tag_assign">แท็กรูปภาพ</string>
+    <string name="nm_mosaic_tag_empty">สร้างแท็กเพื่อจัดหมวดหมู่รูปนี้</string>
+    <string name="nm_mosaic_gallery_all">รูปภาพทั้งหมด</string>
+    <string name="nm_mosaic_gallery_empty">ไม่มีรูปภาพให้แสดง</string>
+    <string name="nm_mosaic_gallery_back">กลับไปที่ Mosaic</string>
+    <string name="nm_mosaic_photo_add">เพิ่มรูปภาพ</string>
+    <string name="nm_mosaic_photo_failed">อ่านรูปภาพบางรูปไม่ได้ โปรดเลือกอีกครั้ง</string>
+    <string name="nm_mosaic_photo_picker_failed">เปิดตัวเลือกรูปภาพไม่ได้ โปรดลองอีกครั้ง</string>
+    <string name="nm_mosaic_photo_importing">กำลังนำเข้ารูปภาพ…</string>
+    <string name="nm_mosaic_err_photo_missing">รูปภาพที่เลือกไม่พร้อมใช้งาน โปรดเปลี่ยนหรือนำรูปภาพออก</string>
+    <string name="nm_mosaic_err_database">บันทึกไม่สำเร็จ ข้อความและรูปภาพของคุณยังอยู่ โปรดลองอีกครั้ง</string>
+    <string name="nm_mosaic_deleted">ย้ายบันทึกไปที่ถังขยะแล้ว</string>
+    <string name="nm_mosaic_undo">เลิกทำ</string>
+    <string name="nm_mosaic_photo_position">รูปที่ %1$d จาก %2$d</string>
+    <string name="nm_mosaic_photo_missing">ไม่พร้อมใช้งาน</string>
+    <string name="nm_mosaic_tag_duplicate">มีแท็กชื่อนี้แล้ว</string>
+    <string name="nm_mosaic_gallery_load_failed">โหลดรูปภาพไม่สำเร็จ</string>
+    <string name="nm_mosaic_tag_load_failed">โหลดแท็กไม่สำเร็จ</string>
+    <string name="nm_mosaic_retry">ลองอีกครั้ง</string>
+    <string name="nm_mosaic_tag_name_required">กรุณาป้อนชื่อแท็ก</string>
+    <string name="nm_mosaic_load_failed">โหลดบันทึกไม่สำเร็จ</string>
+    <string name="nm_mosaic_entry_unavailable">บันทึกนี้ไม่พร้อมใช้งานอีกต่อไป</string>
 </resources>

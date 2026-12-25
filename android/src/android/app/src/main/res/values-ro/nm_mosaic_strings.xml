@@ -1,8 +1,36 @@
 <resources>
     <string name="nm_mosaic_day_empty_body">O fotografie, o reflecție sau un obicei îndeplinit umple câte un nor. Restul poate rămâne gol.</string>
     <string name="nm_mosaic_action_text">Reflecție</string>
-    <string name="nm_mosaic_photo_hint">Adaugă o fotografie sau scrie o reflecție.</string>
+    <string name="nm_mosaic_photo_hint">Adaugă una sau mai multe fotografii sau scrie doar o reflecție.</string>
     <string name="nm_mosaic_text_label">Reflecție</string>
     <string name="nm_mosaic_text_hint">Ce ai învățat sau observat?</string>
     <string name="nm_mosaic_err_empty">Adaugă mai întâi o fotografie sau o reflecție.</string>
+    <string name="nm_mosaic_gallery_title">Galerie foto</string>
+    <string name="nm_mosaic_gallery_open">Deschide înregistrarea</string>
+    <string name="nm_mosaic_uncategorized">Fără categorie</string>
+    <string name="nm_mosaic_tag_add">Creează o etichetă</string>
+    <string name="nm_mosaic_tag_rename">Redenumește eticheta</string>
+    <string name="nm_mosaic_tag_name">Numele etichetei</string>
+    <string name="nm_mosaic_tag_assign">Etichetele fotografiei</string>
+    <string name="nm_mosaic_tag_empty">Creează o etichetă pentru această fotografie.</string>
+    <string name="nm_mosaic_gallery_all">Toate fotografiile</string>
+    <string name="nm_mosaic_gallery_empty">Nu există fotografii de afișat.</string>
+    <string name="nm_mosaic_gallery_back">Înapoi la Mosaic</string>
+    <string name="nm_mosaic_photo_add">Adaugă fotografii</string>
+    <string name="nm_mosaic_photo_failed">Unele fotografii nu au putut fi citite. Selectează-le din nou.</string>
+    <string name="nm_mosaic_photo_picker_failed">Selectorul de fotografii nu a putut fi deschis. Încearcă din nou.</string>
+    <string name="nm_mosaic_photo_importing">Se importă fotografiile…</string>
+    <string name="nm_mosaic_err_photo_missing">Fotografia selectată nu este disponibilă. Înlocuiește-o sau elimin-o.</string>
+    <string name="nm_mosaic_err_database">Salvarea a eșuat. Textul și fotografiile tale sunt încă aici. Încearcă din nou.</string>
+    <string name="nm_mosaic_deleted">Înregistrarea a fost mutată la coșul de gunoi</string>
+    <string name="nm_mosaic_undo">Anulează</string>
+    <string name="nm_mosaic_photo_position">Fotografia %1$d din %2$d</string>
+    <string name="nm_mosaic_photo_missing">Indisponibilă</string>
+    <string name="nm_mosaic_tag_duplicate">Acest nume este deja folosit.</string>
+    <string name="nm_mosaic_gallery_load_failed">Nu s-au putut încărca fotografiile.</string>
+    <string name="nm_mosaic_tag_load_failed">Nu s-au putut încărca etichetele.</string>
+    <string name="nm_mosaic_retry">Încearcă din nou</string>
+    <string name="nm_mosaic_tag_name_required">Introdu un nume pentru etichetă.</string>
+    <string name="nm_mosaic_load_failed">Nu s-au putut încărca înregistrările.</string>
+    <string name="nm_mosaic_entry_unavailable">Această înregistrare nu mai este disponibilă.</string>
 </resources>

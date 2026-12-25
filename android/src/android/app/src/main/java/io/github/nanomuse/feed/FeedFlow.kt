@@ -251,8 +251,7 @@ object FeedFlow {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = NotificationCompat.Builder(context, ScheduledTaskManager.CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_nanomuse)
-            .setLargeIcon(NanoMuseIdentity.face(context))
+            .also { io.github.nanomuse.status.NotificationBrand.apply(it, context) }
             .setContentTitle("${NanoMuseIdentity.name(context)}: ${context.getString(R.string.nm_growth_session_title)}")
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))

@@ -1,5 +1,25 @@
 # The Android app
 
+## App icon
+
+Choose **Settings → Appearance → App icon** to switch between Iris (the default), Rainbow, Graphite, Black gold and Sunset. The check mark follows your choice. On upgrade, the previous Automatic, Light and Dark options become Iris, Rainbow and Graphite respectively. The launcher can take a few seconds to refresh. If you use themed icons, Android may show the same tinted silhouette for every choice.
+
+## My bots
+
+In the main chat, try “Create a bot called Paper Reader to analyze the methods, evidence and limitations of research papers.” Review the name and full instructions and approve once within three minutes. Asking a question or requesting a draft does not save a bot. The new bot starts without data or tool permissions. Open its conversation or **My bots** from the receipt. If the save could not be confirmed, check **My bots** before sending a new request.
+
+Replaying the same message does not create another bot. A matching name, including one in the archive, is not overwritten. Choose **Manage** or give a different name. The empty list can put the example in the main chat without sending it or replacing an unfinished draft. Clear the search to see all names, or switch back from the archive to see active bots.
+
+In the bot editor, opt into task creation or starting ordinary focus timers. Each structured proposal needs approval within 15 minutes, on the latest turn. Trial, scheduled and consultation calls cannot execute writes. Memory entries support pinning, project scope, expiry and disabling. Select up to three peers from the chat header, review their independent answers and send only selected excerpts back to the author.
+
+For semantic search, build a document index in Knowledge using an OpenAI-compatible embeddings service, then select that space in the bot editor. Indexing sends document text to that service; queries send up to 2,000 characters. The index stays on device. Disabling it leaves keyword search available. See the [Chinese guide](zh/android-bots.md) for limits and implementation references.
+
+For manual creation, use + next to My bots in the drawer. Write a name and instructions or start from the reviewer or editor template. Test chat uses only instructions and the selected model, without saving a conversation. Each bot shows its purpose separately from its latest chat. Tap the bot to start or resume a chat. Choose **Manage** to edit, pin, manage history and memory, archive, restore or delete. A template copies the name and instructions only. Check their contents before sharing.
+
+Paste text or import copies from Files or Library. UTF-8 text and Markdown work on supported devices; text PDFs need Android 15+. Limits: 500,000 characters and 300 PDF pages. Inspect up to five retrieved passages per turn. Projects share selected documents and a brief, never chats. Removing a source stops retrieval but keeps past quotes visible until the chat is removed.
+
+Opt in to profile text, latest 20 task titles and states, seven daily focus totals, or up to three skill descriptions. Selected data goes to the configured model. No terminal, MCP or device controls are exposed. Memory requires explicit saving. Old conversations retain instructions but cannot gain access from a later version. Handoff copies a draft for review, never sends automatically. Scheduled runs bind a specific version and save separate results in bot history. Re-select after edits. Bot storage is separate from regular chats; a template is not a backup.
+
 Image handling notices now sit above the measured input area, tool preview and floating bottom bar. Speech controls also clear the notice while dragged. The details distinguish tool-image count limits, request size, attachment intake limits and read failures; compressed and earlier tool images are recorded under Thinking and execution without repeated notices. An affected image from the current message gets one notice with View details. Errors take priority over this notice.
 
 Saved original images remain in the conversation when their pixels are omitted from a request. Handling notes are saved with real assistant replies. If the first request fails or is stopped before any reply is saved, request-stage notes are available in the current conversation view but do not survive an app restart.
@@ -48,6 +68,28 @@ folder; failed ownership queries report an error with a retry instead of exposin
 
 Open **Tasks** in the bar at the bottom. The upper-right menu opens Calendar, Priority matrix, Groups, Status and Completion statistics. Create a task with a title, then optionally add notes, a planned date, a due date, one group and multiple tags. Important and urgent are explicit choices. A due date does not create a reminder or scheduled AI run.
 
+Choose **Tasks → upper-right menu → Add to home screen** or long press the home screen and choose **Widgets → Nivo → Tasks**. Tap the filter to switch between all unfinished tasks and Today (overdue, due today or planned for today or earlier). Each widget remembers its own filter and page. Tap the page number to advance, the heading to open the list, a title to see details or **+** to create a task planned for today. Tapping the circle completes the task immediately. To undo, reopen it under Completed in the app. Each row shows priority and due date. Overdue tasks retain the date. A planned date is labeled separately when no deadline exists. Notes and tags stay in the app.
+
+### Live status and notifications
+
+In **Settings → Background & notifications**, allow notifications. Focus shows a quiet timer without the task title. Tap to return to Focus. Pausing freezes the displayed duration. Phone lock uses its own notification instead of a second timer.
+
+For AI work, enable **Live Updates** on supported Android 16+ devices. Android chooses whether to show a status chip and how the shade looks. For a fallback, enable **Background task overlay** and allow display over other apps. When you leave Nivo, the capsule shows the current action. Drag to move it, tap to return to the chat or dismiss a finished result with the close button. On Android 12+ the capsule requests local window blur. If the device or power mode disables blur, the background darkens for contrast.
+
+Native displays vary by phone, OS build and app eligibility, including on iQOO, vivo and OPPO devices. To check your device, start a timer, pause and resume it, then try an AI task in the background. Check the notification shade, screen lock and return to the chat. If updates stop when the screen turns off, check the background settings for your device.
+
+### Home screen widgets
+
+Add Focus from **Focus → More → Add to home screen** or the Android widget picker.
+
+- Choose a task at the top. Tap **−5** or **+5** to adjust the timer between 5 and 180 minutes. Tap the number to pick 5, 15, 25, 45, 60, 90, 120 or 180 minutes. Tap **×** to keep your current duration.
+- **Lock off** starts an ordinary timer. If you see **Set up lock**, tap it to review permissions. Once ready, return to the widget and tap **Lock off** to select **Lock on start**. Only **Start and lock** starts forced focus. Switching to a different task keeps the duration and clears the lock selection. If permissions are lost, restore them or turn off locking before starting.
+- You can pause or resume an ordinary timer. During forced focus, tap **View timer** for details. **Check lock** means the widget cannot confirm protection. Ending a timer leaves the task open.
+
+With exact-alarm access, the widget shows a live countdown. Without it, it shows the estimated end time and the completion notification may arrive late. Elapsed time uses the monotonic clock and is capped at the selected duration.
+
+Daily fragments opens a text draft, camera or Android photo picker. The draft is retained when you leave and reopen it; the widget shows today's saved-record count, not private text or photos. Add it from **Daily fragments → More → Add to home screen**, or choose it in the system widget picker. In Today's training, tap **Switch skill** to open the complete list of skills with their current units. Select one to update just that widget, or dismiss the list to keep your choice. Selecting a skill does not start a lesson. The primary action opens the exact start or continuation that was shown when the widget was updated; if the course, unit, day, account or open lesson changes while preparation is running, the app asks you to reopen the course rather than starting a different lesson. Add Today's practice from **Coach → Settings → Add to home screen**, or use the system widget picker. A model must be configured before a new teaching conversation is created.
+
 Tasks use a shared light/dark palette, status summaries and compact search. The floating quick-add capsule uses the same canvas and bottom fade as Ideas; the list reserves its measured height, including multi-line input and the keyboard. Tap the task's status control to complete or reopen it, or the capsule's options icon to open the full editor. Calendar dates are selectable and clearable; large text uses a scrollable date strip. The priority matrix opens each quadrant's task list. Task details and editing use scrollable bottom sheets.
 
 Groups and tags now have a saved directory. In the editor, tap Group for a single choice or Tags for multiple choices, search existing names, or explicitly create a new name. Created names stay available even when you cancel the task editor or delete the task. The upper-right **Groups and tags** module lets you create categories before using them. Empty groups also appear in the Groups view. Existing task categories are collected during the database upgrade; model-created tasks use the same directory.
@@ -74,13 +116,21 @@ The Coach page uses the chat canvas and compact upper-right actions; course and 
 The Coach page opens on a list of your skills. When a lesson is unfinished, **Today's lesson**
 continues it. Each skill card shows its name, current unit and one status line. *Add a skill*
 opens the course library, where you design a skill with AI and review drafts and sources.
-Tapping a skill opens its profile: progress, pause or review actions, today's training, the unit
-checklist, current performance and past lessons by date. **Start** or **Continue** stays at the
+Tapping a skill opens today's lesson or result, followed by performance, the unit list and history.
+All 121 built-in units have Chinese reading notes covering the mechanism, limits and a contrasting example.
+Previewing a unit never starts a conversation or changes progress. **Start** or **Continue** stays at the
 bottom while the profile scrolls, using the same duration and material choices as the preparation
 panel. Paused courses and courses awaiting review do not offer training; preparation or opening
 a chat disables duplicate starts. The training calendar and Coach settings stay in the header.
 Preparation explanations are under **How it works**. Only the training action opens a conversation;
 viewing a skill or its units never marks progress.
+
+Expand the lesson title in Daily practice to ask for the principle, a counterexample or the next
+explanation. These requests are not answers. A saved answer awaiting feedback has a separate
+**Resume feedback** action. Checks stop at an independent success or two attempts per dimension
+in the same lesson. A simulation can satisfy a practice criterion without satisfying a real action.
+Deferred tasks stay on file without taking over the next lesson. A delayed check requires at least
+24 hours after the earlier lesson ended. You decide when to advance after meeting the criteria.
 
 *Coach settings* says what the lesson-preparation agent does and what it cannot do, turns it on or off (off means lessons use the course's basic exercise without a model call), chooses its model (the chat's default unless you pick another text model) and sets the default lesson length. It also lists the skills each course loads with their versions, the last five preparations with the model, number of calls, time taken or the reason the basic exercise was used, and links to the course library, the training calendar and the legacy training settings.
 
@@ -110,7 +160,7 @@ around a Python server, two APK flavours) is kept as a design record in
 download today.
 
 The release targets arm64-v8a, Android 8.0 / API 26 or newer, with `targetSdk` 35.
-The [2.0.10 (61) release notes](releases/v2.0.10.md) identify the current APK. Android installs it alongside older packages.
+The [2.1.4 (70) release notes](releases/v2.1.4.md) identify the current APK. Android installs it alongside older packages.
 
 The task interface shares light and dark cards, status summaries and compact search. Capture a task from the fixed list composer, or complete and reopen it from its status control; unfinished tasks appear first. Other views use a compact add action. Details and editing use a scrolling bottom panel with calendar date selection and clearing. Large text uses a scrolling date strip, quadrants select one readable result list, and the chart places the completed count at its centre with selectable tag rows.
 
@@ -156,6 +206,8 @@ prefix caching.
 | **The browser handed over** (`browser/`) | A page that needs you (a login, a verification code, a payment, a CAPTCHA) is handed over instead of described: `browser_use`'s `hand_over` action opens the agent's own tab (same WebView, same session) in the browser sheet with the agent's hold released, a **Your turn** card above the composer says what the page asks of you with *Open the page* and *Done, continue*, the sheet carries the same line and button, and the tool call waits for *Done* (fifteen minutes at most) before the agent goes on from the page as it is. `io.github.nanomuse.browser.BrowserHandOver`. |
 | **Connectors** (`connectors/`, `ui/connectors/`) | The services the agent can be let into: the desktop's catalogue of 75 remote MCP servers (Notion, Linear, GitHub, GitLab, Slack, Stripe, Miro, …), shipped as `assets/nanomuse/connectors.json`. The only Settings row for all of this is *Connectors*; the upstream MCP editor (by address, by command, imported JSON) is *Your own servers* at the end of the page. Open servers add with a tap; a key service takes the key; an OAuth service runs the MCP authorization flow (discovery, dynamic client registration, PKCE in a Custom Tab) and the token goes into the entry's `Authorization` header for the in-guest MCP client, refreshed at app start; a service whose authorization server registers no clients (`clientIdRequired`: GitHub, Slack, Discord, HubSpot, Render, Bitrise, PagerDuty, Box) asks for an OAuth client id and secret made at the vendor's developer page with the app's callback address, which the sheet shows and copies. A connected service is an MCP server entry under the same id; *Your own servers* manages it too. Connections are managed on this phone. Built-in profile sharing and the list of connections from other devices are disabled. |
 | **The chat, plain** | While the agent works, the line under its avatar names the step under way (*nanoMuse is using Shell*, *Writing the reply*, *On it: book the table*), never a state of mind. The tool pills, the Computer sheet and the floating step bar are **on by default** since 0.1.37; *Settings → Appearance → Show the agent's steps* turns them off. With them on, a finished step reads *nanoMuse used Shell · Done*, and its sheet closes on ×, swipe or Back. |
+
+Secondary-screen model requests have a 90-second timeout and a five-second hard deadline. Stop and Pause wake the waiting task thread immediately even when a provider's network call ignores coroutine cancellation.
 
 The chat sits on the same canvas as the pill bar, the menus and the drawer: pure black in the
 dark theme, pure white in the light one. Your messages are white pills with black text (black
@@ -403,7 +455,13 @@ like the Python package's version does.
 
 ## Local Nicholasx interaction updates
 
-In this local build, open the drawer and use Search beside **Side chats**. Its keyboard belongs to the drawer; it does not resize the underlying chat composer. Tap the group icon beside Search to create a group. Long-press a conversation for pinning, title/category editing, title regeneration, duplication, export, grouping, selection and deletion. A pulsing yellow dot marks running work. Green and red mark unread results and disappear when that chat is opened; a visible chat is already read when it finishes.
+Scheduled tasks is the first group in Side chats, ahead of user pins. Tap the title to expand or collapse its conversations, the clock to manage tasks, or the plus button to create one. With no task chats, the title opens management directly. The number counts conversations. If you remove all schedules but keep their conversations, the subtitle reads **Past task chats**. When space permits, it shows the next fixed schedule and its name, or the enabled count for interval-only or paused tasks. During search or in very short windows, use More.
+
+Dedicated scheduled chats use the selected model or group, then the default primary group if no choice was made. With no default group, only a still-visible last selection is eligible. A missing selection stops the run. Scripts and specialist bots keep their own execution paths.
+
+Reading a chat alone no longer holds a CPU wake lock. The last active chat or scheduled run has a two-minute grace period, ending immediately if the service stops. Repeated secondary-display actions and short navigation cycles are withheld before dispatch and stop if the model keeps repeating them.
+
+In this local build, open the drawer and use Search beside **Side chats**. Its keyboard belongs to the drawer; it does not resize the underlying chat composer. Tap the pencil for a new side chat. Use More to create groups, select conversations or see all chats. The bottom row holds Settings, Goals, Ideas, Library and System files in that order. Long-press an icon to see its name. In short windows, More holds shortcuts that do not fit. Long-press a conversation for pinning, title/category editing, title regeneration, duplication, export, grouping, selection and deletion. A pulsing yellow dot marks running work. Green and red mark unread results and disappear when that chat is opened; a visible chat is already read when it finishes.
 
 Thinking, tool calls and the notes preceding a tool call appear in a collapsed **Thinking and execution** row. Tap to inspect the process. Final answer text and errors remain outside it. In a provider, either connection Save button submits the address, URL suffix, user-agent setting and the API key currently being edited together. A save failure keeps the draft and shows a message. Video-capable models have a Video output switch; the provider's Video generation section chooses the relay API format.
 
@@ -413,10 +471,20 @@ The agent uses `minis-jigsaw-cli` to read complete life-log text, timestamps, pe
 
 A compensating heartbeat aims to check overdue routines every ten minutes, alongside the existing task alarms. Both use the same persisted claim so they do not dispatch the same time slot concurrently. Pending starts survive process restarts; missed repetitions are coalesced. Android may defer alarms in idle mode, and force-stopping the app prevents background execution until it is opened again. Exact alarms and the phone's background permissions still matter. See [Android AlarmManager](https://developer.android.com/reference/android/app/AlarmManager). The heartbeat makes no model request when no routine is due.
 
-Notification large icons follow the selected pet or imported clip poster and refresh an existing ongoing notification when the pet changes. Initialization and thumbnail scaling run in the background. The Android small status-bar icon remains the app's monochrome icon.
+Open **Settings → Appearance → Notification icon**. By default, notifications follow your home screen icon. Pick a style to use it for notifications only, or turn the switch back on to match your home screen. Changing icons keeps the timer running and existing focus reminders still open Focus.
+
+Tap **Preview in notifications** and pull down the notification shade. The sample names the selected style, runs for six seconds, then shows the completed state for three seconds. Swipe it away or tap **End preview** to close it early. It does not start a chat, call a model or stop an active task. If the app or task channel is muted by blocking notifications, the button opens the corresponding system settings.
+
+The style changes the notification’s small icon and timer colors. The right side is reserved for the timer or result. Android controls the notification header: some phones use the application icon on the left regardless of the selected style. Packagers can choose this icon at build time, for example with `-Pnm.applicationIcon=gold`. The home screen shortcut has its own icon.
 
 
 ## Mosaic record markers and read-only queries {#mosaic-records-agent-access}
+
+Choose several photos at once or take more photos in the same record. Photos stay in the order added. The first is the cover, and only the cover can be cropped. Existing covers keep their crop. Tap a thumbnail to replace or remove that photo. Replacing a photo keeps its tags. New photos start without tags. A record counts once, regardless of the number of photos.
+
+Under **Photo tags**, select one or more tags for the current photo. Creating or renaming a tag updates the tag list immediately. A draft keeps the photos and their tag selections, but they appear in the gallery only after you save the record. If a photo is missing when you save, replace or remove the selected photo and try again.
+
+Open **Photo gallery** next to the calendar to browse saved photos by date, newest first. Filter by a tag or **Uncategorized**. Tap a photo to view it full screen, or **Open record** to edit it. If loading fails, retry without losing the filter. Deleting a record here removes all its photos from the gallery. Tap **Undo** within six seconds to restore it. Returning to Mosaic keeps the previous date and view. Drafts and deleted records are not shown in the gallery.
 
 Week, month, quarter and year calendars circle date numbers in green when a saved life record exists, and red for today or earlier dates without one. Future dates and dates whose data is still loading have no status ring. Drafts and habit checkmarks alone do not count as diary records; a saved picture-only record does count. Today and selection outlines remain visible.
 
@@ -438,9 +506,17 @@ List and export page whole days, default 31, with --limit 1..366 and --offset. R
 Commands are read-only, support no mutation or deletion, and reject --out or implicit file export. Results go to stdout. The command makes no network requests and does not log record contents. It does not query pictures, paths or EXIF. Ask the agent to review a period of life records using text and mood only.
 
 
+## Token usage
+
+Open Token usage in Settings for all chats or in the chat menu for one conversation. Choose Day, Week, Month or All. Days use local hours, weeks start on Monday and months follow the local calendar. Use the arrows to browse earlier periods and Current to return. Expand trend details for exact counts.
+
+Input includes cache reads and writes. The hit rate is the share of input read from cache. Only saved local usage is counted. This is not a billing statement. Model assignments inferred from older chats are marked as estimates. Context and estimated loops are independent of the selected period.
+
 ## Conversation anchors and running tasks {#conversation-anchors-and-running-tasks}
 
-Every main, side and archive-opened chat has Conversation anchors in its top-right menu. Questions automatically lists prompts and bookmarked replies; Bookmarks lists saved messages. Search examines text in the current conversation. Selecting a result jumps to its original message or matching reply block and briefly highlights it. *Add bookmark* in a reply's **More** menu, the filled bookmark that then stays below the reply, and the buttons in the directory toggle the same local state.
+Drag down from the pet, title or messages in a main, side or archived chat to read earlier turns. In a scrollable chat, touching a message or either margin folds the large pet and pauses automatic following. Tapping the pet still opens its profile. Return to the latest message and lift your finger to show the pet again. Tap the down arrow to return.
+
+Tap the small pet with a bookmark above the right edge of the composer to open Conversation anchors. Questions automatically lists prompts and bookmarked replies; Bookmarks lists saved messages. Search examines text in the current conversation. Selecting a result jumps to its original message or matching reply block and briefly highlights it. *Add bookmark* in a reply's **More** menu, the filled bookmark that then stays below the reply, and the buttons in the directory toggle the same local state.
 
 Below each reply sit Copy, Read aloud and, on the latest reply, Answer again, then **More** (Add bookmark, Branch from here, Share as image, Share as text) and the turn's time. The icons line up with the reply's text and sit close under it.
 
@@ -448,7 +524,13 @@ Bookmarks store message identities locally, not duplicate text or model context.
 
 Completion dots represent unread results and disappear on entering that chat. A visible, resumed chat is already read when its task finishes; hidden and background chats are not. Conversations without a valid group appear under Ungrouped, including pinned conversations in the archive list.
 
-The running notification has no loading bar. Its collapsed form shows the task count and a compact preview; expanded text lists each running conversation with its request preview and independently measured duration. Starting another task does not reset existing clocks, and finished tasks stop timing. The current pet remains visible. Updates reuse one notification silently; Android 16 promotion uses standard BigTextStyle rather than a progress style. Available display space depends on the OS and device.
+For a single task, the notification shows the request above the current action, with a timer on the right. When the task ends, the timer gives way to Done, Task failed or Stopped. The final duration appears below the request. The home screen keeps the result for six seconds. With task notifications enabled, tap a background result to open its conversation.
+
+Only a final answer from the current chat run counts as Done. An empty reply, a failure with no output, a run that ends after tool use without a final answer, or a manual stop shows Stopped. An interrupted partial answer shows Task failed. Chat errors remain available in the conversation.
+
+iQOO and vivo default to a timer on the right, including on upgrade from the old system timer setting. To keep it there, leave **Use system timer** off in **Settings → Appearance → Notification icon**. Enabling the system timer or explicitly turning Live Updates back on lets Android choose the timer position. You can switch back to the right-side timer even if the device supports Live Updates.
+
+Expand a notification to see a separate timer for each running chat. In standard notifications, tap a row to open that chat. Stop all ends every running chat. Tapping a Live Update opens the earliest running chat.
 
 The diary toolbar calendar and record-date editor use the same green/red recording rings as the other calendar views. They support month navigation, date input and Today. Future dates have no ring, and editing still prevents future dates. The picker queries daily saved-record counts without loading pictures or record text.
 
@@ -459,6 +541,8 @@ The Coach tab is the skill profile and archive. Its upper-right controls open ev
 Teaching supports connected explanations, mechanisms, examples, competing theories, counterexamples and free questions before practice. Psychology, psychoanalysis and philosophy have distinct evidence boundaries: interpretations of a case are hypotheses, not proof of another person's hidden motives. The app supplies this protocol to the user's model; teaching quality still depends on that model and needs real-provider evaluation.
 
 Understanding and application are checked separately using exact saved user quotations. A formal independent attempt needs a question saved before the answer. Hinted answers, simulated responses, reported real actions and delayed reviews remain distinguishable. Final demonstrated status requires both dimensions and a valid review at least 24 hours later, timed by the host. Ending a lesson does not certify mastery or automatically advance the unit.
+
+Reporting a real-world action requires a description of something already done. Clear future plans and statements that the action has not happened keep the action open. A message may mention unfinished work and still report a separately described completed action; the coach then checks the quoted report against the course criteria.
 
 ### Daily lessons and lesson plans {#coach-daily-lessons}
 
@@ -478,9 +562,9 @@ Local records use schema 3 in `minis-global/nanomuse/growth/coach-v2/`, with ato
 
 ## Daily chat ideas
 
-The main chat offers Ideas, Work, Life, Learning, Family and relationships, Content creation, and More ideas. Each category has 14 built-in suggestions in Chinese and English; two rotate by the device's local date, with no repeat within a seven-day cycle. Suggestions stay stable during the same day and after restart; foreground resume and date checks refresh them after midnight or a time-zone change. This is a local seven-day rotation, not an automatic daily online content-generation service.
+Open Ideas in the sidebar to browse Ideas, Work, Life, Learning, Family and relationships, Content creation, and More ideas. Each category has 14 built-in suggestions in Chinese and English; two rotate by the device's local date, with no repeat within a seven-day cycle. Suggestions stay stable during the same day and after restart; foreground resume and date checks refresh them after midnight or a time-zone change. This is a local seven-day rotation, not an automatic daily online content-generation service.
 
-Selecting a card adds its prompt to the composer without replacing an existing draft or sending automatically. The strip collapses while typing or while a reply is being generated. The full Ideas page retains its confirmation flow. Content creation also has a daily visible Check today's filmable topics entry: sending it asks the model to verify dates and sources online and produce a practical filming plan. If verification is unavailable, it must say so and offer evergreen topics instead of presenting invented trends. It does not publish content or create reminders.
+Select an idea and confirm before using it. Content creation also has a daily visible Check today's filmable topics entry: sending it asks the model to verify dates and sources online and produce a practical filming plan. If verification is unavailable, it must say so and offer evergreen topics instead of presenting invented trends. It does not publish content or create reminders.
 
 ## Local Android quality updates
 
@@ -496,7 +580,9 @@ Focus setup retains the selected task, mode, duration and forced-focus option wh
 
 Coach evidence removal recalculates the affected earlier units as well as the current unit. Purging a conversation removes its topics, lessons, actions, derived lesson plans and related retry records; other valid evidence can still support an achieved unit. A later lesson is prepared again instead of reusing a plan derived from removed material.
 
-Coach navigation keeps its scroll position on return and shows progress while opening a practice conversation. Stable list keys keep loading and error rows from changing the identity of the content below them. The conversation-deletion dialog reads Coach links in the background and waits for that lookup; a loading failure or account change leaves deletion disabled. The daily idea strip reserves the card row's height before its first catalogue load, scales that space with text and starts a separate loading state after a language change.
+Coach navigation keeps its scroll position on return and shows progress while opening a practice conversation. Stable list keys keep loading and error rows from changing the identity of the content below them. The conversation-deletion dialog reads Coach links in the background and waits for that lookup; a loading failure or account change leaves deletion disabled.
+
+The Tasks widget chooses text sizes that fit the available space. You can keep a smaller system font when adding the first task.
 
 Drawer search uses a compact header when space is short, with secondary actions in its menu; entering selection closes the keyboard. Coach course actions wrap, the home/chat name pill can grow with text, and shared top bars measure their navigation and action controls before allocating the title width. Mosaic editor subtitles use a single ellipsized line. Chat menus, sheets, previews and menu-related back handling follow the chat's visibility when another tab or the drawer is open.
 
@@ -516,9 +602,15 @@ A line that starts with `#` but is not a heading, such as `#tag`, `#include` or 
 
 Attachments are checked before they are read: 100 MB for one image, 1 GB for one file and 1.5 GB for one message. A source that does not report its size is cut off at the same limits. A message with an attachment over the limit is not sent and the composer keeps its text and attachments; in the queue of a running reply, only that attachment is left out and a notice says so. Images are streamed to disk, and the copy sent to the model is decoded at the size it needs (2,000 pixels on the long side, 5 MB). The same limits apply when a chat is opened again: the newest images up to 25 MB are loaded, older ones stay on disk with their path in the history. Files written for a message that is cancelled or fails before it is saved are deleted.
 
-Opening a chat that has been compacted reads the part the model uses, from 130 rows before the compaction point and at least the last 300 rows. **Load older messages** reads one page at a time. Retrying, deleting, editing, branching, the message directory and the token statistics read the whole chat first. A chat that was never compacted is read in full, because the model needs all of it.
+Opening a chat that has been compacted reads the part the model uses, from 130 rows before the compaction point and at least the last 300 rows. **Load older messages** reads one page at a time. Retrying, deleting, editing, branching and the message directory read the whole chat first. Token statistics query saved usage separately without expanding the chat. A chat that was never compacted is read in full, because the model needs all of it.
 
-A reply whose connection closes without any end marker is retried up to twice. Tools of that step run only after the stream has ended, so a retry does not run them again. When the marker is still missing, the text is kept with the notice and the **Continue** action, and a model that never sends a marker is not retried again in the same process. Network errors reach the retry policy as they are, and Stop is recognised by the state of the task itself.
+For OpenAI-compatible streams, uploading, waiting for the first useful event and waiting for further output have separate time limits. Headers or heartbeats alone cannot keep a request alive. Long prompts and reasoning models get more time. **Stop** cancels the current request without stopping other chats. A stalled request follows the normal retry policy.
+
+For Gemini and Anthropic, tapping **Stop** while a reply is streaming closes the connection and marks the request as cancelled.
+
+If a text stream closes without an end marker, the chat retries up to twice. If the marker is still missing, you can read the partial text and choose **Continue**. The app remembers models that omit the marker for the rest of the process. A completion event can finish the reply even when the provider keeps the connection open.
+
+Tool previews are shown as they arrive. Nivo waits for the end of the response and checks the whole batch before handing calls to the tools. If arguments are cut off, the app does not substitute empty values. A function repeated in the final Responses API snapshot is handed off only once.
 
 A request to the Responses API keeps `call_id` and the item id unique across the whole history and pairs each call with its result. A call that was replayed without a result of its own is removed; repeated calls that each have a result are renamed.
 

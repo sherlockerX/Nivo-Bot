@@ -14,7 +14,11 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.openminis.app.R
 import io.github.nanomuse.focus.lock.LockPermissions
 import io.github.nanomuse.ui.focus.FocusPanel
+import io.github.nanomuse.widget.QuickWidgets
+import io.github.nanomuse.widget.WidgetTarget
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /** 回到前台自动刷新授权，显示真实服务连接与系统开关之间的区别。 */
 @Composable
@@ -24,8 +28,16 @@ fun LockPermissionsScreen(bottomInset: androidx.compose.ui.unit.Dp = 0.dp) {
     var state by remember { mutableStateOf(LockPermissions.read(context)) }
     var failed by remember { mutableStateOf(false) }
     LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-        while (true) { state = LockPermissions.read(context); delay(1500) }
+        while (true) {
+            val latest = withContext(Dispatchers.IO) { LockPermissions.read(context) }
+            if (latest.isReady != state.isReady) QuickWidgets.request(context, WidgetTarget.FOCUS)
+            state = latest
+            delay(1500)
+        }
     } }
+    DisposableEffect(context) {
+        onDispose { QuickWidgets.request(context, WidgetTarget.FOCUS) }
+    }
     LazyColumn(contentPadding=PaddingValues(20.dp,16.dp,20.dp,bottomInset+24.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
         item { FocusPanel {
             Text(stringResource(if(state.isReady) R.string.nm_lock_ready else R.string.nm_lock_not_ready),style=MaterialTheme.typography.titleMedium)

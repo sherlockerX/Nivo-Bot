@@ -49,17 +49,8 @@ internal enum class TodoSection(@StringRes val label: Int) {
 }
 
 /** 逾期只看截止日；计划日已到或已过、还没完成的任务算作今天要做的事。 */
-internal fun todoSection(task: TodoTask, today: Long): TodoSection {
-    if (task.status == "done") return TodoSection.DONE
-    val due = task.dueDay
-    val scheduled = task.scheduledDay
-    return when {
-        due != null && due < today -> TodoSection.OVERDUE
-        due == today || (scheduled != null && scheduled <= today) -> TodoSection.TODAY
-        due != null || scheduled != null -> TodoSection.LATER
-        else -> TodoSection.NO_DATE
-    }
-}
+internal fun todoSection(task: TodoTask, today: Long): TodoSection = TodoSection.valueOf(
+    io.github.nanomuse.todo.widget.taskPeriod(task.status, task.scheduledDay, task.dueDay, today).name)
 
 /** 一行筛选chip：全部和三种状态，带真实计数；选中的用墨色，其余surface-2。再点一次取消筛选。 */
 @Composable
@@ -118,6 +109,7 @@ internal fun todoRowShape(index: Int, count: Int): Shape {
  * date and group, the timer that opens the focus tab with this task chosen. Swiping left shows
  * done (or reopen), tomorrow and delete; every one of them is also in the task's sheet.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TodoListRow(task: TodoTask, shape: Shape, isLast: Boolean, isBusy: Boolean, onOpen: (TodoTask) -> Unit,
     onToggle: () -> Unit, onFocus: (TodoTask) -> Unit, onPostpone: () -> Unit, onDelete: () -> Unit) {
@@ -149,18 +141,22 @@ internal fun TodoListRow(task: TodoTask, shape: Shape, isLast: Boolean, isBusy: 
                         color = if (isDone) MuseTones.muted else MaterialTheme.colorScheme.onSurface,
                         textDecoration = if (isDone) TextDecoration.LineThrough else TextDecoration.None)
                     val date = task.dueDay ?: task.scheduledDay
-                    val meta = listOfNotNull(
-                        date?.let { stringResource(if (task.dueDay != null) R.string.nm_todo_due_value else R.string.nm_todo_scheduled_value, todoDate(it)) },
-                        task.groupName.takeIf { it.isNotBlank() },
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        TodoPriorityBadge(task)
+                        if (date != null) Text(
+                            stringResource(if (task.dueDay != null) R.string.nm_todo_due_value else R.string.nm_todo_scheduled_value, todoDate(date)),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (isOverdue) MuseTones.danger else MuseTones.muted,
+                        )
+                    }
+                    val details = listOfNotNull(
                         if (task.status == "in_progress") todoStatusLabel(task.status) else null,
+                        task.groupName.takeIf { it.isNotBlank() },
                     )
-                    if (meta.isNotEmpty()) Text(meta.joinToString(" · "), style = MaterialTheme.typography.labelMedium,
-                        color = if (isOverdue) MuseTones.danger else MuseTones.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (details.isNotEmpty()) Text(details.joinToString(" · "), style = MaterialTheme.typography.labelMedium,
+                        color = MuseTones.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                if (task.isImportant || task.isUrgent) Icon(Icons.Outlined.Flag,
-                    listOfNotNull(stringResource(R.string.nm_todo_important).takeIf { task.isImportant },
-                        stringResource(R.string.nm_todo_urgent).takeIf { task.isUrgent }).joinToString(", "),
-                    Modifier.size(17.dp), tint = if (task.isUrgent) MuseTones.danger else MuseTones.action)
                 // 未完成的任务一键去专注，专注页自动选中这一项。
                 if (!isDone) IconButton(onClick = { onFocus(task) }, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Outlined.Timer, stringResource(R.string.nm_focus_for_task) + ": " + task.title, Modifier.size(21.dp),

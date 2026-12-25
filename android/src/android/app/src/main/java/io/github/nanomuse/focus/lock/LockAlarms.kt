@@ -49,7 +49,7 @@ object LockAlarms {
             val exact = Build.VERSION.SDK_INT < 31 || manager.canScheduleExactAlarms()
             if (!isElapsed && exact) {
                 val show = run?.let { FocusImmersiveActivity.intent(context, it.ownerKey, it.sessionId) }
-                    ?: context.packageManager.getLaunchIntentForPackage(context.packageName)!!
+                    ?: io.github.nanomuse.deeplink.OwnScheme.intent(context, Uri.parse("nanomuse://views/focus"))
                 val content = PendingIntent.getActivity(context, 48241, show,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
                 manager.setAlarmClock(AlarmManager.AlarmClockInfo(at, content), pending)
